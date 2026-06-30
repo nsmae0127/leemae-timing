@@ -128,7 +128,7 @@ export function CollectionView({
                   exit={{ opacity: 0, scale: 0.95 }}
                   disabled={!isUnlocked}
                   onClick={() => isUnlocked && onEquip(title.titleName, title.titleId)}
-                  className={`relative p-4 rounded-2xl border text-left flex flex-col justify-between aspect-[1.15] transition-all overflow-hidden ${
+                  className={`relative flex min-h-[11.25rem] flex-col gap-2 overflow-hidden rounded-2xl border p-3.5 text-left transition-all ${
                     isEquipped
                       ? "bg-white/[0.04] border-2 shadow-lg"
                       : isUnlocked
@@ -155,9 +155,9 @@ export function CollectionView({
                   )}
 
                   {/* Top line: category and lock status */}
-                  <div className="flex justify-between items-center w-full">
+                  <div className="flex w-full items-center justify-between gap-2">
                     <span
-                      className="text-[8px] font-black uppercase px-2 py-0.5 rounded-md border"
+                      className="shrink-0 rounded-md border px-2 py-0.5 text-[8px] font-black uppercase"
                       style={{
                         color: isUnlocked ? title.badgeColor : "#858594",
                         borderColor: isUnlocked ? `${title.badgeColor}30` : "rgba(255,255,255,0.08)",
@@ -171,7 +171,7 @@ export function CollectionView({
                       <span className="text-[10px]">🔒</span>
                     ) : isEquipped ? (
                       <span
-                        className="text-[9px] font-black px-1.5 py-0.5 rounded bg-white text-black"
+                        className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[9px] font-black text-black"
                         style={{ color: "#000" }}
                       >
                         EQUIPPED
@@ -180,30 +180,30 @@ export function CollectionView({
                   </div>
 
                   {/* Middle: Title Name */}
-                  <div className="my-2.5">
+                  <div className="min-h-0 flex-1 py-1">
                     <h3
-                      className={`text-base font-black tracking-tight truncate ${
+                      className={`truncate text-base font-black leading-tight tracking-normal ${
                         isUnlocked ? "text-white" : "text-slate-500"
                       }`}
                       style={{ color: isUnlocked ? title.badgeColor : undefined }}
                     >
                       {title.titleName}
                     </h3>
-                    <p className="text-[10px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                    <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-slate-400">
                       {isUnlocked ? title.description : "잠겨 있는 칭호입니다."}
                     </p>
                   </div>
 
                   {/* Bottom: Criteria description */}
                   <div
-                    className="w-full text-center py-1 rounded-md text-[8px] font-bold border truncate"
+                    className="flex min-h-6 w-full items-center justify-center overflow-hidden rounded-md border px-1.5 text-center text-[8px] font-bold leading-none"
                     style={{
                       color: isUnlocked ? title.badgeColor : "#52525b",
                       borderColor: isUnlocked ? `${title.badgeColor}15` : "rgba(255,255,255,0.03)",
                       backgroundColor: isUnlocked ? `${title.badgeColor}05` : "rgba(255,255,255,0.01)",
                     }}
                   >
-                    {getTitleConditionLabel(title)}
+                    <span className="truncate">{getTitleConditionLabel(title)}</span>
                   </div>
                 </motion.button>
               );
