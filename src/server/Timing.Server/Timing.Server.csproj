@@ -12,5 +12,6 @@
 
   <ItemGroup>
     <Content Include="../../client/public/data/stages.json" Link="data/stages.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../client/public/data/titles.json" Link="data/titles.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

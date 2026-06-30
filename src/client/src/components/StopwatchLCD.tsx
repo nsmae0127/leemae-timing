@@ -21,7 +21,7 @@ export function StopwatchLCD({
   timerAnimation,
   timerTransition,
 }: StopwatchLCDProps) {
-  const digitClassName = `lcd-digits text-[2.25rem] font-black tracking-tight ${
+  const digitClassName = `lcd-digits whitespace-nowrap text-[2.125rem] font-black leading-none tracking-tight ${
     isGlitch ? "timer-glitch text-[#cbd5e1]/60" : isGlow ? glowColorClass : "text-white"
   }`;
 
@@ -38,7 +38,6 @@ export function StopwatchLCD({
           <div className="eye right-eye"><div className="pupil" /></div>
         </div>
         <div className="stopwatch-lcd p-6">
-          <div className="lcd-icon">⏱</div>
           {targetText && (
             <span className="text-[9px] font-black tracking-[0.1em] text-sky-200 uppercase mb-1">
               {targetText}

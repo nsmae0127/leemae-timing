@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Timing.Contracts;
 using Timing.Server.Achievements;
 using Timing.Server.Authentication;
+using Timing.Server.Content;
 using Timing.Server.Game;
 using Timing.Server.Health;
 using Timing.Server.Infrastructure.Postgres;
@@ -212,12 +213,16 @@ builder.Services
         string.IsNullOrWhiteSpace(options.PointLedgerMode) ||
         StorageModes.IsPointLedgerStorageMode(options.PointLedgerMode),
         "Storage:PointLedgerMode must be Redis, Memory, or Postgres.")
+    .Validate(options => StorageModes.IsContentStorageMode(options.ContentMode),
+        "Storage:ContentMode must be Json or Postgres.")
     .ValidateOnStart();
 
 builder.Services.AddSingleton<PostgresDataSourceProvider>();
 builder.Services.AddSingleton<PostgresReadinessCheck>();
 builder.Services.AddSingleton<PostgresSchemaMigrator>();
 builder.Services.AddHostedService(services => services.GetRequiredService<PostgresSchemaMigrator>());
+builder.Services.AddSingleton<PostgresContentSeeder>();
+builder.Services.AddHostedService(services => services.GetRequiredService<PostgresContentSeeder>());
 builder.Services.AddSingleton<IRedisConnectionProvider, RedisConnectionProvider>();
 builder.Services.AddSingleton<RedisReadinessCheck>();
 builder.Services.AddSingleton<InMemoryReadinessCheck>();

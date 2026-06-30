@@ -8,6 +8,8 @@ public sealed class StorageOptions
 
     public string? PointLedgerMode { get; set; }
 
+    public string ContentMode { get; set; } = StorageModes.Json;
+
     public string EffectivePointLedgerMode =>
         string.IsNullOrWhiteSpace(PointLedgerMode) ? Mode : PointLedgerMode;
 
@@ -22,12 +24,19 @@ public sealed class StorageOptions
 
     public bool IsPointLedgerPostgresMode() =>
         StorageModes.IsPostgresMode(EffectivePointLedgerMode);
+
+    public bool IsContentPostgresMode() =>
+        StorageModes.IsPostgresMode(ContentMode);
+
+    public bool UsesPostgres() =>
+        IsPointLedgerPostgresMode() || IsContentPostgresMode();
 }
 
 public static class StorageModes
 {
     public const string Redis = "Redis";
     public const string Memory = "Memory";
+    public const string Json = "Json";
     public const string Postgres = "Postgres";
     public const string PostgreSql = "PostgreSql";
 
@@ -37,6 +46,10 @@ public static class StorageModes
 
     public static bool IsPointLedgerStorageMode(string? mode) =>
         IsPrimaryStorageMode(mode) || IsPostgresMode(mode);
+
+    public static bool IsContentStorageMode(string? mode) =>
+        string.Equals(mode, Json, StringComparison.OrdinalIgnoreCase) ||
+        IsPostgresMode(mode);
 
     public static bool IsPostgresMode(string? mode) =>
         string.Equals(mode, Postgres, StringComparison.OrdinalIgnoreCase) ||
