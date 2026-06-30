@@ -197,7 +197,7 @@ button:disabled {
 .lcd-digits {
   font-family: "Orbitron", monospace;
   font-weight: 800;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 
 .timer-glitch { 
@@ -208,8 +208,9 @@ button:disabled {
 
 .timer-glow { 
   text-shadow: 
-    0 0 25px rgba(94, 231, 255, 0.8), 
-    0 0 8px rgba(94, 231, 255, 0.4); 
+    0 0 14px rgba(94, 231, 255, 0.75),
+    0 0 3px rgba(255, 255, 255, 0.95),
+    0 2px 0 rgba(0, 0, 0, 0.35);
 }
 
 .logo-glow { 
@@ -389,14 +390,9 @@ button:disabled {
   z-index: 4;
 }
 
-.lcd-icon {
-  position: absolute;
-  top: 0.45rem;
-  right: 0.65rem;
-  font-size: 0.75rem;
-  opacity: 0.9;
-  color: #ffffff;
-  text-shadow: 0 0 4px rgba(255,255,255,0.4);
+.stopwatch-lcd > * {
+  position: relative;
+  z-index: 6;
 }
 
 .stopwatch-lcd::before {

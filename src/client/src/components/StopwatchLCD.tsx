@@ -21,7 +21,7 @@ export function StopwatchLCD({
   timerAnimation,
   timerTransition,
 }: StopwatchLCDProps) {
-  const digitClassName = `lcd-digits whitespace-nowrap text-[2.125rem] font-black leading-none tracking-tight ${
+  const digitClassName = `lcd-digits whitespace-nowrap text-[2.125rem] font-black leading-none tracking-normal ${
     isGlitch ? "timer-glitch text-[#cbd5e1]/60" : isGlow ? glowColorClass : "text-white"
   }`;
 

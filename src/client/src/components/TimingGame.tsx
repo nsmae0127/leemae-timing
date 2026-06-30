@@ -210,7 +210,7 @@ export function TimingGame() {
                   timerText={targetText}
                   subText="준비!"
                   isGlow
-                  glowColorClass="timer-glow text-[#5ee7ff]"
+                  glowColorClass="timer-glow text-white"
                 />
 
                 {game.gameMode === "story" && currentStage ? (
@@ -290,7 +290,7 @@ export function TimingGame() {
                   subText={playingSubText}
                   isGlitch={game.blind || (game.gimmickActive && isGlitchGimmick(game.gimmickType))}
                   isGlow={!game.blind}
-                  glowColorClass="timer-glow text-[#5ee7ff]"
+                  glowColorClass="timer-glow text-white"
                   timerAnimation={timerAnimation}
                   timerTransition={timerTransition}
                 />

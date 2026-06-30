@@ -172,15 +172,14 @@ export function ResultView({
                 <div className="eye right-eye"><div className="pupil" /></div>
               </div>
               <div className="stopwatch-lcd p-6">
-                <div className="lcd-icon">⏱</div>
                 <span className="text-[9px] font-black tracking-[0.1em] text-sky-200 uppercase mb-1">
                   {gameMode === "story" ? "스테이지 결과" : "랭킹전 결과"}
                 </span>
                 
-                <h1 className="lcd-digits text-[2.25rem] font-black tracking-tight text-white timer-glow shadow-cyan-500/10" style={{ fontVariantNumeric: "tabular-nums" }}>
-                  <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                <h1 className="lcd-digits whitespace-nowrap text-[2.125rem] font-black leading-none tracking-normal text-white timer-glow shadow-cyan-500/10" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  <span className="whitespace-nowrap" style={{ fontVariantNumeric: "tabular-nums" }}>
                     {signedErrorMs >= 0 ? "+" : "−"}{Math.abs(signedErrorMs / 1000).toFixed(3)}
-                    <span className="ml-0.5 text-lg text-[#cbd5e1]/80">초</span>
+                    <span className="ml-0.5 text-base font-black text-white/90">초</span>
                   </span>
                 </h1>
                 
