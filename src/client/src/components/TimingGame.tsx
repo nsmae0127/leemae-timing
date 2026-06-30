@@ -178,7 +178,6 @@ export function TimingGame() {
             <HomeScreen
               key="home"
               rank={game.bootstrap?.playerState.leaderboardRank}
-              points={game.points}
               onSelectMode={game.selectMode}
             />
           )}

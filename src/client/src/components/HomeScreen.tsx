@@ -4,11 +4,12 @@ const spring = { type: "spring", stiffness: 400, damping: 15 } as const;
 
 interface HomeScreenProps {
   rank?: number;
-  points?: number;
   onSelectMode: (mode: "ranking" | "story") => void;
 }
 
-export function HomeScreen({ rank, points, onSelectMode }: HomeScreenProps) {
+export function HomeScreen({ rank, onSelectMode }: HomeScreenProps) {
+  const hasRank = typeof rank === "number" && rank > 0;
+
   return (
     <motion.div 
       className="flex min-h-0 flex-1 flex-col justify-between py-6 h-full overflow-hidden" 
@@ -59,17 +60,21 @@ export function HomeScreen({ rank, points, onSelectMode }: HomeScreenProps) {
               <h2 className="text-2xl font-black text-white">데일리 랭킹전</h2>
               <p className="text-xs text-white/90 mt-1">매일 바뀌는 목표초와 글로벌 경쟁</p>
             </div>
-            <div className="text-right flex flex-col items-end justify-center gap-1.5 select-none pl-2 shrink-0">
-              {rank && (
-                <span className="bg-amber-400/20 text-amber-300 border border-amber-400/30 px-2 py-1 rounded-md text-xs font-black shadow-[0_0_8px_rgba(251,191,36,0.15)] flex items-center gap-1 leading-none select-none">
-                  <span>👑</span>
-                  <span>#{rank}위</span>
-                </span>
+            <div className="shrink-0 border-l border-white/15 pl-4 text-right select-none">
+              {hasRank ? (
+                <>
+                  <p className="text-[9px] font-black uppercase tracking-widest text-amber-100/80">오늘 순위</p>
+                  <div className="mt-0.5 flex items-baseline justify-end gap-0.5 text-white drop-shadow-[0_4px_10px_rgba(0,0,0,0.22)]">
+                    <span className="font-mono text-[2.35rem] font-black leading-none tabular-nums">{rank}</span>
+                    <span className="text-base font-black leading-none text-white/90">위</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-[9px] font-black uppercase tracking-widest text-white/70">오늘 순위</p>
+                  <p className="mt-1 text-xl font-black text-white">도전</p>
+                </>
               )}
-              <span className="bg-black/35 px-2 py-1 rounded-md text-xs font-bold text-white/95 flex items-center gap-1">
-                <span>🏆</span>
-                <span>{points ?? 0} pt</span>
-              </span>
             </div>
           </div>
         </motion.button>
