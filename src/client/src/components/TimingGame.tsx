@@ -97,6 +97,12 @@ export function TimingGame() {
   };
 
   const currentStageNum = currentStage ? currentStage.stageId - 100 : 1;
+  const totalStageCount = useMemo(() => {
+    return game.worlds.reduce((sum, world) => sum + world.stages.length, 0);
+  }, [game.worlds]);
+  const currentProgressStageNumber = totalStageCount > 0
+    ? Math.min(Math.max(game.currentStageId - 100, 1), totalStageCount)
+    : Math.max(game.currentStageId - 100, 1);
 
   const onBack = 
     game.gameState === "STORY_SELECT" ? game.goHome :
@@ -178,6 +184,8 @@ export function TimingGame() {
             <HomeScreen
               key="home"
               rank={game.bootstrap?.playerState.leaderboardRank}
+              currentStageNumber={currentProgressStageNumber}
+              totalStageCount={totalStageCount}
               onSelectMode={game.selectMode}
             />
           )}

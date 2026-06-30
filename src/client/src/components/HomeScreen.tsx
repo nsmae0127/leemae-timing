@@ -4,11 +4,14 @@ const spring = { type: "spring", stiffness: 400, damping: 15 } as const;
 
 interface HomeScreenProps {
   rank?: number;
+  currentStageNumber?: number;
+  totalStageCount?: number;
   onSelectMode: (mode: "ranking" | "story") => void;
 }
 
-export function HomeScreen({ rank, onSelectMode }: HomeScreenProps) {
+export function HomeScreen({ rank, currentStageNumber = 1, totalStageCount, onSelectMode }: HomeScreenProps) {
   const hasRank = typeof rank === "number" && rank > 0;
+  const stageNumber = Math.max(1, currentStageNumber);
 
   return (
     <motion.div 
@@ -45,7 +48,16 @@ export function HomeScreen({ rank, onSelectMode }: HomeScreenProps) {
               <h2 className="text-2xl font-black text-white">스테이지</h2>
               <p className="text-xs text-white/90 mt-1">30개의 관문과 다채로운 기믹 돌파</p>
             </div>
-            <div className="shrink-0 text-4xl">🎬</div>
+            <div className="shrink-0 border-l border-white/15 pl-4 text-right select-none">
+              <p className="text-[9px] font-black uppercase tracking-widest text-cyan-50/80">현재 단계</p>
+              <div className="mt-0.5 flex items-baseline justify-end gap-0.5 text-white drop-shadow-[0_4px_10px_rgba(0,0,0,0.2)]">
+                <span className="font-mono text-[2.35rem] font-black leading-none tabular-nums">{stageNumber}</span>
+                <span className="text-base font-black leading-none text-white/90">단계</span>
+              </div>
+              {totalStageCount ? (
+                <p className="mt-0.5 text-[9px] font-bold text-white/65">전체 {totalStageCount}단계</p>
+              ) : null}
+            </div>
           </div>
         </motion.button>
 
