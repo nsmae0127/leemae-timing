@@ -8,12 +8,14 @@ import {
   type TitleCategory,
 } from "../game/titleCatalog";
 import { readUnlockedTitleIds, writeUnlockedTitleIds } from "../game/clientStateStore";
+import type { SoundEffectName } from "../sound/soundEffects";
 
 interface CollectionViewProps {
   onClose: () => void;
   equippedTitle: string;
   onEquip: (titleName: string, titleId: string) => void;
   unlockedAchievementIds?: string[];
+  playSound?: (effect: SoundEffectName) => void;
 }
 
 export function CollectionView({
@@ -21,6 +23,7 @@ export function CollectionView({
   equippedTitle,
   onEquip,
   unlockedAchievementIds,
+  playSound,
 }: CollectionViewProps) {
   const [titles, setTitles] = useState<Title[]>([]);
   const [fallbackUnlockedIds, setFallbackUnlockedIds] = useState<string[]>([]);
@@ -78,7 +81,10 @@ export function CollectionView({
           return (
             <button
               key={cat}
-              onClick={() => setFilter(cat)}
+              onClick={() => {
+                playSound?.("tap");
+                setFilter(cat);
+              }}
               className={`min-h-11 px-4 py-2 text-xs font-extrabold rounded-full transition-all border cursor-pointer ${
                 filter === cat
                   ? "bg-white text-black border-white shadow-md font-black"

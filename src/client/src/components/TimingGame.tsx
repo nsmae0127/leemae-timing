@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTimingGame } from "../game/useTimingGame";
 import { ResultView } from "./ResultView";
@@ -15,6 +15,13 @@ import {
   isBlindGimmick,
   isGlitchGimmick,
 } from "./gimmickPresentation";
+import {
+  playSoundEffect,
+  readSoundEnabled,
+  unlockAudio,
+  writeSoundEnabled,
+  type SoundEffectName,
+} from "../sound/soundEffects";
 
 const spring = { type: "spring", stiffness: 400, damping: 15 } as const;
 
@@ -24,10 +31,40 @@ export function TimingGame() {
   const [showCollection, setShowCollection] = useState(false);
   const [activeRankTab, setActiveRankTab] = useState<"daily" | "weekly" | "monthly" | "alltime">("daily");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(() => readSoundEnabled());
+  const previousGameStateRef = useRef(game.gameState);
+  const previousGimmickActiveRef = useRef(false);
+  const previousBlindRef = useRef(false);
+  const previousTicketsRef = useRef<number | undefined>(undefined);
 
   const showToast = (message: string) => {
     setToastMessage(message);
   };
+
+  const playSound = useCallback((effect: SoundEffectName) => {
+    playSoundEffect(effect, soundEnabled);
+  }, [soundEnabled]);
+
+  const activateAudio = useCallback(() => {
+    if (soundEnabled) {
+      void unlockAudio();
+    }
+  }, [soundEnabled]);
+
+  const toggleSound = useCallback(() => {
+    const nextEnabled = !soundEnabled;
+
+    if (soundEnabled) {
+      playSoundEffect("tap", true);
+    }
+
+    writeSoundEnabled(nextEnabled);
+    setSoundEnabled(nextEnabled);
+
+    if (nextEnabled) {
+      void unlockAudio().then(() => playSoundEffect("tap", true));
+    }
+  }, [soundEnabled]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -46,8 +83,9 @@ export function TimingGame() {
   useEffect(() => {
     if (game.error) {
       showToast(game.error);
+      playSound("error");
     }
-  }, [game.error]);
+  }, [game.error, playSound]);
 
   const currentStage = useMemo(() => {
     for (const w of game.worlds) {
@@ -92,9 +130,26 @@ export function TimingGame() {
     : "";
 
   const handlePointerDown = () => {
-    if (game.gameMode === "ranking" && (game.bootstrap?.playerState.remainingTickets ?? 0) <= 0) return;
+    activateAudio();
+    if (game.gameMode === "ranking" && (game.bootstrap?.playerState.remainingTickets ?? 0) <= 0) {
+      playSound("error");
+      return;
+    }
+    playSound("start");
     game.startRound();
   };
+
+  const handleStopRound = () => {
+    activateAudio();
+    playSound("stop");
+    game.stopRound();
+  };
+
+  const handleSelectMode = useCallback((mode: "ranking" | "story") => {
+    activateAudio();
+    playSound("navigate");
+    game.selectMode(mode);
+  }, [activateAudio, game, playSound]);
 
   const currentStageNum = currentStage ? currentStage.stageId - 100 : 1;
   const totalStageCount = useMemo(() => {
@@ -111,6 +166,43 @@ export function TimingGame() {
     game.gameState === "RESULT" ? game.goHome :
     undefined;
 
+  useEffect(() => {
+    if (previousGameStateRef.current !== game.gameState) {
+      if (game.gameState === "PLAYING") {
+        playSound("roundStart");
+      }
+      previousGameStateRef.current = game.gameState;
+    }
+  }, [game.gameState, playSound]);
+
+  useEffect(() => {
+    if (game.gameState !== "PLAYING") {
+      previousBlindRef.current = false;
+      previousGimmickActiveRef.current = false;
+      return;
+    }
+
+    if (game.blind && !previousBlindRef.current) {
+      playSound("blind");
+    } else if (game.gimmickActive && !previousGimmickActiveRef.current) {
+      playSound("gimmick");
+    }
+
+    previousBlindRef.current = game.blind;
+    previousGimmickActiveRef.current = game.gimmickActive;
+  }, [game.blind, game.gameState, game.gimmickActive, playSound]);
+
+  useEffect(() => {
+    const tickets = game.bootstrap?.playerState.remainingTickets;
+    const previousTickets = previousTicketsRef.current;
+
+    if (typeof tickets === "number" && typeof previousTickets === "number" && tickets > previousTickets) {
+      playSound("ticket");
+    }
+
+    previousTicketsRef.current = tickets;
+  }, [game.bootstrap?.playerState.remainingTickets, playSound]);
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md select-none flex-col overflow-hidden bg-transparent text-white relative">
       
@@ -119,7 +211,10 @@ export function TimingGame() {
         <div className="flex items-center gap-2 font-bold text-slate-200">
           {onBack ? (
             <button 
-              onClick={onBack} 
+              onClick={() => {
+                playSound("tap");
+                onBack();
+              }}
               aria-label="뒤로 가기" 
               className="mr-1 h-11 w-11 rounded-full bg-white/5 border border-white/8 flex items-center justify-center font-bold text-lg hover:bg-white/10 active:scale-90 transition-all cursor-pointer"
             >
@@ -130,7 +225,13 @@ export function TimingGame() {
           )}
           
           <button
-            onClick={() => game.gameState === "HOME" || game.gameState === "READY" || game.gameState === "STORY_SELECT" ? setShowCollection(true) : null}
+            onClick={() => {
+              if (game.gameState === "HOME" || game.gameState === "READY" || game.gameState === "STORY_SELECT") {
+                activateAudio();
+                playSound("tap");
+                setShowCollection(true);
+              }
+            }}
             disabled={game.gameState === "PLAYING" || game.gameState === "STARTING" || game.gameState === "CALCULATING"}
             className="flex min-h-11 items-center gap-1.5 rounded-full bg-white/5 px-3.5 py-2 border border-white/8 hover:bg-white/10 active:scale-95 transition-all text-xs font-black cursor-pointer"
             style={{ color: game.getTitleColor(game.equippedTitle) }}
@@ -140,9 +241,19 @@ export function TimingGame() {
           </button>
         </div>
         <div className="flex gap-2">
+          <button
+            onClick={toggleSound}
+            aria-label={soundEnabled ? "사운드 끄기" : "사운드 켜기"}
+            className="clay-card-dark flex min-h-11 w-11 items-center justify-center rounded-full border border-white/8 text-sm shadow-sm transition-all hover:bg-white/5 active:scale-95 cursor-pointer"
+          >
+            <span>{soundEnabled ? "🔊" : "🔇"}</span>
+          </button>
           <div className="relative">
             <button
-              onClick={() => showToast("랭킹전 티켓")}
+              onClick={() => {
+                playSound("tap");
+                showToast("랭킹전 티켓");
+              }}
               className="clay-card-dark flex min-h-11 items-center gap-1 rounded-full px-3.5 py-2 font-semibold text-xs border border-white/8 shadow-sm hover:bg-white/5 active:scale-95 transition-all cursor-pointer"
             >
               <span>🎟️</span>
@@ -164,6 +275,8 @@ export function TimingGame() {
           </div>
           <button
             onClick={() => {
+              activateAudio();
+              playSound("navigate");
               setActiveRankTab("daily");
               game.loadLeaderboard("daily");
               game.openRanking();
@@ -185,7 +298,7 @@ export function TimingGame() {
               key="home"
               rank={game.bootstrap?.playerState.leaderboardRank}
               currentStageNumber={currentProgressStageNumber}
-              onSelectMode={game.selectMode}
+              onSelectMode={handleSelectMode}
             />
           )}
 
@@ -196,7 +309,11 @@ export function TimingGame() {
               worlds={game.worlds}
               stars={game.stars}
               currentStageId={game.currentStageId}
-              onSelectStage={(stageId) => game.selectMode("story", stageId)}
+              playSound={playSound}
+              onSelectStage={(stageId) => {
+                activateAudio();
+                game.selectMode("story", stageId);
+              }}
             />
           )}
           
@@ -257,7 +374,11 @@ export function TimingGame() {
                   <motion.button
                     whileTap={{ scale: 0.96 }}
                     transition={spring}
-                    onClick={game.claimShareTicket}
+                    onClick={() => {
+                      activateAudio();
+                      playSound("tap");
+                      void game.claimShareTicket();
+                    }}
                     className="clay-button-blue cursor-pointer flex items-center justify-center gap-2"
                   >
                     <span>공유하기</span>
@@ -309,7 +430,7 @@ export function TimingGame() {
               <div>
                 <motion.button
                   whileTap={{ scale: 0.94 }}
-                  onClick={game.stopRound}
+                  onClick={handleStopRound}
                   className="clay-stop-button w-full min-h-[4.5rem] text-white font-extrabold text-lg shadow-xl cursor-pointer"
                 >
                   정 지
@@ -352,6 +473,7 @@ export function TimingGame() {
                 onRetry={game.retry}
                 onNextStage={nextStageId ? () => game.selectMode("story", nextStageId) : undefined}
                 equipTitle={game.equipTitle}
+                playSound={playSound}
               />
             </motion.div>
           )}
@@ -371,7 +493,10 @@ export function TimingGame() {
                   <h2 className="text-2xl font-black">실시간 전광판</h2>
                 </div>
                 <button
-                  onClick={game.closeRanking}
+                  onClick={() => {
+                    playSound("tap");
+                    game.closeRanking();
+                  }}
                   aria-label="랭킹 닫기"
                   className="h-11 w-11 rounded-full bg-white/5 hover:bg-white/10 text-xl font-bold flex items-center justify-center transition-all cursor-pointer"
                 >
@@ -387,6 +512,7 @@ export function TimingGame() {
                     <button
                       key={tab}
                       onClick={() => {
+                        playSound("tap");
                         setActiveRankTab(tab);
                         game.loadLeaderboard(tab);
                       }}
@@ -452,10 +578,17 @@ export function TimingGame() {
       <AnimatePresence>
         {showCollection && (
           <CollectionView
-            onClose={() => setShowCollection(false)}
+            onClose={() => {
+              playSound("tap");
+              setShowCollection(false);
+            }}
             equippedTitle={game.equippedTitle}
-            onEquip={game.equipTitle}
+            onEquip={(title, titleId) => {
+              playSound("equip");
+              game.equipTitle(title, titleId);
+            }}
             unlockedAchievementIds={game.bootstrap?.achievementProfile.unlockedAchievements.map(achievement => achievement.id)}
+            playSound={playSound}
           />
         )}
       </AnimatePresence>

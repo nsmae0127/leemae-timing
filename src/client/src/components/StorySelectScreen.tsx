@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import type { World } from "../game/useTimingGame";
+import type { SoundEffectName } from "../sound/soundEffects";
 
 interface StorySelectScreenProps {
   worlds: World[];
   stars: Record<number, number>;
   currentStageId: number;
   onSelectStage: (stageId: number) => void;
+  playSound?: (effect: SoundEffectName) => void;
 }
 
 export function StorySelectScreen({
@@ -14,6 +16,7 @@ export function StorySelectScreen({
   stars,
   currentStageId,
   onSelectStage,
+  playSound,
 }: StorySelectScreenProps) {
   const clearedCount = useMemo(() => {
     let count = 0;
@@ -106,7 +109,10 @@ export function StorySelectScreen({
           {worlds.length > 1 && (
             <div className="flex items-center justify-between bg-black/40 px-3 py-2.5 rounded-2xl border border-white/5 shadow-inner">
               <button
-                onClick={() => setActiveWorldIndex((prev) => Math.max(0, prev - 1))}
+                onClick={() => {
+                  playSound?.("tap");
+                  setActiveWorldIndex((prev) => Math.max(0, prev - 1));
+                }}
                 disabled={activeWorldIndex === 0}
                 className="h-11 w-11 rounded-full bg-white/5 border border-white/8 hover:bg-white/10 disabled:opacity-20 disabled:pointer-events-none flex items-center justify-center font-extrabold transition-all cursor-pointer text-sm"
               >
@@ -117,7 +123,10 @@ export function StorySelectScreen({
                 <h3 className="text-xs font-black text-white mt-1 leading-none">{worlds[activeWorldIndex]?.worldName}</h3>
               </div>
               <button
-                onClick={() => setActiveWorldIndex((prev) => Math.min(worlds.length - 1, prev + 1))}
+                onClick={() => {
+                  playSound?.("tap");
+                  setActiveWorldIndex((prev) => Math.min(worlds.length - 1, prev + 1));
+                }}
                 disabled={activeWorldIndex === worlds.length - 1}
                 className="h-11 w-11 rounded-full bg-white/5 border border-white/8 hover:bg-white/10 disabled:opacity-20 disabled:pointer-events-none flex items-center justify-center font-extrabold transition-all cursor-pointer text-sm"
               >
@@ -139,7 +148,10 @@ export function StorySelectScreen({
                 <button
                   key={stage.stageId}
                   disabled={isLocked}
-                  onClick={() => setSelectedStageId(stage.stageId)}
+                  onClick={() => {
+                    playSound?.("tap");
+                    setSelectedStageId(stage.stageId);
+                  }}
                   className={`relative aspect-square rounded-2xl flex flex-col items-center justify-center border text-xs font-black transition-all cursor-pointer ${
                     isSelected
                       ? "bg-cyan-500/20 border-cyan-400 text-white font-black shadow-[0_0_12px_rgba(34,211,238,0.4)]"
@@ -199,7 +211,10 @@ export function StorySelectScreen({
 
             <motion.button
               whileTap={{ scale: 0.96 }}
-              onClick={() => onSelectStage(selectedStageDetails.stageId)}
+              onClick={() => {
+                playSound?.("navigate");
+                onSelectStage(selectedStageDetails.stageId);
+              }}
               className={`mt-4 w-full min-h-[3.25rem] font-bold rounded-2xl flex items-center justify-center transition-all cursor-pointer shadow-md text-sm ${
                 isBoss 
                   ? "bg-gradient-to-r from-red-600 to-rose-700 text-white border border-red-400 shadow-red-600/20" 

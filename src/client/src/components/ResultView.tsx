@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
 import type { RoundResultPayload } from "../protocol";
@@ -9,6 +9,7 @@ import {
   type Title,
 } from "../game/titleCatalog";
 import { addUnlockedTitleId } from "../game/clientStateStore";
+import type { SoundEffectName } from "../sound/soundEffects";
 
 interface ResultViewProps {
   result: RoundResultPayload;
@@ -23,6 +24,7 @@ interface ResultViewProps {
   onRetry: () => void;
   onNextStage?: () => void;
   equipTitle?: (titleName: string, titleId: string) => void;
+  playSound?: (effect: SoundEffectName) => void;
 }
 
 export function ResultView({
@@ -32,6 +34,7 @@ export function ResultView({
   onRetry,
   onNextStage,
   equipTitle,
+  playSound,
 }: ResultViewProps) {
   const signedErrorMs = result.elapsedMs - result.targetDurationMs;
   const scoreMs = result.scoreMs;
@@ -40,6 +43,11 @@ export function ResultView({
   const [isFlipped, setIsFlipped] = useState(false);
   const [isEquipped, setIsEquipped] = useState(false);
   const [showCardPopup, setShowCardPopup] = useState(false);
+  const playSoundRef = useRef(playSound);
+
+  useEffect(() => {
+    playSoundRef.current = playSound;
+  }, [playSound]);
 
   // 1. Calculate stars
   const starCount = useMemo(() => {
@@ -57,6 +65,20 @@ export function ResultView({
     }
   }, [scoreMs, gameMode, selectedStageDetails]);
 
+  useEffect(() => {
+    const timerId = window.setTimeout(() => {
+      if (starCount >= 3 || result.tier === "timeMaster" || result.tier === "gold") {
+        playSoundRef.current?.("resultPerfect");
+      } else if (starCount >= 1 || result.tier === "silver") {
+        playSoundRef.current?.("resultGood");
+      } else {
+        playSoundRef.current?.("resultMiss");
+      }
+    }, 120);
+
+    return () => window.clearTimeout(timerId);
+  }, [result.roundId, result.tier, starCount]);
+
   // 2. Load titles and show only server-confirmed new unlocks.
   useEffect(() => {
     let isMounted = true;
@@ -72,6 +94,7 @@ export function ResultView({
           setUnlockedTitle(targetTitle);
           timerId = setTimeout(() => {
             if (isMounted) {
+              playSoundRef.current?.("titleUnlock");
               setShowCardPopup(true);
             }
           }, 1800);
@@ -120,6 +143,7 @@ export function ResultView({
 
   const handleEquip = () => {
     if (unlockedTitle && equipTitle) {
+      playSoundRef.current?.("equip");
       equipTitle(unlockedTitle.titleName, unlockedTitle.titleId);
       setIsEquipped(true);
       setTimeout(() => {
@@ -128,6 +152,16 @@ export function ResultView({
         setIsEquipped(false);
       }, 1000);
     }
+  };
+
+  const handleRetry = () => {
+    playSoundRef.current?.("navigate");
+    onRetry();
+  };
+
+  const handleNextStage = () => {
+    playSoundRef.current?.("navigate");
+    onNextStage?.();
   };
 
   return (
@@ -237,14 +271,14 @@ export function ResultView({
             <div className="grid grid-cols-2 gap-3 w-full">
               <motion.button
                 whileTap={{ scale: 0.95 }}
-                onClick={onRetry}
+                onClick={handleRetry}
                 className="clay-button-coral cursor-pointer !text-base flex items-center justify-center"
               >
                 다시 도전
               </motion.button>
               <motion.button
                 whileTap={{ scale: 0.95 }}
-                onClick={onNextStage}
+                onClick={handleNextStage}
                 className="clay-button-blue cursor-pointer !text-base flex items-center justify-center"
               >
                 다음 단계
@@ -253,7 +287,7 @@ export function ResultView({
           ) : (
             <motion.button
               whileTap={{ scale: 0.95 }}
-              onClick={onRetry}
+              onClick={handleRetry}
               className="clay-button-coral cursor-pointer"
             >
               다시 도전
@@ -291,7 +325,12 @@ export function ResultView({
               exit={{ y: "100%", opacity: 0 }}
               transition={{ type: "spring", stiffness: 400, damping: 15 }}
               className="card-container cursor-pointer"
-              onClick={() => !isFlipped && setIsFlipped(true)}
+              onClick={() => {
+                if (!isFlipped) {
+                  playSoundRef.current?.("cardFlip");
+                  setIsFlipped(true);
+                }
+              }}
             >
               <motion.div
                 className="card-inner"
@@ -410,7 +449,10 @@ export function ResultView({
                       )}
                     </button>
                     <button
-                      onClick={() => setShowCardPopup(false)}
+                      onClick={() => {
+                        playSoundRef.current?.("tap");
+                        setShowCardPopup(false);
+                      }}
                       className="px-4 h-11 bg-white/10 border border-white/10 text-slate-300 font-extrabold rounded-xl text-xs active:scale-95 transition-all cursor-pointer"
                     >
                       닫기
