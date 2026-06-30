@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "@apps-in-toss/web-framework": "^2.9.3"
+  }
+}

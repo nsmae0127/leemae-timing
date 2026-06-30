@@ -1,0 +1,81 @@
+using System.Text.Json;
+using Timing.Contracts;
+
+namespace Timing.Contracts.Tests;
+
+public sealed class ProtocolSerializationTests
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNameCaseInsensitive = false,
+    };
+
+    [Fact]
+    public void EnvelopeSerializesWithCamelCaseAndInt64Timestamp()
+    {
+        const long timestamp = 4_102_444_800_123;
+        var envelope = new ProtocolEnvelope<PingPayload>
+        {
+            Type = MessageTypes.Ping,
+            RequestId = "request-1",
+            SentAtUnixMs = timestamp,
+            Payload = new PingPayload { ClientTimeUnixMs = timestamp },
+        };
+
+        var json = JsonSerializer.Serialize(envelope, JsonOptions);
+        using var document = JsonDocument.Parse(json);
+
+        var root = document.RootElement;
+        Assert.Equal(MessageTypes.Ping, root.GetProperty("type").GetString());
+        Assert.Equal(timestamp, root.GetProperty("sentAtUnixMs").GetInt64());
+        Assert.Equal(timestamp, root.GetProperty("payload").GetProperty("clientTimeUnixMs").GetInt64());
+        Assert.False(root.TryGetProperty("SentAtUnixMs", out _));
+    }
+
+    [Fact]
+    public void EnvelopeRoundTripsSharedDto()
+    {
+        var json = """
+            {"type":"authenticate","requestId":"auth-1","sentAtUnixMs":1710000000123,"payload":{"token":"dev:player-1"}}
+            """;
+
+        var envelope = JsonSerializer.Deserialize<ProtocolEnvelope<AuthenticatePayload>>(json, JsonOptions);
+
+        Assert.NotNull(envelope);
+        Assert.Equal("auth-1", envelope.RequestId);
+        Assert.Equal(1_710_000_000_123, envelope.SentAtUnixMs);
+        Assert.Equal("dev:player-1", envelope.Payload?.Token);
+    }
+
+    [Fact]
+    public void RoundResultPreservesSubMillisecondScore()
+    {
+        var envelope = new ProtocolEnvelope<RoundResultPayload>
+        {
+            Type = MessageTypes.RoundResult,
+            SentAtUnixMs = 1_710_000_010_000,
+            Payload = new RoundResultPayload
+            {
+                RoundId = "round-1",
+                TargetDurationMs = 10_000,
+                ElapsedMs = 9_999.875,
+                RawElapsedMs = 10_024.875,
+                LatencyCompensationMs = 25,
+                NetworkRoundTripMs = 50,
+                ScoreMs = 0.125,
+                IsPerfect = true,
+                StoppedAtUnixMs = 1_710_000_010_000,
+            },
+        };
+
+        var json = JsonSerializer.Serialize(envelope, JsonOptions);
+        var deserialized = JsonSerializer.Deserialize<ProtocolEnvelope<RoundResultPayload>>(json, JsonOptions);
+
+        Assert.Equal(9_999.875, deserialized?.Payload?.ElapsedMs);
+        Assert.Equal(10_024.875, deserialized?.Payload?.RawElapsedMs);
+        Assert.Equal(25, deserialized?.Payload?.LatencyCompensationMs);
+        Assert.Equal(50, deserialized?.Payload?.NetworkRoundTripMs);
+        Assert.Equal(0.125, deserialized?.Payload?.ScoreMs);
+        Assert.True(deserialized?.Payload?.IsPerfect);
+    }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "timing-webview-client",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:sandbox": "VITE_SERVER_WS_URL=ws://${AIT_WEB_HOST:-localhost}:5087/ws granite dev --host 0.0.0.0",
+    "dev:sandbox:toss": "VITE_AUTH_MODE=toss VITE_SERVER_WS_URL=ws://${AIT_WEB_HOST:-localhost}:5087/ws granite dev --host 0.0.0.0",
+    "build": "tsc -b && vite build",
+    "build:ait": "VITE_AUTH_MODE=toss node ./scripts/validate-ait-env.mjs && VITE_AUTH_MODE=toss ait build",
+    "deploy:ait": "VITE_AUTH_MODE=toss node ./scripts/validate-ait-env.mjs && VITE_AUTH_MODE=toss ait deploy",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc -b --pretty false"
+  },
+  "dependencies": {
+    "@apps-in-toss/web-framework": "2.9.2",
+    "canvas-confetti": "1.9.4",
+    "framer-motion": "12.40.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.1",
+    "@types/canvas-confetti": "1.9.0",
+    "@types/node": "26.0.0",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.2",
+    "tailwindcss": "4.3.1",
+    "typescript": "6.0.3",
+    "vite": "8.0.16",
+    "vitest": "4.1.9"
+  }
+}

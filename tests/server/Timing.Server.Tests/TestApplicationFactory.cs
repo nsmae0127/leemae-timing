@@ -1,0 +1,99 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Timing.Server.Achievements;
+using Timing.Server.Game;
+using Timing.Server.Health;
+using Timing.Server.Leaderboard;
+using Timing.Server.Tickets;
+
+namespace Timing.Server.Tests;
+
+public sealed class TestApplicationFactory(
+    bool redisReady = true,
+    int authenticationTimeoutMs = 5_000,
+    int maximumMessageBytes = 16 * 1024,
+    int idleTimeoutMs = 120_000,
+    int maximumMessagesPerSecond = 30,
+    int maximumMessagesPerSecondGlobal = 100_000,
+    int latencyProbeCount = 0,
+    int maximumAcceptedProbeRoundTripMs = 1_000,
+    int maximumConcurrentConnections = 10_000,
+    int maximumConnectionsPerIp = 100,
+    int maximumConnectionsPerUser = 3,
+    int maximumConcurrentAuthentications = 256,
+    int outboundQueueCapacity = 64,
+    int sendTimeoutMs = 5_000,
+    int startLeadTimeMs = 0,
+    double maximumLatencyCompensationMs = 75,
+    TimeProvider? timeProvider = null,
+    IActivePlayerRoundLeaseStore? activeRoundLeaseStore = null,
+    ILeaderboardRepository? leaderboardRepository = null,
+    IPointLedgerRepository? pointLedgerRepository = null,
+    IPlayTicketRepository? ticketRepository = null,
+    IAchievementRepository? achievementRepository = null) : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        builder.ConfigureAppConfiguration((_, configuration) =>
+        {
+            configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Authentication:Mode"] = "Development",
+                ["WebSocket:AuthenticationTimeoutMs"] = authenticationTimeoutMs.ToString(),
+                ["WebSocket:MaximumMessageBytes"] = maximumMessageBytes.ToString(),
+                ["WebSocket:IdleTimeoutMs"] = idleTimeoutMs.ToString(),
+                ["WebSocket:MaximumMessagesPerSecond"] = maximumMessagesPerSecond.ToString(),
+                ["WebSocket:MaximumMessagesPerSecondGlobal"] =
+                    maximumMessagesPerSecondGlobal.ToString(),
+                ["WebSocket:LatencyProbeCount"] = latencyProbeCount.ToString(),
+                ["WebSocket:MaximumAcceptedProbeRoundTripMs"] = maximumAcceptedProbeRoundTripMs.ToString(),
+                ["WebSocket:MaximumConcurrentConnections"] = maximumConcurrentConnections.ToString(),
+                ["WebSocket:MaximumConnectionsPerIp"] = maximumConnectionsPerIp.ToString(),
+                ["WebSocket:MaximumConnectionsPerUser"] = maximumConnectionsPerUser.ToString(),
+                ["WebSocket:MaximumConcurrentAuthentications"] = maximumConcurrentAuthentications.ToString(),
+                ["WebSocket:OutboundQueueCapacity"] = outboundQueueCapacity.ToString(),
+                ["WebSocket:SendTimeoutMs"] = sendTimeoutMs.ToString(),
+                ["TimingGame:StartLeadTimeMs"] = startLeadTimeMs.ToString(),
+                ["TimingGame:MaximumLatencyCompensationMs"] =
+                    maximumLatencyCompensationMs.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            });
+        });
+
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IRedisReadinessCheck>();
+            services.AddSingleton<IRedisReadinessCheck>(new FakeRedisReadinessCheck(redisReady));
+            services.RemoveAll<ILeaderboardRepository>();
+            services.AddSingleton(leaderboardRepository ?? new FakeLeaderboardRepository());
+            services.RemoveAll<IPointLedgerRepository>();
+            services.AddSingleton(pointLedgerRepository ?? new InMemoryPointLedgerRepository());
+            services.RemoveAll<IPlayTicketRepository>();
+            services.AddSingleton(ticketRepository ?? new FakePlayTicketRepository());
+            services.RemoveAll<IAchievementRepository>();
+            services.AddSingleton(achievementRepository ?? new FakeAchievementRepository());
+            services.RemoveAll<IActivePlayerRoundLeaseStore>();
+            services.AddSingleton(
+                activeRoundLeaseStore ?? new ActivePlayerRoundRegistry());
+
+            if (timeProvider is not null)
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton(timeProvider);
+            }
+        });
+    }
+
+    private sealed class FakeRedisReadinessCheck(bool ready) : IRedisReadinessCheck
+    {
+        public Task<bool> IsReadyAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(ready);
+        }
+    }
+}

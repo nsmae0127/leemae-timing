@@ -1,0 +1,140 @@
+using Timing.Server.Tickets;
+
+namespace Timing.Server.Tests;
+
+public sealed class PlayTicketFlowTests
+{
+    [Fact]
+    public async Task TicketsResetByBusinessDayKey()
+    {
+        var repository = new FakePlayTicketRepository();
+
+        for (var index = 0; index < 5; index++)
+        {
+            var result = await repository.ConsumeAsync("player", "20260621", CancellationToken.None);
+            Assert.True(result.Consumed);
+        }
+
+        var exhausted = await repository.ConsumeAsync("player", "20260621", CancellationToken.None);
+        var nextDay = await repository.GetStateAsync("player", "20260622", CancellationToken.None);
+
+        Assert.False(exhausted.Consumed);
+        Assert.Equal(5, nextDay.RemainingTickets);
+    }
+
+    [Fact]
+    public async Task ShareRewardRequiresExhaustionAndIsIdempotent()
+    {
+        var repository = new FakePlayTicketRepository();
+        var beforeExhaustion = await repository.GrantShareBonusAsync(
+            "player",
+            "20260622",
+            "receipt-1",
+            CancellationToken.None);
+
+        for (var index = 0; index < 5; index++)
+        {
+            _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
+        }
+
+        var granted = await repository.GrantShareBonusAsync(
+            "player",
+            "20260622",
+            "receipt-1",
+            CancellationToken.None);
+        var duplicate = await repository.GrantShareBonusAsync(
+            "player",
+            "20260622",
+            "receipt-1",
+            CancellationToken.None);
+
+        Assert.Equal(ShareTicketGrantStatus.TicketsRemaining, beforeExhaustion.Status);
+        Assert.Equal(ShareTicketGrantStatus.Granted, granted.Status);
+        Assert.Equal(1, granted.RemainingTickets);
+        Assert.Equal(ShareTicketGrantStatus.AlreadyClaimed, duplicate.Status);
+    }
+
+    [Fact]
+    public async Task StarMilestoneRewardsAreGrantedOnceWhenThresholdsAreReached()
+    {
+        var repository = new FakePlayTicketRepository();
+        var thresholds = new[] { 10, 20, 30 };
+
+        var stage101 = await repository.GrantStageStarMilestoneBonusAsync(
+            "player",
+            "20260622",
+            101,
+            3,
+            thresholds,
+            CancellationToken.None);
+        var stage102 = await repository.GrantStageStarMilestoneBonusAsync(
+            "player",
+            "20260622",
+            102,
+            3,
+            thresholds,
+            CancellationToken.None);
+        var stage103 = await repository.GrantStageStarMilestoneBonusAsync(
+            "player",
+            "20260622",
+            103,
+            3,
+            thresholds,
+            CancellationToken.None);
+        var stage104OneStar = await repository.GrantStageStarMilestoneBonusAsync(
+            "player",
+            "20260622",
+            104,
+            1,
+            thresholds,
+            CancellationToken.None);
+        var stage104Duplicate = await repository.GrantStageStarMilestoneBonusAsync(
+            "player",
+            "20260622",
+            104,
+            1,
+            thresholds,
+            CancellationToken.None);
+        var stage104Upgrade = await repository.GrantStageStarMilestoneBonusAsync(
+            "player",
+            "20260622",
+            104,
+            3,
+            thresholds,
+            CancellationToken.None);
+        var stage105NextDay = await repository.GrantStageStarMilestoneBonusAsync(
+            "player",
+            "20260623",
+            105,
+            3,
+            thresholds,
+            CancellationToken.None);
+
+        Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage101.Status);
+        Assert.Equal(3, stage101.TotalStars);
+        Assert.Equal(5, stage101.RemainingTickets);
+
+        Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage102.Status);
+        Assert.Equal(6, stage102.TotalStars);
+
+        Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage103.Status);
+        Assert.Equal(9, stage103.TotalStars);
+
+        Assert.Equal(StageStarMilestoneTicketGrantStatus.Granted, stage104OneStar.Status);
+        Assert.Equal(10, stage104OneStar.TotalStars);
+        Assert.Equal(10, stage104OneStar.GrantedThreshold);
+        Assert.Equal(6, stage104OneStar.RemainingTickets);
+
+        Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage104Duplicate.Status);
+        Assert.Equal(10, stage104Duplicate.TotalStars);
+        Assert.Equal(6, stage104Duplicate.RemainingTickets);
+
+        Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage104Upgrade.Status);
+        Assert.Equal(12, stage104Upgrade.TotalStars);
+        Assert.Equal(6, stage104Upgrade.RemainingTickets);
+
+        Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage105NextDay.Status);
+        Assert.Equal(15, stage105NextDay.TotalStars);
+        Assert.Equal(5, stage105NextDay.RemainingTickets);
+    }
+}

@@ -1,0 +1,5 @@
+{$SERVER_HOST} {
+	encode zstd gzip
+	reverse_proxy timing-server:8080
+}
+

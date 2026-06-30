@@ -1,0 +1,66 @@
+namespace Timing.Server.Tickets;
+
+public interface IPlayTicketRepository
+{
+    Task<PlayTicketState> GetStateAsync(
+        string userId,
+        string dayId,
+        CancellationToken cancellationToken);
+
+    Task<PlayTicketConsumption> ConsumeAsync(
+        string userId,
+        string dayId,
+        CancellationToken cancellationToken);
+
+    Task<ShareTicketGrant> GrantShareBonusAsync(
+        string userId,
+        string dayId,
+        string receiptId,
+        CancellationToken cancellationToken);
+
+    Task<StageStarMilestoneTicketGrant> GrantStageStarMilestoneBonusAsync(
+        string userId,
+        string dayId,
+        int stageId,
+        int stageStars,
+        IReadOnlyList<int> thresholds,
+        CancellationToken cancellationToken);
+}
+
+public sealed record PlayTicketState(
+    int RemainingTickets,
+    int ShareBonusTicketsGrantedToday);
+
+public sealed record PlayTicketConsumption(
+    bool Consumed,
+    int RemainingTickets);
+
+public enum ShareTicketGrantStatus
+{
+    Granted,
+    AlreadyClaimed,
+    TicketsRemaining,
+    DailyLimitReached,
+}
+
+public sealed record ShareTicketGrant(
+    ShareTicketGrantStatus Status,
+    int RemainingTickets,
+    int ShareBonusTicketsGrantedToday);
+
+public enum StageStarMilestoneTicketGrantStatus
+{
+    Granted,
+    AlreadyClaimed,
+    NoMilestoneReached,
+}
+
+public sealed record StageStarMilestoneTicketGrant(
+    StageStarMilestoneTicketGrantStatus Status,
+    int RemainingTickets,
+    int ShareBonusTicketsGrantedToday,
+    int TotalStars,
+    int? GrantedThreshold);
+
+public sealed class PlayTicketStoreUnavailableException(string message, Exception? innerException = null)
+    : Exception(message, innerException);

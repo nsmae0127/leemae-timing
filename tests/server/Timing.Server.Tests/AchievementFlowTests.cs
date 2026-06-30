@@ -1,0 +1,171 @@
+using Timing.Server.Achievements;
+
+namespace Timing.Server.Tests;
+
+public sealed class AchievementFlowTests
+{
+    [Fact]
+    public async Task TenthRoundUnlocksMilestoneOnlyOnce()
+    {
+        var repository = new FakeAchievementRepository();
+        AchievementRecording? tenth = null;
+
+        for (var index = 0; index < 10; index++)
+        {
+            tenth = await repository.RecordRoundAsync(
+                "player",
+                Round(scoreMs: 250),
+                [AchievementCatalog.FirstRoundId],
+                CancellationToken.None);
+        }
+
+        var eleventh = await repository.RecordRoundAsync(
+            "player",
+            Round(scoreMs: 250),
+            [AchievementCatalog.FirstRoundId],
+            CancellationToken.None);
+
+        Assert.Contains(tenth!.NewlyUnlocked, unlocked => unlocked.Id == AchievementCatalog.TenRoundsId);
+        Assert.Empty(eleventh.NewlyUnlocked);
+        Assert.Equal(11, eleventh.TotalRoundsPlayed);
+    }
+
+    [Fact]
+    public async Task OnlyUnlockedAchievementCanBeEquipped()
+    {
+        var repository = new FakeAchievementRepository();
+        var beforeUnlock = await repository.EquipTitleAsync(
+            "player",
+            AchievementCatalog.HumanStopwatchId,
+            CancellationToken.None);
+        _ = await repository.RecordRoundAsync(
+            "player",
+            Round(scoreMs: 10),
+            [AchievementCatalog.HumanStopwatchId],
+            CancellationToken.None);
+
+        var afterUnlock = await repository.EquipTitleAsync(
+            "player",
+            AchievementCatalog.HumanStopwatchId,
+            CancellationToken.None);
+        var profile = await repository.GetProfileAsync("player", CancellationToken.None);
+
+        Assert.False(beforeUnlock);
+        Assert.True(afterUnlock);
+        Assert.Equal(AchievementCatalog.HumanStopwatchId, profile.EquippedAchievementId);
+    }
+
+    [Fact]
+    public async Task PrecisionMasterUnlocksAfterTenPreciseRounds()
+    {
+        var repository = new FakeAchievementRepository();
+        AchievementRecording? tenth = null;
+
+        for (var index = 0; index < 10; index++)
+        {
+            tenth = await repository.RecordRoundAsync(
+                "player",
+                Round(scoreMs: 42),
+                [AchievementCatalog.NearMissId],
+                CancellationToken.None);
+        }
+
+        Assert.Contains(tenth!.NewlyUnlocked, unlocked => unlocked.Id == AchievementCatalog.PrecisionMasterId);
+    }
+
+    [Fact]
+    public async Task AdvancedCumulativeAchievementsUnlockFromRoundMetrics()
+    {
+        var repository = new FakeAchievementRepository();
+        AchievementRecording? third = null;
+        AchievementRecording? fifth = null;
+
+        for (var index = 0; index < 5; index++)
+        {
+            fifth = await repository.RecordRoundAsync(
+                "player",
+                Round(scoreMs: 8),
+                [AchievementCatalog.HumanStopwatchId],
+                CancellationToken.None);
+            if (index == 2)
+            {
+                third = fifth;
+            }
+        }
+
+        Assert.Contains(third!.NewlyUnlocked, unlocked => unlocked.Id == AchievementCatalog.GoldenStreakId);
+        Assert.Contains(fifth!.NewlyUnlocked, unlocked => unlocked.Id == AchievementCatalog.StopwatchAvatarId);
+        Assert.Contains(fifth.NewlyUnlocked, unlocked => unlocked.Id == AchievementCatalog.SteadyStreakId);
+    }
+
+    [Fact]
+    public async Task StoryThreeStarAndGimmickAchievementsUnlock()
+    {
+        var catalog = new AchievementCatalog();
+        var candidates = catalog.EvaluateRound(Round(
+            scoreMs: 42,
+            gameMode: "story",
+            stageId: 107,
+            stageCleared: true,
+            gimmickType: "Shake",
+            stageStars: 3));
+
+        Assert.Contains(AchievementCatalog.ShakeMasterId, candidates);
+
+        var repository = new FakeAchievementRepository();
+        AchievementRecording? tenth = null;
+        for (var index = 0; index < 10; index++)
+        {
+            tenth = await repository.RecordRoundAsync(
+                "player",
+                Round(
+                    scoreMs: 25,
+                    gameMode: "story",
+                    stageId: 101 + index,
+                    stageCleared: true,
+                    gimmickType: "None",
+                    stageStars: 3),
+                [AchievementCatalog.FirstRoundId],
+                CancellationToken.None);
+        }
+
+        Assert.Contains(tenth!.NewlyUnlocked, unlocked => unlocked.Id == AchievementCatalog.StoryRunnerId);
+        Assert.Contains(tenth.NewlyUnlocked, unlocked => unlocked.Id == AchievementCatalog.StarCollectorId);
+    }
+
+    [Fact]
+    public void SpecialResultAndLateStageAchievementsUnlock()
+    {
+        var catalog = new AchievementCatalog();
+        var candidates = catalog.EvaluateRound(Round(
+            scoreMs: 75,
+            elapsedMs: 12_777,
+            gameMode: "story",
+            stageId: 130,
+            stageCleared: true,
+            gimmickType: "ComplexGlitch"));
+
+        Assert.Contains(AchievementCatalog.Lucky777Id, candidates);
+        Assert.Contains(AchievementCatalog.ComplexBreakerId, candidates);
+        Assert.Contains(AchievementCatalog.Grandmaster130Id, candidates);
+    }
+
+    [Fact]
+    public async Task SilverTierUnlocksAtHundredMilliseconds()
+    {
+        var catalog = new AchievementCatalog();
+        var candidates = catalog.EvaluateRound(Round(scoreMs: 100));
+
+        Assert.Contains(AchievementCatalog.SilverTierId, candidates);
+    }
+
+    private static AchievementRoundMetrics Round(
+        double scoreMs,
+        double elapsedMs = 10_000,
+        string? gameMode = null,
+        int? stageId = null,
+        bool stageCleared = false,
+        string? gimmickType = null,
+        int stageStars = 0) =>
+        new(scoreMs, elapsedMs, gameMode, stageId, stageCleared, gimmickType, stageStars);
+}

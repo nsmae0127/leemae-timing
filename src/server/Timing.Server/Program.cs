@@ -1,0 +1,332 @@
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+using Timing.Contracts;
+using Timing.Server.Achievements;
+using Timing.Server.Authentication;
+using Timing.Server.Game;
+using Timing.Server.Health;
+using Timing.Server.Infrastructure.Redis;
+using Timing.Server.Infrastructure.Storage;
+using Timing.Server.Leaderboard;
+using Timing.Server.Observability;
+using Timing.Server.Progression;
+using Timing.Server.Tickets;
+using Timing.Server.WebSockets;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Logging.ClearProviders();
+builder.Logging.AddJsonConsole(options =>
+{
+    options.TimestampFormat = "O";
+    options.UseUtcTimestamp = true;
+});
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    options.SerializerOptions.PropertyNameCaseInsensitive = false;
+});
+
+var protocolJsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+{
+    PropertyNameCaseInsensitive = false,
+};
+protocolJsonOptions.TypeInfoResolverChain.Insert(0, TimingProtocolJsonSerializerContext.Default);
+
+builder.Services.AddSingleton(protocolJsonOptions);
+builder.Services.AddSingleton(TimeProvider.System);
+
+builder.Services
+    .AddOptions<AuthenticationOptions>()
+    .BindConfiguration(AuthenticationOptions.SectionName)
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<AuthenticationOptions>, AuthenticationOptionsValidator>();
+builder.Services.AddSingleton<DevelopmentClientAuthenticator>();
+builder.Services.AddSingleton<AppsInTossGameUserKeyAuthenticator>();
+builder.Services.AddSingleton<IClientAuthenticator>(services =>
+{
+    var options = services.GetRequiredService<IOptions<AuthenticationOptions>>().Value;
+    if (options.IsDevelopmentMode())
+    {
+        return services.GetRequiredService<DevelopmentClientAuthenticator>();
+    }
+
+    if (options.IsAppsInTossGameUserKeyMode())
+    {
+        return services.GetRequiredService<AppsInTossGameUserKeyAuthenticator>();
+    }
+
+    throw new InvalidOperationException($"Unsupported authentication mode '{options.Mode}'.");
+});
+
+builder.Services
+    .AddOptions<WebSocketSessionOptions>()
+    .BindConfiguration(WebSocketSessionOptions.SectionName)
+    .Validate(options => options.AuthenticationTimeoutMs is >= 100 and <= 60_000,
+        "WebSocket:AuthenticationTimeoutMs must be between 100 and 60000.")
+    .Validate(options => options.MaximumMessageBytes is >= 1024 and <= 1_048_576,
+        "WebSocket:MaximumMessageBytes must be between 1024 and 1048576.")
+    .Validate(options => options.IdleTimeoutMs is >= 100 and <= 3_600_000,
+        "WebSocket:IdleTimeoutMs must be between 100 and 3600000.")
+    .Validate(options => options.MaximumMessagesPerSecond is >= 1 and <= 1_000,
+        "WebSocket:MaximumMessagesPerSecond must be between 1 and 1000.")
+    .Validate(options => options.MaximumMessagesPerSecondGlobal is >= 1 and <= 10_000_000,
+        "WebSocket:MaximumMessagesPerSecondGlobal must be between 1 and 10000000.")
+    .Validate(options => options.LatencyProbeCount is >= 0 and <= 20,
+        "WebSocket:LatencyProbeCount must be between 0 and 20.")
+    .Validate(options => options.MaximumAcceptedProbeRoundTripMs is >= 50 and <= 10_000,
+        "WebSocket:MaximumAcceptedProbeRoundTripMs must be between 50 and 10000.")
+    .Validate(options => options.MaximumConcurrentConnections is >= 1 and <= 1_000_000,
+        "WebSocket:MaximumConcurrentConnections must be between 1 and 1000000.")
+    .Validate(options => options.MaximumConnectionsPerIp is >= 1 &&
+        options.MaximumConnectionsPerIp <= options.MaximumConcurrentConnections,
+        "WebSocket:MaximumConnectionsPerIp must be between 1 and MaximumConcurrentConnections.")
+    .Validate(options => options.MaximumConnectionsPerUser is >= 1 and <= 100,
+        "WebSocket:MaximumConnectionsPerUser must be between 1 and 100.")
+    .Validate(options => options.MaximumConcurrentAuthentications is >= 1 and <= 10_000,
+        "WebSocket:MaximumConcurrentAuthentications must be between 1 and 10000.")
+    .Validate(options => options.OutboundQueueCapacity is >= 1 and <= 10_000,
+        "WebSocket:OutboundQueueCapacity must be between 1 and 10000.")
+    .Validate(options => options.SendTimeoutMs is >= 100 and <= 60_000,
+        "WebSocket:SendTimeoutMs must be between 100 and 60000.")
+    .ValidateOnStart();
+
+builder.Services
+    .AddOptions<TimingGameOptions>()
+    .BindConfiguration(TimingGameOptions.SectionName)
+    .Validate(options => options.TargetDurationMs is >= 100 and <= 300_000,
+        "TimingGame:TargetDurationMs must be between 100 and 300000.")
+    .Validate(options => options.PerfectToleranceMs >= 0 &&
+        options.PerfectToleranceMs <= options.TargetDurationMs,
+        "TimingGame:PerfectToleranceMs must be between 0 and TargetDurationMs.")
+    .Validate(options => options.StartLeadTimeMs is >= 0 and <= 10_000,
+        "TimingGame:StartLeadTimeMs must be between 0 and 10000.")
+    .Validate(options => options.MaximumLatencyCompensationMs is >= 0 and <= 250,
+        "TimingGame:MaximumLatencyCompensationMs must be between 0 and 250.")
+    .Validate(options => options.MaximumRoundDurationMs > options.TargetDurationMs &&
+        options.MaximumRoundDurationMs <= 3_600_000,
+        "TimingGame:MaximumRoundDurationMs must be greater than TargetDurationMs and at most 3600000.")
+    .ValidateOnStart();
+
+builder.Services
+    .AddOptions<ActivePlayerRoundLeaseOptions>()
+    .BindConfiguration(ActivePlayerRoundLeaseOptions.SectionName)
+    .Validate(options => !string.IsNullOrWhiteSpace(options.KeyPrefix),
+        "ActiveRoundLease:KeyPrefix is required.")
+    .Validate(options => options.ExpirationGraceMs is >= 1_000 and <= 300_000,
+        "ActiveRoundLease:ExpirationGraceMs must be between 1000 and 300000.")
+    .Validate(options => options.OperationTimeoutMs is >= 100 and <= 10_000,
+        "ActiveRoundLease:OperationTimeoutMs must be between 100 and 10000.")
+    .ValidateOnStart();
+
+builder.Services
+    .AddOptions<LeaderboardOptions>()
+    .BindConfiguration(LeaderboardOptions.SectionName)
+    .Validate(options => !string.IsNullOrWhiteSpace(options.KeyPrefix),
+        "Leaderboard:KeyPrefix is required.")
+    .Validate(options => options.DefaultLimit is >= 1 and <= 100,
+        "Leaderboard:DefaultLimit must be between 1 and 100.")
+    .Validate(options => options.MaximumLimit is >= 1 and <= 1000 &&
+        options.MaximumLimit >= options.DefaultLimit,
+        "Leaderboard:MaximumLimit must be between DefaultLimit and 1000.")
+    .Validate(options => options.RetentionDays is >= 7 and <= 90,
+        "Leaderboard:RetentionDays must be between 7 and 90.")
+    .ValidateOnStart();
+
+builder.Services
+    .AddOptions<GameCalendarOptions>()
+    .BindConfiguration(GameCalendarOptions.SectionName)
+    .Validate(options => options.DailyTargetMinMs is >= 1_000 and <= 60_000,
+        "GameCalendar:DailyTargetMinMs must be between 1000 and 60000.")
+    .Validate(options => options.DailyTargetMaxMs >= options.DailyTargetMinMs &&
+        options.DailyTargetMaxMs <= 60_000,
+        "GameCalendar:DailyTargetMaxMs must be between DailyTargetMinMs and 60000.")
+    .Validate(options => options.DailyTargetStepMs is >= 1 and <= 10_000 &&
+        (options.DailyTargetMaxMs - options.DailyTargetMinMs) % options.DailyTargetStepMs == 0,
+        "GameCalendar:DailyTargetStepMs must evenly divide the daily target range.")
+    .Validate(options => options.DailyGimmickLeadMs is >= 0 and <= 30_000,
+        "GameCalendar:DailyGimmickLeadMs must be between 0 and 30000.")
+    .Validate(options =>
+    {
+        try
+        {
+            _ = TimeZoneInfo.FindSystemTimeZoneById(options.TimeZoneId);
+            return true;
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return false;
+        }
+        catch (InvalidTimeZoneException)
+        {
+            return false;
+        }
+    }, "GameCalendar:TimeZoneId must be a valid system time zone.")
+    .ValidateOnStart();
+
+builder.Services
+    .AddOptions<PlayTicketOptions>()
+    .BindConfiguration(PlayTicketOptions.SectionName)
+    .Validate(options => !string.IsNullOrWhiteSpace(options.KeyPrefix),
+        "PlayTickets:KeyPrefix is required.")
+    .Validate(options => options.DailyBaseTickets is >= 1 and <= 100,
+        "PlayTickets:DailyBaseTickets must be between 1 and 100.")
+    .Validate(options => options.MaximumShareBonusTickets is >= 0 and <= 100,
+        "PlayTickets:MaximumShareBonusTickets must be between 0 and 100.")
+    .Validate(options => options.RetentionDays is >= 1 and <= 30,
+        "PlayTickets:RetentionDays must be between 1 and 30.")
+    .ValidateOnStart();
+
+builder.Services
+    .AddOptions<TimingTierOptions>()
+    .BindConfiguration(TimingTierOptions.SectionName)
+    .Validate(options => options.TimeMasterMaxScoreMs >= 0 &&
+        options.TimeMasterMaxScoreMs <= options.GoldMaxScoreMs &&
+        options.GoldMaxScoreMs <= options.SilverMaxScoreMs &&
+        options.SilverMaxScoreMs <= options.BronzeMaxScoreMs,
+        "Timing tier thresholds must be non-negative and ascending.")
+    .ValidateOnStart();
+
+builder.Services
+    .AddOptions<AchievementOptions>()
+    .BindConfiguration(AchievementOptions.SectionName)
+    .Validate(options => !string.IsNullOrWhiteSpace(options.KeyPrefix),
+        "Achievements:KeyPrefix is required.")
+    .ValidateOnStart();
+
+builder.Services
+    .AddOptions<PointLedgerOptions>()
+    .BindConfiguration(PointLedgerOptions.SectionName)
+    .Validate(options => !string.IsNullOrWhiteSpace(options.KeyPrefix),
+        "PointLedger:KeyPrefix is required.")
+    .ValidateOnStart();
+
+builder.Services
+    .AddOptions<StorageOptions>()
+    .BindConfiguration(StorageOptions.SectionName)
+    .Validate(options =>
+        string.Equals(options.Mode, StorageModes.Redis, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(options.Mode, StorageModes.Memory, StringComparison.OrdinalIgnoreCase),
+        "Storage:Mode must be Redis or Memory.")
+    .ValidateOnStart();
+
+builder.Services.AddSingleton<IRedisConnectionProvider, RedisConnectionProvider>();
+builder.Services.AddSingleton<RedisReadinessCheck>();
+builder.Services.AddSingleton<InMemoryReadinessCheck>();
+builder.Services.AddSingleton<RedisLeaderboardRepository>();
+builder.Services.AddSingleton<InMemoryLeaderboardRepository>();
+builder.Services.AddSingleton<RedisPlayTicketRepository>();
+builder.Services.AddSingleton<InMemoryPlayTicketRepository>();
+builder.Services.AddSingleton<RedisPointLedgerRepository>();
+builder.Services.AddSingleton<InMemoryPointLedgerRepository>();
+builder.Services.AddSingleton<DevelopmentShareReceiptVerifier>();
+builder.Services.AddSingleton<DisabledShareReceiptVerifier>();
+builder.Services.AddSingleton<IShareReceiptVerifier>(services =>
+{
+    var environment = services.GetRequiredService<IHostEnvironment>();
+    return environment.IsDevelopment()
+        ? services.GetRequiredService<DevelopmentShareReceiptVerifier>()
+        : services.GetRequiredService<DisabledShareReceiptVerifier>();
+});
+builder.Services.AddSingleton<RedisAchievementRepository>();
+builder.Services.AddSingleton<InMemoryAchievementRepository>();
+builder.Services.AddSingleton<AchievementCatalog>();
+builder.Services.AddSingleton<AchievementProtocolMapper>();
+builder.Services.AddSingleton<StageCatalog>();
+builder.Services.AddSingleton<GameCalendar>();
+builder.Services.AddSingleton<TimingTierEvaluator>();
+builder.Services.AddSingleton<RoundCompletionRecorder>();
+builder.Services.AddSingleton<DailyLeaderboardSettlementService>();
+builder.Services.AddHostedService<DailyLeaderboardSettlementHostedService>();
+builder.Services.AddSingleton<LeaderboardPayloadFactory>();
+builder.Services.AddSingleton<TimingServerMetrics>();
+builder.Services.AddSingleton<OperationalLogThrottler>();
+builder.Services.AddSingleton<RedisActivePlayerRoundLeaseStore>();
+builder.Services.AddSingleton<InMemoryActivePlayerRoundLeaseStore>();
+builder.Services.AddSingleton<IRedisReadinessCheck>(services =>
+    UseMemoryStorage(services)
+        ? services.GetRequiredService<InMemoryReadinessCheck>()
+        : services.GetRequiredService<RedisReadinessCheck>());
+builder.Services.AddSingleton<ILeaderboardRepository>(services =>
+    UseMemoryStorage(services)
+        ? services.GetRequiredService<InMemoryLeaderboardRepository>()
+        : services.GetRequiredService<RedisLeaderboardRepository>());
+builder.Services.AddSingleton<IPlayTicketRepository>(services =>
+    UseMemoryStorage(services)
+        ? services.GetRequiredService<InMemoryPlayTicketRepository>()
+        : services.GetRequiredService<RedisPlayTicketRepository>());
+builder.Services.AddSingleton<IAchievementRepository>(services =>
+    UseMemoryStorage(services)
+        ? services.GetRequiredService<InMemoryAchievementRepository>()
+        : services.GetRequiredService<RedisAchievementRepository>());
+builder.Services.AddSingleton<IPointLedgerRepository>(services =>
+    UseMemoryStorage(services)
+        ? services.GetRequiredService<InMemoryPointLedgerRepository>()
+        : services.GetRequiredService<RedisPointLedgerRepository>());
+builder.Services.AddSingleton<IActivePlayerRoundLeaseStore>(services =>
+    UseMemoryStorage(services)
+        ? services.GetRequiredService<InMemoryActivePlayerRoundLeaseStore>()
+        : services.GetRequiredService<RedisActivePlayerRoundLeaseStore>());
+builder.Services.AddSingleton<WebSocketAdmissionController>();
+builder.Services.AddSingleton<GlobalMessageRateLimiter>();
+builder.Services.AddSingleton<WebSocketSessionEndpoint>();
+
+var app = builder.Build();
+
+app.Use(async (context, next) =>
+{
+    const string headerName = "X-Correlation-ID";
+    var suppliedId = context.Request.Headers[headerName].FirstOrDefault();
+    var correlationId = !string.IsNullOrWhiteSpace(suppliedId) && suppliedId.Length <= 128
+        ? suppliedId
+        : context.TraceIdentifier;
+
+    context.Response.Headers[headerName] = correlationId;
+    using (app.Logger.BeginScope(new Dictionary<string, object> { ["correlationId"] = correlationId }))
+    {
+        await next(context);
+    }
+});
+
+app.UseWebSockets(new Microsoft.AspNetCore.Builder.WebSocketOptions
+{
+    KeepAliveInterval = TimeSpan.FromSeconds(30),
+});
+
+app.MapGet("/health/live", (TimeProvider timeProvider) =>
+    Results.Ok(new HealthStatusResponse
+    {
+        Status = "healthy",
+        CheckedAtUnixMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds(),
+    }));
+
+app.MapGet("/health/ready", async (
+    IRedisReadinessCheck redis,
+    IOptions<StorageOptions> storage,
+    TimeProvider timeProvider,
+    CancellationToken cancellationToken) =>
+{
+    var isReady = await redis.IsReadyAsync(cancellationToken);
+    var response = new HealthStatusResponse
+    {
+        Status = isReady ? "ready" : "notReady",
+        CheckedAtUnixMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds(),
+        Dependency = storage.Value.IsMemoryMode() ? "memory" : "redis",
+    };
+
+    return isReady ? Results.Ok(response) : Results.Json(response, statusCode: StatusCodes.Status503ServiceUnavailable);
+});
+
+app.Map("/ws", async context =>
+{
+    var endpoint = context.RequestServices.GetRequiredService<WebSocketSessionEndpoint>();
+    await endpoint.HandleAsync(context);
+});
+
+app.Run();
+
+static bool UseMemoryStorage(IServiceProvider services) =>
+    services.GetRequiredService<IOptions<StorageOptions>>().Value.IsMemoryMode();
+
+public partial class Program;

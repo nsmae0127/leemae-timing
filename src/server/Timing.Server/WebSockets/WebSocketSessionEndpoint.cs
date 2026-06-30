@@ -1,0 +1,1453 @@
+using System.Collections.Concurrent;
+using System.Net.WebSockets;
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+using Timing.Contracts;
+using Timing.Server.Achievements;
+using Timing.Server.Authentication;
+using Timing.Server.Game;
+using Timing.Server.Leaderboard;
+using Timing.Server.Observability;
+using Timing.Server.Progression;
+using Timing.Server.Tickets;
+
+namespace Timing.Server.WebSockets;
+
+public sealed class WebSocketSessionEndpoint(
+    IClientAuthenticator authenticator,
+    TimeProvider timeProvider,
+    JsonSerializerOptions jsonOptions,
+    IOptions<WebSocketSessionOptions> sessionOptions,
+    IOptions<TimingGameOptions> timingGameOptions,
+    ILeaderboardRepository leaderboardRepository,
+    IOptions<LeaderboardOptions> leaderboardOptions,
+    LeaderboardPayloadFactory leaderboardPayloadFactory,
+    IPlayTicketRepository ticketRepository,
+    IShareReceiptVerifier shareReceiptVerifier,
+    IOptions<PlayTicketOptions> ticketOptions,
+    GameCalendar gameCalendar,
+    TimingTierEvaluator tierEvaluator,
+    IActivePlayerRoundLeaseStore activeRoundLeaseStore,
+    WebSocketAdmissionController admissionController,
+    GlobalMessageRateLimiter globalMessageRateLimiter,
+    IAchievementRepository achievementRepository,
+    AchievementCatalog achievementCatalog,
+    AchievementProtocolMapper achievementProtocolMapper,
+    StageCatalog stageCatalog,
+    RoundCompletionRecorder roundCompletionRecorder,
+    TimingServerMetrics metrics,
+    OperationalLogThrottler logThrottler,
+    ILogger<WebSocketSessionEndpoint> logger)
+{
+    private readonly ConcurrentDictionary<WebSocket, WebSocketOutboundQueue> _outboundQueues =
+        new(ReferenceEqualityComparer.Instance);
+
+    public async Task HandleAsync(HttpContext context)
+    {
+        if (!context.WebSockets.IsWebSocketRequest)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new ErrorPayload
+            {
+                Code = ProtocolErrorCodes.InvalidMessage,
+                Message = "A WebSocket upgrade request is required.",
+            });
+            return;
+        }
+
+        var remoteAddress = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        if (!admissionController.TryAcquireConnection(remoteAddress, out var admissionLease) ||
+            admissionLease is null)
+        {
+            metrics.Failure("admission", "connectionCapacity");
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await context.Response.WriteAsJsonAsync(new ErrorPayload
+            {
+                Code = ProtocolErrorCodes.InvalidMessage,
+                Message = "The WebSocket server is at connection capacity.",
+            });
+            return;
+        }
+
+        using var connectionAdmission = admissionLease;
+
+        using var socket = await context.WebSockets.AcceptWebSocketAsync();
+        await using var outboundQueue = new WebSocketOutboundQueue(
+            socket,
+            sessionOptions.Value.OutboundQueueCapacity,
+            sessionOptions.Value.SendTimeoutMs,
+            context.RequestAborted);
+        if (!_outboundQueues.TryAdd(socket, outboundQueue))
+        {
+            socket.Abort();
+            return;
+        }
+
+        var sessionId = Guid.NewGuid().ToString("N");
+        string? authenticatedUserId = null;
+        metrics.ConnectionOpened();
+
+        try
+        {
+            await SendHelloAsync(socket, context.RequestAborted);
+            authenticatedUserId = await AuthenticateAsync(
+                socket,
+                sessionId,
+                connectionAdmission,
+                context.RequestAborted);
+            if (authenticatedUserId is null)
+            {
+                return;
+            }
+
+            using var sessionScope = logger.BeginScope(new Dictionary<string, object>
+            {
+                ["sessionId"] = sessionId,
+                ["userId"] = authenticatedUserId,
+            });
+            logger.LogDebug(
+                "WebSocket session {SessionId} authenticated for user {UserId}",
+                sessionId,
+                authenticatedUserId);
+            var gameSession = new TimingGameSession(timeProvider, timingGameOptions.Value);
+
+            await ProcessMessagesAsync(
+                socket,
+                authenticatedUserId,
+                sessionId,
+                gameSession,
+                context.RequestAborted);
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            logger.LogDebug("WebSocket request was canceled");
+        }
+        catch (WebSocketException exception)
+        {
+            logger.LogInformation(exception, "WebSocket connection ended unexpectedly");
+        }
+        finally
+        {
+            if (authenticatedUserId is not null)
+            {
+                await ReleaseActiveRoundLeaseBestEffortAsync(
+                    authenticatedUserId,
+                    sessionId,
+                    CancellationToken.None);
+            }
+
+            await CloseIfNeededAsync(socket, WebSocketCloseStatus.NormalClosure, "Session ended");
+            _outboundQueues.TryRemove(socket, out _);
+            metrics.ConnectionClosed();
+        }
+    }
+
+    private Task SendHelloAsync(WebSocket socket, CancellationToken cancellationToken)
+    {
+        var now = GetUnixTimeMilliseconds();
+        return SendAsync(socket, new ProtocolEnvelope<HelloPayload>
+        {
+            Type = MessageTypes.Hello,
+            SentAtUnixMs = now,
+            Payload = new HelloPayload
+            {
+                ProtocolVersion = ProtocolConstants.Version,
+                ServerTimeUnixMs = now,
+            },
+        }, cancellationToken);
+    }
+
+    private async Task<string?> AuthenticateAsync(
+        WebSocket socket,
+        string sessionId,
+        WebSocketAdmissionController.ConnectionLease connectionAdmission,
+        CancellationToken requestCancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(requestCancellationToken);
+        timeout.CancelAfter(sessionOptions.Value.AuthenticationTimeoutMs);
+
+        PooledInboundMessage? incomingMessage;
+        try
+        {
+            incomingMessage = await WebSocketFrameReceiver.ReceiveAsync(
+                socket,
+                sessionOptions.Value.MaximumMessageBytes,
+                timeout.Token);
+        }
+        catch (OperationCanceledException) when (!requestCancellationToken.IsCancellationRequested)
+        {
+            metrics.Failure("authentication", "timeout");
+            await CloseIfNeededAsync(
+                socket,
+                (WebSocketCloseStatus)ProtocolCloseStatus.AuthenticationTimeout,
+                "Authentication timed out");
+            return null;
+        }
+
+        if (incomingMessage is null)
+        {
+            return null;
+        }
+
+        using var authenticationMessage = incomingMessage;
+        var json = authenticationMessage.Content;
+
+        if (!ProtocolEnvelopeDecoder.TryDecode(json, out var metadata) ||
+            metadata.Type != MessageTypes.Authenticate)
+        {
+            await CloseIfNeededAsync(
+                socket,
+                (WebSocketCloseStatus)ProtocolCloseStatus.Unauthorized,
+                "Authentication is required");
+            return null;
+        }
+
+        ProtocolEnvelope<AuthenticatePayload>? request;
+        try
+        {
+            request = JsonSerializer.Deserialize<ProtocolEnvelope<AuthenticatePayload>>(json.Span, jsonOptions);
+        }
+        catch (JsonException)
+        {
+            request = null;
+        }
+
+        if (request?.Payload is null)
+        {
+            await CloseIfNeededAsync(
+                socket,
+                (WebSocketCloseStatus)ProtocolCloseStatus.InvalidMessage,
+                "Invalid authentication message");
+            return null;
+        }
+
+        ClientAuthenticationResult result;
+        try
+        {
+            using var authenticationSlot =
+                await admissionController.AcquireAuthenticationSlotAsync(timeout.Token);
+            result = await authenticator.AuthenticateAsync(request.Payload.Token, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!requestCancellationToken.IsCancellationRequested)
+        {
+            await CloseIfNeededAsync(
+                socket,
+                (WebSocketCloseStatus)ProtocolCloseStatus.AuthenticationTimeout,
+                "Authentication timed out");
+            return null;
+        }
+
+        if (!result.Succeeded || result.UserId is null)
+        {
+            metrics.Failure("authentication", "invalidCredentials");
+            await CloseIfNeededAsync(
+                socket,
+                (WebSocketCloseStatus)ProtocolCloseStatus.Unauthorized,
+                "Authentication failed");
+            return null;
+        }
+
+        if (!connectionAdmission.TryBindUser(result.UserId))
+        {
+            metrics.Failure("admission", "userConnectionLimit");
+            await CloseIfNeededAsync(
+                socket,
+                (WebSocketCloseStatus)ProtocolCloseStatus.TooManyUserSessions,
+                "The user has too many active WebSocket sessions");
+            return null;
+        }
+
+        await SendAsync(socket, new ProtocolEnvelope<AuthenticatedPayload>
+        {
+            Type = MessageTypes.Authenticated,
+            RequestId = metadata.RequestId,
+            SentAtUnixMs = GetUnixTimeMilliseconds(),
+            Payload = new AuthenticatedPayload
+            {
+                UserId = result.UserId,
+                SessionId = sessionId,
+            },
+        }, requestCancellationToken);
+
+        return result.UserId;
+    }
+
+    private async Task ProcessMessagesAsync(
+        WebSocket socket,
+        string userId,
+        string sessionId,
+        TimingGameSession gameSession,
+        CancellationToken cancellationToken)
+    {
+        var rateLimiter = new SessionMessageRateLimiter(
+            timeProvider,
+            sessionOptions.Value.MaximumMessagesPerSecond);
+        var latencyTracker = new SessionLatencyTracker(
+            timeProvider,
+            sessionOptions.Value.LatencyProbeCount,
+            sessionOptions.Value.MaximumAcceptedProbeRoundTripMs);
+        await SendNextLatencyProbeAsync(socket, latencyTracker, cancellationToken);
+
+        while (socket.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
+        {
+            using var incomingMessage = await ReceiveAuthenticatedTextMessageAsync(socket, cancellationToken);
+            if (incomingMessage is null)
+            {
+                return;
+            }
+
+            var json = incomingMessage.Content;
+
+            if (!rateLimiter.TryAcquire())
+            {
+                metrics.Failure("rateLimit", "session");
+                if (logThrottler.ShouldLog("rate-limit:session", TimeSpan.FromSeconds(10)))
+                {
+                    logger.LogWarning("WebSocket session message rate limit exceeded");
+                }
+                await CloseIfNeededAsync(
+                    socket,
+                    (WebSocketCloseStatus)ProtocolCloseStatus.TooManyMessages,
+                    "Message rate limit exceeded");
+                return;
+            }
+
+            if (!globalMessageRateLimiter.TryAcquire(
+                    sessionOptions.Value.MaximumMessagesPerSecondGlobal))
+            {
+                metrics.Failure("rateLimit", "global");
+                if (logThrottler.ShouldLog("rate-limit:global", TimeSpan.FromSeconds(10)))
+                {
+                    logger.LogWarning("Global WebSocket message rate limit exceeded");
+                }
+                await CloseIfNeededAsync(
+                    socket,
+                    (WebSocketCloseStatus)ProtocolCloseStatus.TooManyMessages,
+                    "Global message rate limit exceeded");
+                return;
+            }
+
+            if (!ProtocolEnvelopeDecoder.TryDecode(json, out var metadata))
+            {
+                await CloseIfNeededAsync(
+                    socket,
+                    (WebSocketCloseStatus)ProtocolCloseStatus.InvalidMessage,
+                    "Invalid JSON message");
+                return;
+            }
+            metrics.Message("in", metadata.Type);
+
+            if (!ProtocolMessageDispatcher.TryResolve(metadata.Type, out var messageKind))
+            {
+                await SendErrorAsync(
+                    socket,
+                    metadata.RequestId,
+                    ProtocolErrorCodes.UnknownMessageType,
+                    $"Unknown message type: {metadata.Type}",
+                    cancellationToken);
+                continue;
+            }
+
+            if (gameSession.ExpireIfOverdue())
+            {
+                await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
+                logger.LogInformation(
+                    "Expired the active round for user {UserId} in session {SessionId}",
+                    userId,
+                    sessionId);
+            }
+
+            if (messageKind == ProtocolMessageKind.LatencyProbeAck)
+            {
+                ProtocolEnvelope<LatencyProbeAckPayload>? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<ProtocolEnvelope<LatencyProbeAckPayload>>(json.Span, jsonOptions);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request?.Payload is null ||
+                    string.IsNullOrWhiteSpace(request.Payload.ProbeId) ||
+                    request.Payload.ProbeId.Length > 64 ||
+                    !latencyTracker.TryRecordAcknowledgement(request.Payload.ProbeId, out var roundTripMs))
+                {
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.InvalidMessage,
+                        "The latency probe acknowledgement is invalid.",
+                        cancellationToken);
+                    continue;
+                }
+
+                logger.LogDebug(
+                    "Recorded latency probe RTT {RoundTripMs}ms for session {SessionId}",
+                    roundTripMs,
+                    sessionId);
+                await SendNextLatencyProbeAsync(socket, latencyTracker, cancellationToken);
+                continue;
+            }
+
+            if (messageKind == ProtocolMessageKind.Ping)
+            {
+                ProtocolEnvelope<PingPayload>? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<ProtocolEnvelope<PingPayload>>(json.Span, jsonOptions);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request?.Payload is null)
+                {
+                    await CloseIfNeededAsync(
+                        socket,
+                        (WebSocketCloseStatus)ProtocolCloseStatus.InvalidMessage,
+                        "Invalid ping message");
+                    return;
+                }
+
+                var receivedAt = GetUnixTimeMilliseconds();
+                var sentAt = GetUnixTimeMilliseconds();
+                await SendAsync(socket, new ProtocolEnvelope<PongPayload>
+                {
+                    Type = MessageTypes.Pong,
+                    RequestId = metadata.RequestId,
+                    SentAtUnixMs = receivedAt,
+                    Payload = new PongPayload
+                    {
+                        ClientTimeUnixMs = request.Payload.ClientTimeUnixMs,
+                        ServerReceivedAtUnixMs = receivedAt,
+                        ServerSentAtUnixMs = sentAt,
+                    },
+                }, cancellationToken);
+                continue;
+            }
+
+            if (messageKind == ProtocolMessageKind.StartRound)
+            {
+                ProtocolEnvelope<StartRoundPayload>? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<ProtocolEnvelope<StartRoundPayload>>(json.Span, jsonOptions);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request?.Payload is null)
+                {
+                    await CloseIfNeededAsync(
+                        socket,
+                        (WebSocketCloseStatus)ProtocolCloseStatus.InvalidMessage,
+                        "Invalid start round message");
+                    return;
+                }
+
+                if (gameSession.HasActiveRound)
+                {
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.RoundAlreadyActive,
+                        "A timing round is already active.",
+                        cancellationToken);
+                    continue;
+                }
+
+                bool leaseAcquired;
+                try
+                {
+                    leaseAcquired = await activeRoundLeaseStore.TryAcquireAsync(
+                        userId,
+                        sessionId,
+                        cancellationToken);
+                }
+                catch (ActivePlayerRoundLeaseStoreUnavailableException exception)
+                {
+                    await SendDependencyErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.RoundCoordinationUnavailable,
+                        "Round coordination is temporarily unavailable.",
+                        exception,
+                        "Active round lease acquisition failed",
+                        cancellationToken);
+                    continue;
+                }
+
+                if (!leaseAcquired)
+                {
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.RoundAlreadyActive,
+                        "A timing round is already active.",
+                        cancellationToken);
+                    continue;
+                }
+
+                var calendar = gameCalendar.GetCurrent();
+                var gameMode = request.Payload.GameMode ?? "weekly";
+                var stageId = request.Payload.StageId;
+
+                int targetDurationMs = timingGameOptions.Value.TargetDurationMs;
+                int blindStartMs = 3000;
+                var gimmickType = DailyGimmickTypes.None;
+                var gimmickStartMs = blindStartMs;
+
+                if (gameMode == "story")
+                {
+                    if (!stageId.HasValue || !stageCatalog.TryGet(stageId.Value, out var stageDefinition))
+                    {
+                        await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
+                        await SendErrorAsync(
+                            socket,
+                            metadata.RequestId,
+                            ProtocolErrorCodes.InvalidMessage,
+                            "The requested story stage is unknown.",
+                            cancellationToken);
+                        continue;
+                    }
+
+                    targetDurationMs = stageDefinition.TargetDurationMs;
+                    blindStartMs = stageDefinition.BlindStartMs;
+                    gimmickType = stageDefinition.GimmickType;
+                    gimmickStartMs = stageDefinition.BlindStartMs;
+                }
+                else if (gameMode == "daily")
+                {
+                    targetDurationMs = calendar.DailyChallenge.TargetDurationMs;
+                    blindStartMs = calendar.DailyChallenge.BlindStartMs;
+                    gimmickType = calendar.DailyChallenge.GimmickType;
+                    gimmickStartMs = calendar.DailyChallenge.GimmickStartMs;
+                }
+
+                PlayTicketConsumption ticketConsumption;
+                if (gameMode == "story")
+                {
+                    var ticketState = await ticketRepository.GetStateAsync(userId, calendar.DayId, cancellationToken);
+                    ticketConsumption = new PlayTicketConsumption(
+                        Consumed: true,
+                        RemainingTickets: ticketState.RemainingTickets);
+                }
+                else
+                {
+                    try
+                    {
+                        ticketConsumption = await ticketRepository.ConsumeAsync(
+                            userId,
+                            calendar.DayId,
+                            cancellationToken);
+                    }
+                    catch (PlayTicketStoreUnavailableException exception)
+                    {
+                        await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
+                        logger.LogWarning(exception, "Ticket consumption failed for user {UserId}", userId);
+                        await SendErrorAsync(
+                            socket,
+                            metadata.RequestId,
+                            ProtocolErrorCodes.TicketsUnavailable,
+                            "Play tickets are temporarily unavailable.",
+                            cancellationToken);
+                        continue;
+                    }
+
+                    if (!ticketConsumption.Consumed)
+                    {
+                        await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
+                        await SendErrorAsync(
+                            socket,
+                            metadata.RequestId,
+                            ProtocolErrorCodes.NoTicketsRemaining,
+                            "No play tickets remain for today.",
+                            cancellationToken);
+                        continue;
+                    }
+                }
+
+                var operation = gameSession.StartRound(
+                    calendar.SeasonId,
+                    ticketConsumption.RemainingTickets,
+                    gameMode,
+                    stageId,
+                    targetDurationMs,
+                    blindStartMs,
+                    gimmickType,
+                    gimmickStartMs);
+                if (!operation.Succeeded)
+                {
+                    await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        operation.ErrorCode!,
+                        operation.ErrorMessage!,
+                        cancellationToken);
+                    continue;
+                }
+
+                await SendAsync(socket, new ProtocolEnvelope<RoundStartedPayload>
+                {
+                    Type = MessageTypes.RoundStarted,
+                    RequestId = metadata.RequestId,
+                    SentAtUnixMs = GetUnixTimeMilliseconds(),
+                    Payload = operation.Payload,
+                }, cancellationToken);
+                continue;
+            }
+
+            if (messageKind == ProtocolMessageKind.StopRound)
+            {
+                ProtocolEnvelope<StopRoundPayload>? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<ProtocolEnvelope<StopRoundPayload>>(json.Span, jsonOptions);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request?.Payload is null ||
+                    string.IsNullOrWhiteSpace(request.Payload.RoundId) ||
+                    request.Payload.RoundId.Length > 64)
+                {
+                    await CloseIfNeededAsync(
+                        socket,
+                        (WebSocketCloseStatus)ProtocolCloseStatus.InvalidMessage,
+                        "Invalid stop round message");
+                    return;
+                }
+
+                var operation = gameSession.StopRound(
+                    request.Payload.RoundId,
+                    latencyTracker.GetCompensationMs(timingGameOptions.Value.MaximumLatencyCompensationMs),
+                    latencyTracker.MinimumRoundTripMs);
+                if (!gameSession.HasActiveRound)
+                {
+                    await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
+                }
+
+                if (!operation.Succeeded)
+                {
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        operation.ErrorCode!,
+                        operation.ErrorMessage!,
+                        cancellationToken);
+                    continue;
+                }
+
+                var resultPayload = operation.Payload!;
+                logger.LogDebug(
+                    "Completed round {RoundId}: raw {RawElapsedMs}ms, compensation {CompensationMs}ms, " +
+                    "corrected {ElapsedMs}ms, score {ScoreMs}ms, RTT {RoundTripMs}ms",
+                    resultPayload.RoundId,
+                    resultPayload.RawElapsedMs,
+                    resultPayload.LatencyCompensationMs,
+                    resultPayload.ElapsedMs,
+                    resultPayload.ScoreMs,
+                    resultPayload.NetworkRoundTripMs);
+                metrics.RoundCompleted(resultPayload.ScoreMs, resultPayload.NetworkRoundTripMs);
+                var calendar = gameCalendar.GetCurrent();
+                await roundCompletionRecorder.RecordAsync(
+                    resultPayload,
+                    userId,
+                    calendar,
+                    cancellationToken);
+
+                await SendAsync(socket, new ProtocolEnvelope<RoundResultPayload>
+                {
+                    Type = MessageTypes.RoundResult,
+                    RequestId = metadata.RequestId,
+                    SentAtUnixMs = GetUnixTimeMilliseconds(),
+                    Payload = resultPayload,
+                }, cancellationToken);
+                continue;
+            }
+
+            if (messageKind == ProtocolMessageKind.GetBootstrap)
+            {
+                ProtocolEnvelope<GetBootstrapPayload>? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<ProtocolEnvelope<GetBootstrapPayload>>(
+                        json.Span,
+                        jsonOptions);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request?.Payload is null)
+                {
+                    await CloseIfNeededAsync(
+                        socket,
+                        (WebSocketCloseStatus)ProtocolCloseStatus.InvalidMessage,
+                        "Invalid bootstrap message");
+                    return;
+                }
+
+                var limit = request.Payload.LeaderboardLimit ?? leaderboardOptions.Value.DefaultLimit;
+                if (limit < 1 || limit > leaderboardOptions.Value.MaximumLimit)
+                {
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.InvalidLeaderboardLimit,
+                        $"Leaderboard limit must be between 1 and {leaderboardOptions.Value.MaximumLimit}.",
+                        cancellationToken);
+                    continue;
+                }
+
+                var calendar = gameCalendar.GetCurrent();
+                var leaderboardId = LeaderboardIdResolver.Resolve(request.Payload.LeaderboardId, calendar);
+                var ticketTask = ticketRepository.GetStateAsync(userId, calendar.DayId, cancellationToken);
+                var standingTask = GetPlayerStandingWithFallbackAsync(
+                    leaderboardId,
+                    userId,
+                    calendar,
+                    cancellationToken);
+                var pointStandingsTask = GetPlayerPointStandingsAsync(
+                    userId,
+                    calendar,
+                    cancellationToken);
+                var achievementTask = achievementRepository.GetProfileAsync(userId, cancellationToken);
+                var entriesTask = leaderboardRepository.GetTopAsync(
+                    leaderboardId,
+                    limit,
+                    cancellationToken);
+                try
+                {
+                    await Task.WhenAll(
+                        ticketTask,
+                        standingTask,
+                        pointStandingsTask,
+                        achievementTask,
+                        entriesTask);
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // Inspect each task below to preserve dependency-specific protocol errors.
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!ticketTask.IsCompletedSuccessfully)
+                {
+                    await SendDependencyErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.TicketsUnavailable,
+                        "Play tickets are temporarily unavailable.",
+                        ticketTask.Exception,
+                        "Bootstrap ticket query failed",
+                        cancellationToken);
+                    continue;
+                }
+
+                if (!standingTask.IsCompletedSuccessfully ||
+                    !pointStandingsTask.IsCompletedSuccessfully ||
+                    !entriesTask.IsCompletedSuccessfully)
+                {
+                    await SendDependencyErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.LeaderboardUnavailable,
+                        "The leaderboard is temporarily unavailable.",
+                        standingTask.Exception ?? pointStandingsTask.Exception ?? entriesTask.Exception,
+                        "Bootstrap leaderboard query failed",
+                        cancellationToken);
+                    continue;
+                }
+
+                if (!achievementTask.IsCompletedSuccessfully)
+                {
+                    await SendDependencyErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.AchievementsUnavailable,
+                        "Achievements are temporarily unavailable.",
+                        achievementTask.Exception,
+                        "Bootstrap achievement query failed",
+                        cancellationToken);
+                    continue;
+                }
+
+                var ticketState = ticketTask.Result;
+                var standing = standingTask.Result;
+                var pointStandings = pointStandingsTask.Result;
+                var achievementProfile = achievementTask.Result;
+                var leaderboardPayload = await leaderboardPayloadFactory.CreateAsync(
+                    leaderboardId,
+                    calendar.SeasonEndsAtUnixMs,
+                    entriesTask.Result,
+                    cancellationToken);
+                await SendAsync(socket, new ProtocolEnvelope<BootstrapPayload>
+                {
+                    Type = MessageTypes.Bootstrap,
+                    RequestId = metadata.RequestId,
+                    SentAtUnixMs = GetUnixTimeMilliseconds(),
+                    Payload = new BootstrapPayload
+                    {
+                        PlayerState = new PlayerStatePayload
+                        {
+                            DayId = calendar.DayId,
+                            RemainingTickets = ticketState.RemainingTickets,
+                            DailyBaseTickets = ticketOptions.Value.DailyBaseTickets,
+                            ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
+                            SeasonId = calendar.SeasonId,
+                            SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
+                            PersonalBestScoreMs = standing?.ScoreMs,
+                            LeaderboardRank = standing?.Rank,
+                            WeeklyPoints = pointStandings.Weekly?.ScoreMs ?? 0,
+                            WeeklyPointRank = pointStandings.Weekly?.Rank,
+                            MonthlyPoints = pointStandings.Monthly?.ScoreMs ?? 0,
+                            MonthlyPointRank = pointStandings.Monthly?.Rank,
+                            AlltimePoints = pointStandings.Alltime?.ScoreMs ?? 0,
+                            AlltimePointRank = pointStandings.Alltime?.Rank,
+                            Tier = tierEvaluator.Evaluate(standing?.ScoreMs),
+                            EquippedTitle = achievementProtocolMapper.ResolveTitle(achievementProfile.EquippedAchievementId),
+                        },
+                        Leaderboard = leaderboardPayload,
+                        AchievementProfile = new AchievementProfilePayload
+                        {
+                            UnlockedAchievements = achievementProfile.Unlocked
+                                .Select(achievementProtocolMapper.ToPayload)
+                                .ToList(),
+                            EquippedAchievementId = achievementProfile.EquippedAchievementId,
+                            EquippedTitle = achievementProtocolMapper.ResolveTitle(achievementProfile.EquippedAchievementId),
+                            TotalRoundsPlayed = achievementProfile.TotalRoundsPlayed,
+                        },
+                        DailyChallenge = ToDailyChallengePayload(calendar.DailyChallenge),
+                    },
+                }, cancellationToken);
+                continue;
+            }
+
+            if (messageKind == ProtocolMessageKind.GetLeaderboard)
+            {
+                ProtocolEnvelope<GetLeaderboardPayload>? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<ProtocolEnvelope<GetLeaderboardPayload>>(json.Span, jsonOptions);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request?.Payload is null)
+                {
+                    await CloseIfNeededAsync(
+                        socket,
+                        (WebSocketCloseStatus)ProtocolCloseStatus.InvalidMessage,
+                        "Invalid leaderboard message");
+                    return;
+                }
+
+                var limit = request.Payload.Limit ?? leaderboardOptions.Value.DefaultLimit;
+                if (limit < 1 || limit > leaderboardOptions.Value.MaximumLimit)
+                {
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.InvalidLeaderboardLimit,
+                        $"Leaderboard limit must be between 1 and {leaderboardOptions.Value.MaximumLimit}.",
+                        cancellationToken);
+                    continue;
+                }
+
+                try
+                {
+                    var calendar = gameCalendar.GetCurrent();
+                    var leaderboardId = LeaderboardIdResolver.Resolve(request.Payload.LeaderboardId, calendar);
+                    var entries = await leaderboardRepository.GetTopAsync(
+                        leaderboardId,
+                        limit,
+                        cancellationToken);
+                    var leaderboardPayload = await leaderboardPayloadFactory.CreateAsync(
+                        leaderboardId,
+                        calendar.SeasonEndsAtUnixMs,
+                        entries,
+                        cancellationToken);
+
+                    await SendAsync(socket, new ProtocolEnvelope<LeaderboardPayload>
+                    {
+                        Type = MessageTypes.Leaderboard,
+                        RequestId = metadata.RequestId,
+                        SentAtUnixMs = GetUnixTimeMilliseconds(),
+                        Payload = leaderboardPayload,
+                    }, cancellationToken);
+                }
+                catch (LeaderboardUnavailableException exception)
+                {
+                    logger.LogWarning(exception, "Leaderboard query failed for user {UserId}", userId);
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.LeaderboardUnavailable,
+                        "The leaderboard is temporarily unavailable.",
+                        cancellationToken);
+                }
+
+                continue;
+            }
+
+            if (messageKind == ProtocolMessageKind.GetPlayerState)
+            {
+                ProtocolEnvelope<GetPlayerStatePayload>? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<ProtocolEnvelope<GetPlayerStatePayload>>(json.Span, jsonOptions);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request?.Payload is null)
+                {
+                    await CloseIfNeededAsync(
+                        socket,
+                        (WebSocketCloseStatus)ProtocolCloseStatus.InvalidMessage,
+                        "Invalid player state message");
+                    return;
+                }
+
+                var calendar = gameCalendar.GetCurrent();
+                var ticketStateTask = ticketRepository.GetStateAsync(
+                    userId,
+                    calendar.DayId,
+                    cancellationToken);
+                var standingTask = GetPlayerStandingWithFallbackAsync(
+                    $"weekly_points:{calendar.SeasonId}",
+                    userId,
+                    calendar,
+                    cancellationToken);
+                var pointStandingsTask = GetPlayerPointStandingsAsync(
+                    userId,
+                    calendar,
+                    cancellationToken);
+                var achievementProfileTask = achievementRepository.GetProfileAsync(
+                    userId,
+                    cancellationToken);
+                try
+                {
+                    await Task.WhenAll(
+                        ticketStateTask,
+                        standingTask,
+                        pointStandingsTask,
+                        achievementProfileTask);
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // Inspect each task below so the protocol reports the failing dependency.
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!ticketStateTask.IsCompletedSuccessfully)
+                {
+                    logger.LogWarning(
+                        ticketStateTask.Exception?.GetBaseException(),
+                        "Ticket state query failed for user {UserId}",
+                        userId);
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.TicketsUnavailable,
+                        "Play tickets are temporarily unavailable.",
+                        cancellationToken);
+                    continue;
+                }
+
+                if (!standingTask.IsCompletedSuccessfully || !pointStandingsTask.IsCompletedSuccessfully)
+                {
+                    logger.LogWarning(
+                        (standingTask.Exception ?? pointStandingsTask.Exception)?.GetBaseException(),
+                        "Player standing query failed for user {UserId}",
+                        userId);
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.LeaderboardUnavailable,
+                        "The leaderboard is temporarily unavailable.",
+                        cancellationToken);
+                    continue;
+                }
+
+                if (!achievementProfileTask.IsCompletedSuccessfully)
+                {
+                    logger.LogWarning(
+                        achievementProfileTask.Exception?.GetBaseException(),
+                        "Achievement profile query failed for user {UserId}",
+                        userId);
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.AchievementsUnavailable,
+                        "Achievements are temporarily unavailable.",
+                        cancellationToken);
+                    continue;
+                }
+
+                var ticketState = ticketStateTask.Result;
+                var standing = standingTask.Result;
+                var pointStandings = pointStandingsTask.Result;
+                var achievementProfile = achievementProfileTask.Result;
+
+                await SendAsync(socket, new ProtocolEnvelope<PlayerStatePayload>
+                {
+                    Type = MessageTypes.PlayerState,
+                    RequestId = metadata.RequestId,
+                    SentAtUnixMs = GetUnixTimeMilliseconds(),
+                    Payload = new PlayerStatePayload
+                    {
+                        DayId = calendar.DayId,
+                        RemainingTickets = ticketState.RemainingTickets,
+                        DailyBaseTickets = ticketOptions.Value.DailyBaseTickets,
+                        ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
+                        SeasonId = calendar.SeasonId,
+                        SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
+                        PersonalBestScoreMs = standing?.ScoreMs,
+                        LeaderboardRank = standing?.Rank,
+                        WeeklyPoints = pointStandings.Weekly?.ScoreMs ?? 0,
+                        WeeklyPointRank = pointStandings.Weekly?.Rank,
+                        MonthlyPoints = pointStandings.Monthly?.ScoreMs ?? 0,
+                        MonthlyPointRank = pointStandings.Monthly?.Rank,
+                        AlltimePoints = pointStandings.Alltime?.ScoreMs ?? 0,
+                        AlltimePointRank = pointStandings.Alltime?.Rank,
+                        Tier = tierEvaluator.Evaluate(standing?.ScoreMs),
+                        EquippedTitle = achievementProtocolMapper.ResolveTitle(achievementProfile.EquippedAchievementId),
+                    },
+                }, cancellationToken);
+                continue;
+            }
+
+            if (messageKind == ProtocolMessageKind.GetAchievementProfile)
+            {
+                ProtocolEnvelope<GetAchievementProfilePayload>? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<ProtocolEnvelope<GetAchievementProfilePayload>>(json.Span, jsonOptions);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request?.Payload is null)
+                {
+                    await CloseIfNeededAsync(
+                        socket,
+                        (WebSocketCloseStatus)ProtocolCloseStatus.InvalidMessage,
+                        "Invalid achievement profile message");
+                    return;
+                }
+
+                try
+                {
+                    var profile = await achievementRepository.GetProfileAsync(userId, cancellationToken);
+                    await SendAsync(socket, new ProtocolEnvelope<AchievementProfilePayload>
+                    {
+                        Type = MessageTypes.AchievementProfile,
+                        RequestId = metadata.RequestId,
+                        SentAtUnixMs = GetUnixTimeMilliseconds(),
+                        Payload = new AchievementProfilePayload
+                        {
+                            UnlockedAchievements = profile.Unlocked.Select(achievementProtocolMapper.ToPayload).ToList(),
+                            EquippedAchievementId = profile.EquippedAchievementId,
+                            EquippedTitle = achievementProtocolMapper.ResolveTitle(profile.EquippedAchievementId),
+                            TotalRoundsPlayed = profile.TotalRoundsPlayed,
+                        },
+                    }, cancellationToken);
+                }
+                catch (AchievementStoreUnavailableException exception)
+                {
+                    logger.LogWarning(exception, "Achievement profile query failed for user {UserId}", userId);
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.AchievementsUnavailable,
+                        "Achievements are temporarily unavailable.",
+                        cancellationToken);
+                }
+
+                continue;
+            }
+
+            if (messageKind == ProtocolMessageKind.EquipTitle)
+            {
+                ProtocolEnvelope<EquipTitlePayload>? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<ProtocolEnvelope<EquipTitlePayload>>(json.Span, jsonOptions);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request?.Payload is null ||
+                    !achievementCatalog.TryGet(request.Payload.AchievementId, out var definition))
+                {
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.AchievementNotUnlocked,
+                        "The requested title is not unlocked.",
+                        cancellationToken);
+                    continue;
+                }
+
+                try
+                {
+                    var equipped = await achievementRepository.EquipTitleAsync(
+                        userId,
+                        request.Payload.AchievementId,
+                        cancellationToken);
+                    if (!equipped)
+                    {
+                        await SendErrorAsync(
+                            socket,
+                            metadata.RequestId,
+                            ProtocolErrorCodes.AchievementNotUnlocked,
+                            "The requested title is not unlocked.",
+                            cancellationToken);
+                        continue;
+                    }
+
+                    await SendAsync(socket, new ProtocolEnvelope<TitleEquippedPayload>
+                    {
+                        Type = MessageTypes.TitleEquipped,
+                        RequestId = metadata.RequestId,
+                        SentAtUnixMs = GetUnixTimeMilliseconds(),
+                        Payload = new TitleEquippedPayload
+                        {
+                            AchievementId = definition.Id,
+                            Title = definition.Title,
+                        },
+                    }, cancellationToken);
+                }
+                catch (AchievementStoreUnavailableException exception)
+                {
+                    logger.LogWarning(exception, "Title update failed for user {UserId}", userId);
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.AchievementsUnavailable,
+                        "Achievements are temporarily unavailable.",
+                        cancellationToken);
+                }
+
+                continue;
+            }
+
+            if (messageKind == ProtocolMessageKind.ClaimShareReward)
+            {
+                ProtocolEnvelope<ClaimShareRewardPayload>? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<ProtocolEnvelope<ClaimShareRewardPayload>>(json.Span, jsonOptions);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request?.Payload is null || string.IsNullOrWhiteSpace(request.Payload.ReceiptToken))
+                {
+                    await CloseIfNeededAsync(
+                        socket,
+                        (WebSocketCloseStatus)ProtocolCloseStatus.InvalidMessage,
+                        "Invalid share reward message");
+                    return;
+                }
+
+                var verification = await shareReceiptVerifier.VerifyAsync(
+                    userId,
+                    request.Payload.ReceiptToken,
+                    cancellationToken);
+                if (!verification.Succeeded || verification.ReceiptId is null)
+                {
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.InvalidShareReceipt,
+                        "The share receipt is invalid.",
+                        cancellationToken);
+                    continue;
+                }
+
+                var calendar = gameCalendar.GetCurrent();
+                ShareTicketGrant grant;
+                try
+                {
+                    grant = await ticketRepository.GrantShareBonusAsync(
+                        userId,
+                        calendar.DayId,
+                        verification.ReceiptId,
+                        cancellationToken);
+                }
+                catch (PlayTicketStoreUnavailableException exception)
+                {
+                    logger.LogWarning(exception, "Share ticket grant failed for user {UserId}", userId);
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.TicketsUnavailable,
+                        "Play tickets are temporarily unavailable.",
+                        cancellationToken);
+                    continue;
+                }
+
+                if (grant.Status != ShareTicketGrantStatus.Granted)
+                {
+                    var (code, message) = grant.Status switch
+                    {
+                        ShareTicketGrantStatus.AlreadyClaimed =>
+                            (ProtocolErrorCodes.ShareAlreadyClaimed, "This share reward was already claimed."),
+                        ShareTicketGrantStatus.TicketsRemaining =>
+                            (ProtocolErrorCodes.ShareRequiresNoTickets, "Use all remaining tickets before claiming a share reward."),
+                        _ =>
+                            (ProtocolErrorCodes.ShareBonusLimitReached, "The daily share ticket limit was reached."),
+                    };
+                    await SendErrorAsync(socket, metadata.RequestId, code, message, cancellationToken);
+                    continue;
+                }
+
+                await SendAsync(socket, new ProtocolEnvelope<ShareRewardGrantedPayload>
+                {
+                    Type = MessageTypes.ShareRewardGranted,
+                    RequestId = metadata.RequestId,
+                    SentAtUnixMs = GetUnixTimeMilliseconds(),
+                    Payload = new ShareRewardGrantedPayload
+                    {
+                        DayId = calendar.DayId,
+                        RemainingTickets = grant.RemainingTickets,
+                        ShareBonusTicketsGrantedToday = grant.ShareBonusTicketsGrantedToday,
+                    },
+                }, cancellationToken);
+                continue;
+            }
+
+            throw new InvalidOperationException($"No handler was registered for {messageKind}.");
+        }
+    }
+
+    private Task SendErrorAsync(
+        WebSocket socket,
+        string? requestId,
+        string code,
+        string message,
+        CancellationToken cancellationToken) =>
+        SendAsync(socket, new ProtocolEnvelope<ErrorPayload>
+        {
+            Type = MessageTypes.Error,
+            RequestId = requestId,
+            SentAtUnixMs = GetUnixTimeMilliseconds(),
+            Payload = new ErrorPayload
+            {
+                Code = code,
+                Message = message,
+            },
+        }, cancellationToken);
+
+    private async Task SendDependencyErrorAsync(
+        WebSocket socket,
+        string? requestId,
+        string code,
+        string clientMessage,
+        Exception? exception,
+        string logMessage,
+        CancellationToken cancellationToken)
+    {
+        metrics.Failure("dependency", code);
+        if (logThrottler.ShouldLog($"dependency:{code}", TimeSpan.FromSeconds(10)))
+        {
+            logger.LogWarning(exception?.GetBaseException(), "{DependencyError}", logMessage);
+        }
+        await SendErrorAsync(
+            socket,
+            requestId,
+            code,
+            clientMessage,
+            cancellationToken);
+    }
+
+    private async Task ReleaseActiveRoundLeaseBestEffortAsync(
+        string userId,
+        string ownerId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await activeRoundLeaseStore.ReleaseAsync(userId, ownerId, cancellationToken);
+        }
+        catch (ActivePlayerRoundLeaseStoreUnavailableException exception)
+        {
+            metrics.Failure("dependency", ProtocolErrorCodes.RoundCoordinationUnavailable);
+            if (logThrottler.ShouldLog(
+                    "dependency:active-round-lease-release",
+                    TimeSpan.FromSeconds(10)))
+            {
+                logger.LogWarning(exception.GetBaseException(), "Active round lease release failed");
+            }
+        }
+    }
+
+    private Task SendNextLatencyProbeAsync(
+        WebSocket socket,
+        SessionLatencyTracker latencyTracker,
+        CancellationToken cancellationToken)
+    {
+        if (!latencyTracker.ShouldSendProbe)
+        {
+            return Task.CompletedTask;
+        }
+
+        return SendAsync(socket, new ProtocolEnvelope<LatencyProbePayload>
+        {
+            Type = MessageTypes.LatencyProbe,
+            SentAtUnixMs = GetUnixTimeMilliseconds(),
+            Payload = latencyTracker.CreateProbe(),
+        }, cancellationToken);
+    }
+
+    private static DailyChallengePayload ToDailyChallengePayload(DailyChallengeSnapshot challenge) =>
+        new()
+        {
+            DayId = challenge.DayId,
+            TargetDurationMs = challenge.TargetDurationMs,
+            BlindStartMs = challenge.BlindStartMs,
+            GimmickStartMs = challenge.GimmickStartMs,
+            GimmickType = challenge.GimmickType,
+            Title = challenge.Title,
+            Description = challenge.Description,
+        };
+
+    private async Task<PooledInboundMessage?> ReceiveAuthenticatedTextMessageAsync(
+        WebSocket socket,
+        CancellationToken requestCancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(requestCancellationToken);
+        timeout.CancelAfter(sessionOptions.Value.IdleTimeoutMs);
+        try
+        {
+            return await WebSocketFrameReceiver.ReceiveAsync(
+                socket,
+                sessionOptions.Value.MaximumMessageBytes,
+                timeout.Token);
+        }
+        catch (OperationCanceledException) when (!requestCancellationToken.IsCancellationRequested)
+        {
+            logger.LogInformation("WebSocket session closed after reaching its idle timeout");
+            await CloseIfNeededAsync(
+                socket,
+                (WebSocketCloseStatus)ProtocolCloseStatus.SessionIdleTimeout,
+                "Session idle timeout reached");
+            return null;
+        }
+    }
+
+    private async Task SendAsync<TPayload>(
+        WebSocket socket,
+        ProtocolEnvelope<TPayload> message,
+        CancellationToken cancellationToken)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(message, jsonOptions);
+        metrics.Message("out", message.Type);
+        if (!_outboundQueues.TryGetValue(socket, out var outboundQueue))
+        {
+            throw new WebSocketException("The WebSocket outbound queue is unavailable.");
+        }
+
+        await outboundQueue.SendAsync(bytes, cancellationToken);
+    }
+
+    private static async Task CloseIfNeededAsync(
+        WebSocket socket,
+        WebSocketCloseStatus status,
+        string description)
+    {
+        if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+        {
+            try
+            {
+                await socket.CloseOutputAsync(status, description, CancellationToken.None);
+            }
+            catch (WebSocketException)
+            {
+                // The peer may disappear before the close handshake finishes.
+            }
+        }
+    }
+
+    private long GetUnixTimeMilliseconds() => timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+
+    private async Task<PlayerPointStandings> GetPlayerPointStandingsAsync(
+        string userId,
+        GameCalendarSnapshot calendar,
+        CancellationToken cancellationToken)
+    {
+        var weeklyTask = leaderboardRepository.GetPlayerStandingAsync(
+            $"weekly_points:{calendar.SeasonId}",
+            userId,
+            cancellationToken);
+        var monthlyTask = leaderboardRepository.GetPlayerStandingAsync(
+            $"monthly_points:{calendar.DayId[..6]}",
+            userId,
+            cancellationToken);
+        var alltimeTask = leaderboardRepository.GetPlayerStandingAsync(
+            "alltime_points",
+            userId,
+            cancellationToken);
+
+        await Task.WhenAll(weeklyTask, monthlyTask, alltimeTask);
+        return new PlayerPointStandings(
+            weeklyTask.Result,
+            monthlyTask.Result,
+            alltimeTask.Result);
+    }
+
+    private async Task<LeaderboardStanding?> GetPlayerStandingWithFallbackAsync(
+        string leaderboardId,
+        string userId,
+        GameCalendarSnapshot calendar,
+        CancellationToken cancellationToken)
+    {
+        var standing = await leaderboardRepository.GetPlayerStandingAsync(
+            leaderboardId,
+            userId,
+            cancellationToken);
+
+        if (standing is not null)
+        {
+            return standing;
+        }
+
+        if (leaderboardId == $"weekly_points:{calendar.SeasonId}")
+        {
+            return await leaderboardRepository.GetPlayerStandingAsync(
+                calendar.SeasonId,
+                userId,
+                cancellationToken);
+        }
+
+        return null;
+    }
+
+    private sealed record PlayerPointStandings(
+        LeaderboardStanding? Weekly,
+        LeaderboardStanding? Monthly,
+        LeaderboardStanding? Alltime);
+
+}

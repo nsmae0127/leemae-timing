@@ -1,0 +1,481 @@
+@import "tailwindcss";
+
+:root {
+  font-family: "Plus Jakarta Sans", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #fff;
+  background: #090a10;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  min-height: 100%;
+  margin: 0;
+  background: #090a10;
+  --distance: 1.25rem;
+  --radius: 1px;
+  --polka: radial-gradient(circle, rgba(255, 255, 255, 0.035) var(--radius), transparent calc(var(--radius) + 1px));
+  /* Layered backgrounds: Top glowing blue, bottom glowing coral, and subtle mesh grid */
+  background-image: 
+    radial-gradient(circle at 50% -20%, rgba(59, 130, 246, 0.22), transparent 75%),
+    radial-gradient(circle at 50% 120%, rgba(255, 77, 109, 0.15), transparent 75%),
+    var(--polka),
+    var(--polka);
+  background-position: 0 0, 0 0, 0 0, var(--distance) var(--distance);
+  background-size: 100% 100%, 100% 100%, calc(var(--distance) * 2) calc(var(--distance) * 2), calc(var(--distance) * 2) calc(var(--distance) * 2);
+}
+
+button { 
+  cursor: pointer; 
+  font: inherit; 
+  -webkit-tap-highlight-color: transparent; 
+}
+button:disabled { 
+  cursor: not-allowed; 
+  opacity: 0.45; 
+}
+
+/* Claymorphic 3D Card Themes */
+.clay-card-blue {
+  background: linear-gradient(135deg, #4f8bf9 0%, #2563eb 100%);
+  border: 3px solid #7cb3ff;
+  border-radius: 2.25rem;
+  box-shadow: 
+    inset 0 4px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -6px 0 rgba(0, 0, 0, 0.2),
+    0 12px 28px rgba(37, 99, 235, 0.35);
+}
+
+.clay-card-coral {
+  background: linear-gradient(135deg, #ff6b8b 0%, #e62e50 100%);
+  border: 3px solid #ff9ebb;
+  border-radius: 2.25rem;
+  box-shadow: 
+    inset 0 4px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -6px 0 rgba(0, 0, 0, 0.2),
+    0 12px 28px rgba(230, 46, 80, 0.35);
+}
+
+.clay-card-teal {
+  background: linear-gradient(135deg, #0b7285 0%, #0097a7 100%);
+  border: 3px solid #3bc9db;
+  border-radius: 2.25rem;
+  box-shadow: 
+    inset 0 4px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -6px 0 rgba(0, 0, 0, 0.2),
+    0 12px 28px rgba(11, 114, 133, 0.3);
+}
+
+.clay-card-dark {
+  background: rgba(255, 255, 255, 0.035);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 2rem;
+  box-shadow: 
+    inset 0 2px 2px rgba(255, 255, 255, 0.05),
+    0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+/* Claymorphic 3D Action Buttons */
+.clay-button-coral {
+  width: 100%;
+  min-height: 4.25rem;
+  background: linear-gradient(135deg, #ff5c7d 0%, #d62445 100%);
+  color: #fff;
+  border: 3px solid #ff8fa5;
+  border-radius: 1.5rem;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  box-shadow: 
+    inset 0 3px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -4px 0 rgba(0, 0, 0, 0.25),
+    0 10px 22px rgba(214, 36, 69, 0.3);
+  transition: transform 0.1s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.1s ease;
+}
+
+.clay-button-coral:active:not(:disabled) {
+  transform: scale(0.97) translateY(2.5px);
+  box-shadow: 
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.2),
+    0 4px 10px rgba(214, 36, 69, 0.18);
+}
+
+.clay-button-blue {
+  width: 100%;
+  min-height: 4.25rem;
+  background: linear-gradient(135deg, #4f8bf9 0%, #1d4ed8 100%);
+  color: #fff;
+  border: 3px solid #7cb3ff;
+  border-radius: 1.5rem;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: 
+    inset 0 3px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -4px 0 rgba(0, 0, 0, 0.25),
+    0 10px 22px rgba(29, 78, 216, 0.3);
+  transition: transform 0.1s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.1s ease;
+}
+
+.clay-button-blue:active:not(:disabled) {
+  transform: scale(0.97) translateY(2.5px);
+  box-shadow: 
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.2),
+    0 4px 10px rgba(29, 78, 216, 0.18);
+}
+
+.clay-button-dark {
+  min-height: 3rem;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 1rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  box-shadow: 
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.08),
+    0 4px 10px rgba(0, 0, 0, 0.12);
+  transition: all 0.1s ease;
+}
+
+.clay-button-dark:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.035);
+  transform: translateY(1.5px);
+}
+
+.clay-stop-button {
+  background: linear-gradient(135deg, #ff5c7d 0%, #e62e50 100%);
+  border: 4px solid #ff8fa5;
+  border-radius: 2.5rem;
+  box-shadow: 
+    inset 0 6px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -8px 0 rgba(0, 0, 0, 0.25),
+    0 16px 36px rgba(230, 46, 80, 0.4);
+}
+
+/* Claymorphic LCD stopwatch display */
+.clay-lcd {
+  background: #06070c;
+  border: 4px solid #232533;
+  border-radius: 2.25rem;
+  box-shadow: 
+    inset 0 8px 16px rgba(0, 0, 0, 0.8),
+    inset 0 -4px 8px rgba(255, 255, 255, 0.05),
+    0 8px 30px rgba(94, 231, 255, 0.12);
+  position: relative;
+  overflow: hidden;
+}
+
+.clay-lcd::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 50%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.clay-lcd::after {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0; height: 40%;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.04), transparent);
+  pointer-events: none;
+}
+
+.lcd-digits {
+  font-family: "Orbitron", monospace;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.timer-glitch { 
+  text-shadow: 
+    -3px 0 0 rgba(255, 77, 109, 0.6), 
+    3px 0 0 rgba(94, 231, 255, 0.6); 
+}
+
+.timer-glow { 
+  text-shadow: 
+    0 0 25px rgba(94, 231, 255, 0.8), 
+    0 0 8px rgba(94, 231, 255, 0.4); 
+}
+
+.logo-glow { 
+  filter: drop-shadow(0 12px 28px rgba(59, 130, 246, 0.4)); 
+}
+
+.loading-dots::after { 
+  content: ""; 
+  animation: dots 1.2s steps(4, end) infinite; 
+}
+
+@keyframes dots { 
+  0% { content: ""; } 
+  25% { content: "."; } 
+  50% { content: ".."; } 
+  75%, 100% { content: "..."; } 
+}
+
+/* 3D Claymorphic Stopwatch Widget (Matches logo.png) */
+.clay-stopwatch-outer {
+  position: relative;
+  width: 16.5rem;
+  height: 16.5rem;
+  margin: 0 auto 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stopwatch-crown {
+  position: absolute;
+  top: -0.85rem;
+  width: 3.25rem;
+  height: 1.25rem;
+  background: linear-gradient(135deg, #ff4d6d 0%, #ff1f4b 100%);
+  border: 4px solid #ff8fa5;
+  border-radius: 0.6rem 0.6rem 0.15rem 0.15rem;
+  box-shadow: 
+    inset 0 3px 0 rgba(255, 255, 255, 0.45),
+    0 6px 12px rgba(255, 31, 75, 0.3);
+  z-index: 1;
+}
+
+.stopwatch-neck {
+  position: absolute;
+  top: -0.35rem;
+  width: 2.25rem;
+  height: 0.75rem;
+  background: linear-gradient(to right, #cbd5e1, #ffffff, #cbd5e1);
+  border: 3px solid #ffffff;
+  border-radius: 0.25rem;
+  z-index: 0;
+}
+
+.stopwatch-ear-left {
+  position: absolute;
+  left: 1.25rem;
+  top: 0.25rem;
+  width: 2.25rem;
+  height: 1.25rem;
+  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
+  border: 3.5px solid #ffffff;
+  border-radius: 1rem 1rem 0.25rem 0.25rem;
+  transform: rotate(-35deg);
+  box-shadow: 
+    inset 0 2px 4px rgba(255, 255, 255, 0.8),
+    0 4px 10px rgba(0, 0, 0, 0.15);
+  z-index: 1;
+}
+
+.stopwatch-ear-right {
+  position: absolute;
+  right: 1.25rem;
+  top: 0.25rem;
+  width: 2.25rem;
+  height: 1.25rem;
+  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
+  border: 3.5px solid #ffffff;
+  border-radius: 1rem 1rem 0.25rem 0.25rem;
+  transform: rotate(35deg);
+  box-shadow: 
+    inset 0 2px 4px rgba(255, 255, 255, 0.8),
+    0 4px 10px rgba(0, 0, 0, 0.15);
+  z-index: 1;
+}
+
+.clay-stopwatch-body {
+  width: 100%;
+  height: 100%;
+  border-radius: 5.5rem;
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  border: 6px solid #8cc0ff;
+  box-shadow: 
+    inset 0 10px 12px rgba(255, 255, 255, 0.6),
+    inset 0 -12px 18px rgba(0, 0, 0, 0.25),
+    0 16px 36px rgba(29, 78, 216, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  position: relative;
+  z-index: 2;
+}
+
+/* Character face elements styling */
+.stopwatch-face {
+  position: absolute;
+  top: 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  width: 100%;
+  height: 2rem;
+  z-index: 3;
+}
+
+.stopwatch-face .eye {
+  width: 1.85rem;
+  height: 1.85rem;
+  background: #ffffff;
+  border-radius: 50%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 -2px 4px rgba(0,0,0,0.1), 0 2px 4px rgba(0,0,0,0.15);
+}
+
+.stopwatch-face .pupil {
+  width: 1.05rem;
+  height: 1.05rem;
+  background: #0f172a;
+  border-radius: 50%;
+  position: absolute;
+  top: 0.15rem; /* Looking slightly up */
+  left: 0.4rem;
+}
+
+.stopwatch-face .pupil::before {
+  content: "";
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 0.325rem;
+  height: 0.325rem;
+  background: #ffffff;
+  border-radius: 50%;
+}
+
+.stopwatch-face .mouth {
+  width: 1.15rem;
+  height: 0.55rem;
+  border-bottom: 4px solid #1e3a8a;
+  border-radius: 0 0 1rem 1rem;
+  margin-top: 0.6rem;
+}
+
+.stopwatch-lcd {
+  width: 90%;
+  height: 60%;
+  margin-top: 2.25rem;
+  border-radius: 1.5rem;
+  background: linear-gradient(180deg, #090b16 0%, #05060b 100%);
+  border: 5.5px solid #ffffff;
+  box-shadow: 
+    inset 0 6px 12px rgba(0, 0, 0, 0.75),
+    inset 0 -2px 6px rgba(255, 255, 255, 0.05),
+    0 8px 24px rgba(29, 78, 216, 0.15);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  z-index: 4;
+}
+
+.lcd-icon {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.65rem;
+  font-size: 0.75rem;
+  opacity: 0.9;
+  color: #ffffff;
+  text-shadow: 0 0 4px rgba(255,255,255,0.4);
+}
+
+.stopwatch-lcd::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 50%);
+  pointer-events: none;
+  z-index: 5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { 
+    scroll-behavior: auto !important; 
+    animation-duration: 0.01ms !important; 
+    animation-iteration-count: 1 !important; 
+  }
+}
+
+/* 3D Card Flip Animation */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+.card-container {
+  width: 17rem;
+  height: 25rem;
+  perspective: 1000px;
+}
+
+.card-inner {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+.card-face {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.75rem;
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5), inset 0 2px 2px rgba(255, 255, 255, 0.1);
+}
+
+.card-back {
+  background: linear-gradient(135deg, #161824 0%, #08080d 100%);
+  border: 3px solid rgba(94, 231, 255, 0.25);
+  box-shadow: 
+    0 15px 35px rgba(0, 0, 0, 0.6), 
+    inset 0 0 35px rgba(94, 231, 255, 0.12),
+    0 0 20px rgba(94, 231, 255, 0.08);
+}
+
+.card-front {
+  transform: rotateY(180deg);
+  background: linear-gradient(135deg, #181a26 0%, #0a0b12 100%);
+  border-width: 3px;
+  border-style: solid;
+}

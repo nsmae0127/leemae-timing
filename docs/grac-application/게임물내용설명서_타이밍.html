@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <title>게임물내용설명서 - 타이밍</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", Arial, sans-serif;
+      color: #1f2937;
+      line-height: 1.55;
+      font-size: 11pt;
+      margin: 0;
+      padding: 36px 44px;
+    }
+    h1 { font-size: 23pt; margin: 0 0 8px; color: #111827; }
+    h2 { font-size: 16pt; margin: 26px 0 8px; color: #2E74B5; border-bottom: 1px solid #d9e2f3; padding-bottom: 3px; }
+    h3 { font-size: 13pt; margin: 18px 0 6px; color: #1F4D78; }
+    p { margin: 0 0 8px; }
+    ul, ol { margin: 4px 0 10px 22px; padding: 0; }
+    li { margin: 3px 0; }
+    table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; table-layout: fixed; }
+    th, td { border: 1px solid #d1d5db; padding: 6px 7px; vertical-align: top; word-break: keep-all; overflow-wrap: anywhere; }
+    th { background: #f3f4f6; font-weight: 700; color: #111827; }
+    .meta { color: #4b5563; font-size: 10pt; margin-bottom: 16px; }
+    .notice { background: #f4f6f9; border-left: 4px solid #2E74B5; padding: 9px 11px; margin: 10px 0 14px; }
+    .danger { background: #fff7ed; border-left: 4px solid #f97316; padding: 9px 11px; margin: 10px 0 14px; }
+    .small { font-size: 9.5pt; color: #4b5563; }
+    .screenshot { margin: 14px 0 18px; page-break-inside: avoid; }
+    .screenshot img { width: 245px; height: auto; border: 1px solid #d1d5db; border-radius: 8px; }
+    .caption { font-size: 9.5pt; color: #4b5563; margin-top: 4px; }
+    .page-break { page-break-before: always; }
+  </style>
+</head>
+<body>
+
+  <h1>게임물내용설명서 - 타이밍</h1>
+  <p class="meta">작성일: 2026-06-29 · 게임명: 타이밍 · appName: leemae-timing</p>
+  <div class="notice">이 문서는 등급분류 신청용 게임물내용설명서 초안입니다. 신청자/사업자 정보, 제출 파일명, 희망 등급, 수수료 정보는 실제 신청 화면에서 최종 확인 후 기입해야 합니다.</div>
+  <h2>1. 신청 게임 기본 정보</h2>
+  <table><thead><tr><th>항목</th><th>내용</th></tr></thead><tbody><tr><td>게임명</td><td>타이밍</td></tr><tr><td>앱인토스 appName</td><td>leemae-timing</td></tr><tr><td>플랫폼</td><td>앱인토스(Apps in Toss) 미니앱 / 모바일 WebView 기반</td></tr><tr><td>장르</td><td>캐주얼 타이밍 게임</td></tr><tr><td>희망 이용등급</td><td>전체이용가 권장. 최종 신청 등급은 신청자가 신청 화면에서 확정</td></tr><tr><td>네트워크 사용</td><td>서버 검증, 랭킹, 칭호/티켓/진행도 저장을 위해 WebSocket 서버 사용</td></tr><tr><td>과금 정책</td><td>현재 유료 결제, 확률형 아이템, 유료 재화, 광고 보상형 현금성 보상 없음</td></tr><tr><td>제출자/제작자</td><td>기입 필요</td></tr><tr><td>담당자 연락처</td><td>기입 필요</td></tr></tbody></table>
+  <h2>2. 게임 개요 및 주요 줄거리</h2>
+  <p>타이밍은 화면에 제시되는 목표 시간에 최대한 정확히 맞춰 정지 버튼을 누르는 초정밀 캐주얼 타이밍 게임입니다. 이용자는 시각적으로 표시되는 타이머, 일정 시점 이후 숫자가 가려지는 블라인드, 화면 흔들림 등 단계별 기믹을 경험하며 자신의 내부 시간 감각을 시험합니다.</p>
+  <p>게임은 별도의 서사형 스토리나 전투를 중심으로 하지 않으며, “목표 시간을 감각으로 맞춘다”는 단일 규칙을 기반으로 스테이지 모드와 데일리 랭킹전 모드를 제공합니다.</p>
+  <h2>3. 주요 모드</h2>
+  <h3>3.1 스테이지 모드</h3>
+  <ul><li>3개 월드, 총 30개 스테이지로 구성됩니다.</li><li>1~3단계는 기믹 없이 목표 시간을 보며 맞추는 튜토리얼 성격입니다.</li><li>이후 블라인드, 완전 암전, 화면/리듬 교란 등 난이도 요소가 단계적으로 등장합니다.</li><li>각 스테이지는 오차 범위에 따라 별 1~3개를 획득합니다.</li><li>누적 별 10개, 20개, 30개를 최초로 달성할 때마다 데일리 랭킹전 티켓 1장을 보상으로 지급합니다.</li><li>보스 스테이지 직후에는 완화된 보너스 스테이지가 배치되어 피로도를 낮춥니다.</li></ul>
+  <h3>3.2 데일리 랭킹전</h3>
+  <ul><li>매일 목표 시간이 3초~10초 범위에서 서버 기준으로 설정됩니다.</li><li>목표 시간 약 3초 전부터 일일 기믹이 적용될 수 있습니다.</li><li>이용자는 오늘의 목표 시간에 가장 가까운 기록을 제출하고 일일 랭킹에 참여합니다.</li><li>일일 랭킹전의 티켓은 플레이 횟수 제한 수단이며, 금전적 가치, 환전성, 양도성, 배당 기능이 없습니다.</li></ul>
+  <h2>4. 게임 조작 방법</h2>
+  <ol>
+    <li>홈 화면에서 스테이지 또는 데일리 랭킹전을 선택합니다.</li>
+    <li>목표 시간을 확인하고 “게임 시작하기”를 누릅니다.</li>
+    <li>타이머가 진행되면 목표 시간이라고 판단되는 순간 “정지” 버튼을 누릅니다.</li>
+    <li>서버가 라운드 시작 시각과 정지 수신 시각을 비교하여 오차를 계산합니다.</li>
+    <li>결과 화면에서 기록, 목표 대비 오차, 판정 등급, 별 또는 랭킹 반영 여부를 확인합니다.</li>
+  </ol>
+  <p>키보드 Hotkey는 제공하지 않습니다. 모바일 WebView 환경의 터치 조작 및 PC 브라우저 테스트 환경의 마우스 클릭만 사용합니다.</p>
+  <h2>5. 점수 및 보상 체계</h2>
+  <ul><li>기본 점수는 목표 시간과 실제 정지 시간의 절대 오차(ms)이며, 오차가 작을수록 좋은 기록입니다.</li><li>스테이지 모드는 각 스테이지별 별 1~3개 판정 기준을 사용합니다.</li><li>데일리 랭킹전은 오차가 작은 순서로 순위를 산정합니다.</li><li>주간/월간/통산 전광판은 일일 랭킹 성과를 기반으로 점수를 누적할 수 있습니다.</li><li>누적 별 10개, 20개, 30개 마일스톤 보상으로 데일리 랭킹전 티켓을 획득할 수 있으며, 같은 마일스톤에서는 반복 지급되지 않습니다.</li><li>칭호는 업적형 수집 보상이며 현금성 가치가 없습니다.</li></ul>
+  <h2>6. 주요 캐릭터 및 아이템</h2>
+  <h3>주요 캐릭터</h3>
+  <p>스톱워치 마스코트는 홈, 준비, 플레이, 결과 화면에 표시되는 게임 안내용 시각 요소입니다. 대사나 전투 기능은 없습니다.</p>
+  <h3>아이템 및 재화</h3>
+  <ul><li>유료 아이템 없음</li><li>아이템 조합 시스템 없음</li><li>확률형 아이템 없음</li><li>경품, 쿠폰, 상품권, 암호화폐, NFT 등 경제적 보상 없음</li><li>데일리 티켓은 일일 랭킹전 플레이 횟수 제한 수단입니다. 기본 지급 및 누적 별 마일스톤 보상으로만 지급되며 현금화, 양도, 판매, 배당, 환전 불가</li><li>칭호는 업적 표시용 장식 보상이며 게임 외부 경제적 가치 없음</li></ul>
+  <h2>7. 사행성 및 유해 요소 자체 설명</h2>
+  <table><thead><tr><th>항목</th><th>내용</th></tr></thead><tbody><tr><td>사행성</td><td>베팅, 배당, 환전, 현금성 보상, 경품 배출, NFT/암호화폐 보상 없음</td></tr><tr><td>선정성</td><td>성적 표현, 노출, 성적 행위 묘사 없음</td></tr><tr><td>폭력성</td><td>전투, 타격, 유혈, 살상, 무기 표현 없음</td></tr><tr><td>공포</td><td>공포 연출이나 혐오 표현 없음. 일부 스테이지의 ‘암전’은 화면 숫자 가림 기믹임</td></tr><tr><td>약물</td><td>약물 사용, 음주, 흡연 표현 없음</td></tr><tr><td>범죄</td><td>범죄 행위 묘사 또는 조장 없음</td></tr><tr><td>언어</td><td>욕설, 비속어, 차별 표현 없음</td></tr><tr><td>개인정보</td><td>앱인토스 게임 사용자 식별키와 게임 기록 중심으로 처리. 직접적인 이름/전화번호/생년월일 수집 없음</td></tr></tbody></table>
+  <h2>8. 서버 검증 및 부정 이용 방지</h2>
+  <ul><li>게임 시작 시 서버가 라운드 시작 시각을 보관합니다.</li><li>정지 요청 수신 시 서버가 수신 시각과 라운드 상태를 기준으로 결과를 계산합니다.</li><li>클라이언트가 임의의 결과값을 제출하더라도 서버 기록과 대조하여 검증합니다.</li><li>WebSocket 메시지 속도 제한, 중복 라운드 방지, 사용자별 활성 라운드 잠금이 적용됩니다.</li><li>랭킹 기록은 서버 검증 결과를 기준으로 저장됩니다.</li></ul>
+  <h2>9. 스테이지 목록</h2>
+  <table><thead><tr><th>월드</th><th>ID</th><th>스테이지명</th><th>목표 시간</th><th>블라인드 시작</th><th>기믹</th><th>별 판정</th></tr></thead><tbody><tr><td>감각의 각성</td><td>101</td><td>눈을 뜨세요 (Tutorial)</td><td>5.000초</td><td>5.000초</td><td>None</td><td>±500ms / ±250ms / ±50ms</td></tr><tr><td>감각의 각성</td><td>102</td><td>감을 잡아라 (Tutorial)</td><td>8.000초</td><td>8.000초</td><td>None</td><td>±450ms / ±220ms / ±40ms</td></tr><tr><td>감각의 각성</td><td>103</td><td>타이밍의 정석 (Tutorial)</td><td>10.000초</td><td>10.000초</td><td>None</td><td>±400ms / ±200ms / ±30ms</td></tr><tr><td>감각의 각성</td><td>104</td><td>순발력 테스트</td><td>3.000초</td><td>3.000초</td><td>None</td><td>±300ms / ±150ms / ±20ms</td></tr><tr><td>감각의 각성</td><td>105</td><td>집중의 정점 (Boss)</td><td>7.000초</td><td>3.500초</td><td>Blind</td><td>±150ms / ±70ms / ±12ms</td></tr><tr><td>감각의 각성</td><td>106</td><td>꿀맛 같은 휴식 (Bonus)</td><td>2.000초</td><td>2.000초</td><td>None</td><td>±600ms / ±300ms / ±80ms</td></tr><tr><td>감각의 각성</td><td>107</td><td>호흡 늘리기</td><td>9.000초</td><td>6.000초</td><td>Shake</td><td>±280ms / ±140ms / ±18ms</td></tr><tr><td>감각의 각성</td><td>108</td><td>짧고 굵게</td><td>4.000초</td><td>4.000초</td><td>None</td><td>±250ms / ±120ms / ±16ms</td></tr><tr><td>감각의 각성</td><td>109</td><td>인내의 시간</td><td>12.000초</td><td>12.000초</td><td>None</td><td>±220ms / ±110ms / ±15ms</td></tr><tr><td>감각의 각성</td><td>110</td><td>흔들림 없는 손 (Boss)</td><td>10.000초</td><td>4.500초</td><td>Blind</td><td>±120ms / ±55ms / ±10ms</td></tr><tr><td>침묵의 시련</td><td>111</td><td>어둠의 예고 (Bonus)</td><td>3.000초</td><td>3.000초</td><td>None</td><td>±700ms / ±350ms / ±100ms</td></tr><tr><td>침묵의 시련</td><td>112</td><td>빨라지는 암전</td><td>6.000초</td><td>2.500초</td><td>Blind</td><td>±320ms / ±160ms / ±22ms</td></tr><tr><td>침묵의 시련</td><td>113</td><td>사라지는 숫자</td><td>8.000초</td><td>8.000초</td><td>None</td><td>±290ms / ±145ms / ±18ms</td></tr><tr><td>침묵의 시련</td><td>114</td><td>깊은 침묵</td><td>7.000초</td><td>5.000초</td><td>BlurGlitch</td><td>±260ms / ±130ms / ±16ms</td></tr><tr><td>침묵의 시련</td><td>115</td><td>암흑의 메트로놈 (Boss)</td><td>8.000초</td><td>0.000초</td><td>TotalDarkness</td><td>±130ms / ±60ms / ±10ms</td></tr><tr><td>침묵의 시련</td><td>116</td><td>리듬 회복실 (Bonus)</td><td>4.000초</td><td>4.000초</td><td>None</td><td>±650ms / ±320ms / ±80ms</td></tr><tr><td>침묵의 시련</td><td>117</td><td>내면의 시계</td><td>10.000초</td><td>6.500초</td><td>GhostTrail</td><td>±230ms / ±115ms / ±14ms</td></tr><tr><td>침묵의 시련</td><td>118</td><td>더 깊은 어둠</td><td>9.000초</td><td>9.000초</td><td>None</td><td>±200ms / ±100ms / ±12ms</td></tr><tr><td>침묵의 시련</td><td>119</td><td>긴 침묵</td><td>13.000초</td><td>5.000초</td><td>Blind</td><td>±180ms / ±90ms / ±11ms</td></tr><tr><td>침묵의 시련</td><td>120</td><td>완전한 암전 (Boss)</td><td>10.000초</td><td>0.000초</td><td>TotalDarkness</td><td>±100ms / ±45ms / ±8ms</td></tr><tr><td>신의 타이밍</td><td>121</td><td>천상의 숨결 (Bonus)</td><td>3.000초</td><td>3.000초</td><td>None</td><td>±800ms / ±400ms / ±120ms</td></tr><tr><td>신의 타이밍</td><td>122</td><td>흔들리는 리듬</td><td>7.000초</td><td>4.500초</td><td>Shake</td><td>±300ms / ±150ms / ±18ms</td></tr><tr><td>신의 타이밍</td><td>123</td><td>요동치는 화면</td><td>9.000초</td><td>9.000초</td><td>None</td><td>±270ms / ±135ms / ±16ms</td></tr><tr><td>신의 타이밍</td><td>124</td><td>흐릿한 감각</td><td>6.000초</td><td>4.000초</td><td>BlurGlitch</td><td>±240ms / ±120ms / ±14ms</td></tr><tr><td>신의 타이밍</td><td>125</td><td>안개 속 침묵 (Boss)</td><td>10.000초</td><td>0.000초</td><td>TotalDarkness</td><td>±110ms / ±50ms / ±8ms</td></tr><tr><td>신의 타이밍</td><td>126</td><td>종착지 직전 (Bonus)</td><td>2.000초</td><td>2.000초</td><td>None</td><td>±900ms / ±450ms / ±150ms</td></tr><tr><td>신의 타이밍</td><td>127</td><td>잔상의 독주</td><td>9.000초</td><td>6.000초</td><td>GhostTrail</td><td>±150ms / ±75ms / ±8ms</td></tr><tr><td>신의 타이밍</td><td>128</td><td>붕괴하는 리듬</td><td>11.000초</td><td>11.000초</td><td>None</td><td>±120ms / ±60ms / ±6ms</td></tr><tr><td>신의 타이밍</td><td>129</td><td>무한의 그림자</td><td>12.000초</td><td>7.000초</td><td>Pulse</td><td>±90ms / ±45ms / ±5ms</td></tr><tr><td>신의 타이밍</td><td>130</td><td>신의 타이밍 (Final Boss)</td><td>10.000초</td><td>4.000초</td><td>ComplexGlitch</td><td>±60ms / ±25ms / ±3ms</td></tr></tbody></table>
+  <h2>10. 칭호 목록</h2>
+  <table><thead><tr><th>칭호</th><th>분류</th><th>희귀도</th><th>해금 조건</th><th>비고</th></tr></thead><tbody><tr><td>0.001초의 기적</td><td>Tier</td><td>전설</td><td>오차 1ms 이하 최초 달성</td><td>1회 영구 해금, 현금성 가치 없음</td></tr><tr><td>신의 경지</td><td>Tier</td><td>영웅</td><td>오차 10ms 이하 최초 달성</td><td>1회 영구 해금, 현금성 가치 없음</td></tr><tr><td>황금빛 조율자</td><td>Tier</td><td>희귀</td><td>오차 50ms 이하 최초 달성</td><td>1회 영구 해금, 현금성 가치 없음</td></tr><tr><td>은빛 초침</td><td>Tier</td><td>일반</td><td>오차 100ms 이하 최초 달성</td><td>1회 영구 해금, 현금성 가치 없음</td></tr><tr><td>정밀의 달인</td><td>Mastery</td><td>희귀</td><td>오차 50ms 이하 누적 10회</td><td>1회 영구 해금, 현금성 가치 없음</td></tr><tr><td>첫 발걸음</td><td>Achievement</td><td>온보딩</td><td>첫 라운드 완료</td><td>1회 영구 해금, 현금성 가치 없음</td></tr><tr><td>시간 여행자</td><td>Achievement</td><td>일반</td><td>누적 10회 도전</td><td>1회 영구 해금, 현금성 가치 없음</td></tr><tr><td>인간 메트로놈</td><td>Achievement</td><td>일반</td><td>첫 보스 스테이지 클리어</td><td>1회 영구 해금, 현금성 가치 없음</td></tr></tbody></table>
+  <h2>11. 주요 화면 설명</h2>
+  <div class="screenshot"><img src="screenshots/01-home.png" alt="홈 화면: 스테이지와 데일리 랭킹전 진입" /><p class="caption">홈 화면: 스테이지와 데일리 랭킹전 진입</p></div><div class="screenshot"><img src="screenshots/02-stage-select.png" alt="스테이지 선택 화면: 월드/스테이지/별 진행도" /><p class="caption">스테이지 선택 화면: 월드/스테이지/별 진행도</p></div><div class="screenshot"><img src="screenshots/03-stage-ready.png" alt="스테이지 준비 화면: 목표 시간과 안내문" /><p class="caption">스테이지 준비 화면: 목표 시간과 안내문</p></div><div class="screenshot"><img src="screenshots/04-playing.png" alt="플레이 화면: 목표 시간에 맞춰 정지 버튼 조작" /><p class="caption">플레이 화면: 목표 시간에 맞춰 정지 버튼 조작</p></div><div class="screenshot"><img src="screenshots/05-result.png" alt="결과 화면: 오차, 기록, 판정 등급 표시" /><p class="caption">결과 화면: 오차, 기록, 판정 등급 표시</p></div><div class="screenshot"><img src="screenshots/06-daily-ranking-ready.png" alt="데일리 랭킹전 준비 화면: 일일 목표와 기믹 표시" /><p class="caption">데일리 랭킹전 준비 화면: 일일 목표와 기믹 표시</p></div><div class="screenshot"><img src="screenshots/07-leaderboard.png" alt="랭킹 화면: 일일/주간/월간/통산 전광판" /><p class="caption">랭킹 화면: 일일/주간/월간/통산 전광판</p></div><div class="screenshot"><img src="screenshots/08-title-collection.png" alt="칭호 도감 화면: 해금/장착 가능한 칭호" /><p class="caption">칭호 도감 화면: 해금/장착 가능한 칭호</p></div>
+  <h2>12. 대사집 및 주요 화면 문구</h2>
+  <p>본 게임은 캐릭터 간 대화형 대사집이 없습니다. 주요 UI 문구는 다음과 같습니다.</p>
+  <ul><li>오직 감각만으로</li><li>목표 시간에 딱 맞춰 멈춰보세요.</li><li>스테이지</li><li>데일리 랭킹전</li><li>게임 시작하기</li><li>정지</li><li>오차 계산 중</li><li>스테이지 결과</li><li>판정 등급</li><li>실시간 전광판</li><li>칭호 도감</li></ul>
+  <h2>13. 게임 종료</h2>
+  <p>앱인토스 미니앱 또는 브라우저 WebView를 닫으면 게임 이용이 종료됩니다. 아케이드 게임물의 경품 배출, 별도 정산, 실물 보상 배출 기능은 없습니다.</p>
+  <h2>14. 제출 전 기입 필요 항목</h2>
+  <ul><li>제작자/배급자 명칭</li><li>사업자등록번호</li><li>게임물제작업자등록증 또는 게임물배급업자등록증 보유 여부</li><li>담당자 이름, 전화번호, 이메일</li><li>최종 희망 이용등급</li><li>신청 화면에서 선택할 플랫폼/장르/이용형태</li><li>실제 제출 실행 파일명 및 버전</li><li>심의 수수료 입금증</li></ul>
+
+</body>
+</html>
