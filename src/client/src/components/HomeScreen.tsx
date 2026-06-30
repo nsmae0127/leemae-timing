@@ -5,11 +5,10 @@ const spring = { type: "spring", stiffness: 400, damping: 15 } as const;
 interface HomeScreenProps {
   rank?: number;
   currentStageNumber?: number;
-  totalStageCount?: number;
   onSelectMode: (mode: "ranking" | "story") => void;
 }
 
-export function HomeScreen({ rank, currentStageNumber = 1, totalStageCount, onSelectMode }: HomeScreenProps) {
+export function HomeScreen({ rank, currentStageNumber = 1, onSelectMode }: HomeScreenProps) {
   const hasRank = typeof rank === "number" && rank > 0;
   const stageNumber = Math.max(1, currentStageNumber);
 
@@ -54,9 +53,6 @@ export function HomeScreen({ rank, currentStageNumber = 1, totalStageCount, onSe
                 <span className="font-mono text-[2.35rem] font-black leading-none tabular-nums">{stageNumber}</span>
                 <span className="text-base font-black leading-none text-white/90">단계</span>
               </div>
-              {totalStageCount ? (
-                <p className="mt-0.5 text-[9px] font-bold text-white/65">전체 {totalStageCount}단계</p>
-              ) : null}
             </div>
           </div>
         </motion.button>

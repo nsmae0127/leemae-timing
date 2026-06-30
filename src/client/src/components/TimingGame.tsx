@@ -185,7 +185,6 @@ export function TimingGame() {
               key="home"
               rank={game.bootstrap?.playerState.leaderboardRank}
               currentStageNumber={currentProgressStageNumber}
-              totalStageCount={totalStageCount}
               onSelectMode={game.selectMode}
             />
           )}
