@@ -5,6 +5,7 @@ using Timing.Server.Achievements;
 using Timing.Server.Authentication;
 using Timing.Server.Game;
 using Timing.Server.Health;
+using Timing.Server.Infrastructure.Postgres;
 using Timing.Server.Infrastructure.Redis;
 using Timing.Server.Infrastructure.Storage;
 using Timing.Server.Leaderboard;
@@ -205,12 +206,18 @@ builder.Services
 builder.Services
     .AddOptions<StorageOptions>()
     .BindConfiguration(StorageOptions.SectionName)
-    .Validate(options =>
-        string.Equals(options.Mode, StorageModes.Redis, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(options.Mode, StorageModes.Memory, StringComparison.OrdinalIgnoreCase),
+    .Validate(options => StorageModes.IsPrimaryStorageMode(options.Mode),
         "Storage:Mode must be Redis or Memory.")
+    .Validate(options =>
+        string.IsNullOrWhiteSpace(options.PointLedgerMode) ||
+        StorageModes.IsPointLedgerStorageMode(options.PointLedgerMode),
+        "Storage:PointLedgerMode must be Redis, Memory, or Postgres.")
     .ValidateOnStart();
 
+builder.Services.AddSingleton<PostgresDataSourceProvider>();
+builder.Services.AddSingleton<PostgresReadinessCheck>();
+builder.Services.AddSingleton<PostgresSchemaMigrator>();
+builder.Services.AddHostedService(services => services.GetRequiredService<PostgresSchemaMigrator>());
 builder.Services.AddSingleton<IRedisConnectionProvider, RedisConnectionProvider>();
 builder.Services.AddSingleton<RedisReadinessCheck>();
 builder.Services.AddSingleton<InMemoryReadinessCheck>();
@@ -220,6 +227,7 @@ builder.Services.AddSingleton<RedisPlayTicketRepository>();
 builder.Services.AddSingleton<InMemoryPlayTicketRepository>();
 builder.Services.AddSingleton<RedisPointLedgerRepository>();
 builder.Services.AddSingleton<InMemoryPointLedgerRepository>();
+builder.Services.AddSingleton<PostgresPointLedgerRepository>();
 builder.Services.AddSingleton<DevelopmentShareReceiptVerifier>();
 builder.Services.AddSingleton<DisabledShareReceiptVerifier>();
 builder.Services.AddSingleton<IShareReceiptVerifier>(services =>
@@ -261,8 +269,10 @@ builder.Services.AddSingleton<IAchievementRepository>(services =>
         ? services.GetRequiredService<InMemoryAchievementRepository>()
         : services.GetRequiredService<RedisAchievementRepository>());
 builder.Services.AddSingleton<IPointLedgerRepository>(services =>
-    UseMemoryStorage(services)
+    UseMemoryPointLedgerStorage(services)
         ? services.GetRequiredService<InMemoryPointLedgerRepository>()
+        : UsePostgresPointLedgerStorage(services)
+            ? services.GetRequiredService<PostgresPointLedgerRepository>()
         : services.GetRequiredService<RedisPointLedgerRepository>());
 builder.Services.AddSingleton<IActivePlayerRoundLeaseStore>(services =>
     UseMemoryStorage(services)
@@ -303,16 +313,20 @@ app.MapGet("/health/live", (TimeProvider timeProvider) =>
 
 app.MapGet("/health/ready", async (
     IRedisReadinessCheck redis,
+    PostgresReadinessCheck postgres,
     IOptions<StorageOptions> storage,
     TimeProvider timeProvider,
     CancellationToken cancellationToken) =>
 {
-    var isReady = await redis.IsReadyAsync(cancellationToken);
+    var redisReady = await redis.IsReadyAsync(cancellationToken);
+    var postgresReady = !storage.Value.IsPointLedgerPostgresMode() ||
+        await postgres.IsReadyAsync(cancellationToken);
+    var isReady = redisReady && postgresReady;
     var response = new HealthStatusResponse
     {
         Status = isReady ? "ready" : "notReady",
         CheckedAtUnixMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds(),
-        Dependency = storage.Value.IsMemoryMode() ? "memory" : "redis",
+        Dependency = ResolveReadinessDependency(storage.Value),
     };
 
     return isReady ? Results.Ok(response) : Results.Json(response, statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -328,5 +342,23 @@ app.Run();
 
 static bool UseMemoryStorage(IServiceProvider services) =>
     services.GetRequiredService<IOptions<StorageOptions>>().Value.IsMemoryMode();
+
+static bool UseMemoryPointLedgerStorage(IServiceProvider services) =>
+    services.GetRequiredService<IOptions<StorageOptions>>().Value.IsPointLedgerMemoryMode();
+
+static bool UsePostgresPointLedgerStorage(IServiceProvider services) =>
+    services.GetRequiredService<IOptions<StorageOptions>>().Value.IsPointLedgerPostgresMode();
+
+static string ResolveReadinessDependency(StorageOptions storage)
+{
+    if (storage.IsMemoryMode())
+    {
+        return storage.IsPointLedgerPostgresMode() ? "memory+postgres" : "memory";
+    }
+
+    return storage.IsPointLedgerPostgresMode()
+        ? "redis+postgres"
+        : "redis";
+}
 
 public partial class Program;
