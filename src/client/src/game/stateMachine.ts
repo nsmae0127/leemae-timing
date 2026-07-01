@@ -37,7 +37,7 @@ export function transitionGameState(state: GameState, event: GameEvent): GameSta
     case "ROUND_RESULT":
       return state === "CALCULATING" ? "RESULT" : state;
     case "OPEN_RANKING":
-      return state === "READY" || state === "RESULT" || state === "HOME" ? "RANKING" : state;
+      return state === "READY" || state === "RESULT" || state === "HOME" || state === "STORY_SELECT" ? "RANKING" : state;
     case "CLOSE_RANKING":
       return state === "RANKING" ? "READY" : state;
     case "FAILURE":

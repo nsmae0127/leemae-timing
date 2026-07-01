@@ -19,7 +19,10 @@ describe("timing game state machine", () => {
   });
 
   it("only opens ranking outside an active round", () => {
+    expect(transitionGameState("HOME", "OPEN_RANKING")).toBe("RANKING");
+    expect(transitionGameState("STORY_SELECT", "OPEN_RANKING")).toBe("RANKING");
     expect(transitionGameState("READY", "OPEN_RANKING")).toBe("RANKING");
+    expect(transitionGameState("RESULT", "OPEN_RANKING")).toBe("RANKING");
     expect(transitionGameState("RANKING", "CLOSE_RANKING")).toBe("READY");
   });
 });

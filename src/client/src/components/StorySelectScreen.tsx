@@ -38,7 +38,7 @@ export function StorySelectScreen({
     }, 0);
   }, [worlds, stars]);
 
-  const starProgressPercent = Math.min(100, totalPossibleStars > 0 ? (totalStars / totalPossibleStars) * 100 : 0);
+  const stageProgressPercent = Math.min(100, totalStageCount > 0 ? (clearedCount / totalStageCount) * 100 : 0);
 
   const defaultWorldIndex = useMemo(() => {
     if (worlds.length === 0) return 0;
@@ -98,10 +98,10 @@ export function StorySelectScreen({
             <div className="relative h-5 overflow-hidden rounded-full border border-white/5 bg-white/5">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-cyan-500 via-[#3a82f6] to-amber-300"
-                style={{ width: `${starProgressPercent}%` }}
+                style={{ width: `${stageProgressPercent}%` }}
               />
               <div className="absolute inset-0 flex items-center justify-center text-[10px] font-black text-white/90 drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
-                완료 {clearedCount} / {totalStageCount} · {totalStageCount > 0 ? ((clearedCount / totalStageCount) * 100).toFixed(1) : "0.0"}%
+                {Math.round(stageProgressPercent)}%
               </div>
             </div>
           </div>
