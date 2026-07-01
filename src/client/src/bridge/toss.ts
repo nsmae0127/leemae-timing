@@ -86,7 +86,7 @@ async function createAppsInTossGameUserKeyToken(): Promise<string> {
 
 export async function shareResult(scoreMs: number, rank?: number): Promise<void> {
   const rankText = rank ? ` 주간 ${rank}위!` : "";
-  await shareMessage(`타이밍에서 ${scoreMs.toFixed(3)}ms 오차를 기록했어요.${rankText}`);
+  await shareMessage(withShareUrl(`타이밍에서 ${scoreMs.toFixed(3)}ms 오차를 기록했어요.${rankText}`));
 }
 
 export async function shareForTicketReward(): Promise<string> {
@@ -94,7 +94,7 @@ export async function shareForTicketReward(): Promise<string> {
     throw new Error("운영 공유 보상은 서버 검증 콜백 연동 후 활성화해야 합니다.");
   }
 
-  await shareMessage("타이밍에서 내 감각으로 목표 시간을 맞춰보세요.");
+  await shareMessage(withShareUrl("타이밍에서 내 감각으로 목표 시간을 맞춰보세요."));
   return createDevelopmentShareReceipt();
 }
 
@@ -124,6 +124,21 @@ function createRandomId(length: number): string {
   }
 
   return value;
+}
+
+function withShareUrl(message: string) {
+  return `${message}\n${resolveShareUrl()}`;
+}
+
+function resolveShareUrl() {
+  const configuredUrl = import.meta.env.VITE_SHARE_URL?.trim();
+  if (configuredUrl) return configuredUrl;
+
+  if (typeof window !== "undefined" && window.location.origin.startsWith("http")) {
+    return window.location.origin;
+  }
+
+  return "https://client-five-sepia-27.vercel.app";
 }
 
 async function shareMessage(message: string): Promise<void> {
