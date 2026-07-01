@@ -122,7 +122,7 @@ export function TimingGame() {
   const calmDisplayElapsedMs = Math.floor(game.elapsedMs / 50) * 50;
   const playingTimerText = game.blind
     ? "?.???"
-    : ((useCalmTimerDisplay ? calmDisplayElapsedMs : game.elapsedMs) / 1000).toFixed(useCalmTimerDisplay ? 2 : 3);
+    : ((useCalmTimerDisplay ? calmDisplayElapsedMs : game.elapsedMs) / 1000).toFixed(3);
   const playingSubText = game.blind
     ? "블라인드!"
     : game.gimmickActive

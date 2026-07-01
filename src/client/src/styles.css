@@ -198,6 +198,9 @@ button:disabled {
   font-family: "Orbitron", monospace;
   font-weight: 800;
   letter-spacing: 0;
+  font-kerning: none;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
 }
 
 .timer-glitch { 
