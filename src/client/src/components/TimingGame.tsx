@@ -118,6 +118,11 @@ export function TimingGame() {
     : targetText;
   const timerAnimation = getTimerAnimation(game.gimmickType, game.gimmickActive, game.blind);
   const timerTransition = getTimerTransition(game.gimmickType, game.gimmickActive, game.blind);
+  const useCalmTimerDisplay = game.gameState === "PLAYING" && !game.blind && !game.gimmickActive;
+  const calmDisplayElapsedMs = Math.floor(game.elapsedMs / 50) * 50;
+  const playingTimerText = game.blind
+    ? "?.???"
+    : ((useCalmTimerDisplay ? calmDisplayElapsedMs : game.elapsedMs) / 1000).toFixed(useCalmTimerDisplay ? 2 : 3);
   const playingSubText = game.blind
     ? "블라인드!"
     : game.gimmickActive
@@ -413,7 +418,7 @@ export function TimingGame() {
               <div className="text-center flex-1 flex flex-col justify-center items-center">
                 <StopwatchLCD
                   targetText={`목표 시간 ${activeTargetText}`}
-                  timerText={game.blind ? "?.???" : (game.elapsedMs / 1000).toFixed(3)}
+                  timerText={playingTimerText}
                   subText={playingSubText}
                   isGlitch={game.blind || (game.gimmickActive && isGlitchGimmick(game.gimmickType))}
                   isGlow={!game.blind}
