@@ -16,11 +16,15 @@ public sealed class PostgresReadinessCheck(PostgresDataSourceProvider dataSource
                 .AsTask()
                 .WaitAsync(OperationTimeout, cancellationToken);
             await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT 1;";
+            command.CommandText =
+                "SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE migration_id = @migration_id);";
+            command.Parameters.AddWithValue(
+                "migration_id",
+                PostgresSchemaMigrator.PointLedgerNamespaceMigrationId);
             var result = await command.ExecuteScalarAsync(cancellationToken)
                 .WaitAsync(OperationTimeout, cancellationToken);
 
-            return result is 1;
+            return result is true;
         }
         catch (Exception exception) when (IsDependencyFailure(exception, cancellationToken))
         {

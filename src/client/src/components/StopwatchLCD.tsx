@@ -39,7 +39,7 @@ export function StopwatchLCD({
         </div>
         <div className="stopwatch-lcd p-6">
           {targetText && (
-            <span className="text-[9px] font-black tracking-[0.1em] text-sky-200 uppercase mb-1">
+            <span className="text-[11px] font-black tracking-[0.1em] text-sky-200 uppercase mb-1">
               {targetText}
             </span>
           )}
@@ -60,7 +60,7 @@ export function StopwatchLCD({
               {timerText}
             </h1>
           )}
-          <span className="text-[8px] font-bold tracking-[0.1em] mt-1.5 select-none uppercase text-[#93c5fd]">
+          <span className="text-[11px] font-bold tracking-[0.1em] mt-1.5 select-none uppercase text-[#93c5fd]">
             {subText}
           </span>
         </div>

@@ -1,0 +1,215 @@
+# Timing server setup
+
+## Prerequisites
+
+- .NET 10 SDK
+- Redis 7 or newer for readiness checks
+- PostgreSQL 16 or newer when durable point ledger or content mirror storage is enabled
+
+The repository pins the .NET 10 feature band through `global.json` and permits later .NET 10 feature bands.
+
+For the current AWS deployment and production activation procedure, see
+[AWS deployment](../operations/aws-deploy.md).
+For Redis/Postgres persistence details, see
+[Database and persistence](../../architecture/database.md).
+
+## Run locally
+
+Set the Redis connection string and start the server in the Development environment:
+
+```bash
+export ASPNETCORE_ENVIRONMENT=Development
+export ConnectionStrings__Redis=localhost:6379
+dotnet run --project src/server/Timing.Server
+```
+
+The default HTTP address printed by ASP.NET Core exposes:
+
+- `GET /health/live`: process liveness
+- `GET /health/ready`: Redis/Postgres connectivity and, in Toss Login mode, the loaded mTLS certificate validity
+- `GET /ws`: WebSocket upgrade endpoint
+
+The server can start without Redis. In that state `/health/live` returns `200` and `/health/ready` returns `503`.
+
+Redis stores leaderboard state under the configured `Leaderboard:KeyPrefix`:
+
+- `<prefix>:{<seasonId>}:scores`: sorted set ordered by absolute timing error
+- `<prefix>:{<seasonId>}:users`: hash mapping each user to their active sorted-set member
+
+Score submission and personal-best replacement run in one Lua script. A player's worse or equal later result does not replace their best result.
+
+Daily tickets use separate keys under `PlayTickets:KeyPrefix`. Consumption, share-reward limits, star milestone rewards, and receipt idempotency also run in Lua scripts. Ticket keys expire after two days; completed weekly leaderboard keys expire after 21 days.
+
+For production, enable Redis authentication, TLS where supported, and AOF persistence. `alltime_points` is intentionally persisted without Redis expiry. Daily ranking point awards can be written to Postgres through `Storage__PointLedgerMode=Postgres` so weekly/monthly/all-time point totals can be rebuilt or audited later.
+
+## Postgres modes
+
+The server supports optional Postgres-backed durable storage for two areas:
+
+```bash
+export Storage__Mode=Redis
+export Storage__PointLedgerMode=Postgres
+export Storage__ContentMode=Postgres
+export PointLedger__KeyPrefix="timing:point-ledger:prod:v1"
+export ConnectionStrings__Postgres="Host=<rds-endpoint>;Port=5432;Database=<db-name>;Username=<user>;Password=<password>;SSL Mode=VerifyFull;Root Certificate=/path/to/global-bundle.pem"
+```
+
+`Storage__PointLedgerMode=Postgres` records idempotent daily ranking point awards in `point_ledger_entries`. Redis still stores and serves the actual point leaderboards.
+
+`PointLedger__KeyPrefix` scopes both Redis and Postgres ledger records. Give QA and production different values whenever they share a Postgres database; otherwise their settlement idempotency records can collide.
+
+`Storage__ContentMode=Postgres` seeds the bundled `stages.json` and `titles.json` into versioned content tables for inspection and later admin tooling. Runtime stage validation still reads the bundled JSON through `StageCatalog`.
+
+When Postgres point ledger mode is enabled, `/health/ready` requires both Redis and Postgres. Without Postgres point ledger mode, readiness only depends on Redis.
+
+## Timing game configuration
+
+The server owns the target duration and perfect-result tolerance:
+
+```json
+{
+  "TimingGame": {
+    "TargetDurationMs": 10000,
+    "PerfectToleranceMs": 10,
+    "StartLeadTimeMs": 1500,
+    "MaximumLatencyCompensationMs": 75,
+    "MaximumRoundDurationMs": 60000
+  }
+}
+```
+
+Clients only request round start and stop. Submitted client timestamps are never used to calculate elapsed time or score.
+
+The default soft-launch configuration schedules each accepted round 1,500 ms in the future. Clients align their visual timer and start cue with `startedAtUnixMs`; this prevents response transit time from shortening an invisible or audio-led stage. The server measures WebSocket RTT with five server-originated probes and subtracts half of the minimum accepted RTT from stop arrival time, capped at 75 ms. Raw elapsed time and the applied correction are returned with every result for auditability.
+
+Rounds that remain open beyond `MaximumRoundDurationMs` are expired and their active-round lease is released. A Redis lease allows only one active round per authenticated user across WebSocket connections and server replicas. Lease acquisition and owner-checked release are atomic Lua operations. The lease expires automatically after the scheduled-start delay, maximum round duration, and configured grace period if a server terminates unexpectedly.
+
+Round start fails closed with `roundCoordinationUnavailable` when Redis cannot establish the distributed lease; it never falls back to a replica-local lock.
+
+```json
+{
+  "ActiveRoundLease": {
+    "KeyPrefix": "timing:active-round:v1",
+    "ExpirationGraceMs": 30000,
+    "OperationTimeoutMs": 750
+  }
+}
+```
+
+## WebSocket connection protection
+
+The default authenticated-session limits are:
+
+```json
+{
+  "WebSocket": {
+    "IdleTimeoutMs": 120000,
+    "MaximumMessagesPerSecond": 30,
+    "MaximumMessagesPerSecondGlobal": 100000,
+    "LatencyProbeCount": 5,
+    "MaximumAcceptedProbeRoundTripMs": 1000,
+    "MaximumConcurrentConnections": 10000,
+    "MaximumConnectionsPerIp": 100,
+    "MaximumConnectionsPerUser": 3,
+    "MaximumConcurrentAuthentications": 256,
+    "OutboundQueueCapacity": 64,
+    "SendTimeoutMs": 5000
+  }
+}
+```
+
+Idle sessions close with private status `4410`. Sessions exceeding the sliding one-second message limit close with `4429`. Authentication timeout and maximum frame-size protection remain separate limits.
+
+Connection admission is enforced globally, per IP, and per authenticated user. Every connection has one bounded outbound writer; a full queue or send timeout terminates the slow connection instead of allowing unbounded memory growth.
+
+In production, Caddy must be the only upstream and its exact address must be trusted explicitly. The forwarded-header middleware runs before connection admission, so `MaximumConnectionsPerIp` is evaluated against the real client address instead of Caddy's address:
+
+```bash
+export ReverseProxy__KnownProxies__0=127.0.0.1
+export ReverseProxy__KnownProxies__1=::1
+```
+
+Only one forwarded hop is accepted. Caddy overwrites `X-Forwarded-For` and `X-Forwarded-Proto`; never expose the Kestrel port publicly. Production startup fails when the trusted proxy list is empty.
+
+WebSocket browser origins are exact-match allowlisted before upgrade. Missing, malformed, HTTP, and unlisted origins are rejected with HTTP 403 in production:
+
+```bash
+export WebSocketSecurity__RequireOrigin=true
+export WebSocketSecurity__AllowedOrigins__0=https://leemae-timing.apps.tossmini.com
+```
+
+The `Timing.Server` meter publishes active connections, directional message counts, admission/rate/dependency failures, RTT, and score histograms. Attach an OpenTelemetry or other `System.Diagnostics.Metrics` listener in the deployment host to export them. High-volume success logs are Debug-only, and repeated overload/dependency warnings are throttled while the failure counters retain every event.
+
+## Redis Cluster keyspace
+
+The v2 key prefixes use Redis hash tags so every multi-key Lua operation remains in one Cluster slot:
+
+- `timing:leaderboard:v2:{seasonId}:scores|users|point-operations`
+- `timing:leaderboard:v2:{weekly_points:yyyyMMdd}:scores|users`
+- `timing:leaderboard:v2:{monthly_points:yyyyMM}:scores|users`
+- `timing:leaderboard:v2:{alltime_points}:scores|users`
+- `timing:tickets:v2:{userId}:{dayId}:remaining|ranked-remaining|share-count|share-receipt:*`
+- `timing:tickets:v2:{userId}:star-milestone:*`
+- `timing:achievements:v2:{userId}:unlocked|stats|title|story-cleared-stages|story-three-star-stages`
+- `timing:stage-progress:v1:{userId}:stars|best-scores`
+- `timing:active-round:v1:{sha256(userId)}`
+
+On the first progress read after deployment, the server copies any legacy `timing:tickets:v2:{userId}:stage-stars:*` values into the new stage-progress star hash. Legacy records did not contain best scores, so those entries return `bestScoreMs: null` until the stage is played again.
+
+Leaderboard title reads issue independent per-user `GET` operations because a cross-user `MGET` is not valid across Cluster slots. The v2 prefixes intentionally do not read the old v1 development keyspace; migrate or discard v1 data before deployment.
+
+## Daily ranked attempts, practice tickets, and point seasons
+
+- The business timezone is `Asia/Seoul`.
+- Five base ranked attempts are available per Korean calendar day.
+- Daily mode consumes one ticket atomically before a round starts. Story mode does not consume a ticket.
+- The sixth start request is rejected with `noTicketsRemaining` when no bonus practice ticket is available; otherwise it starts a practice round with `isRankedAttempt: false`.
+- Share and story-star milestone bonuses grant practice attempts only; they do not increase the five-attempt daily ranking sample. A 30-stage catalog grants milestones at 10, 20, ... 90 server-recorded stars, each only once.
+- Story stages are unlocked sequentially from server-owned progress. Redis stores each stage's maximum stars and minimum score, and repeated clears cannot inflate unique-stage achievements.
+- Weekly seasons begin every Monday at 00:00 Korean time.
+- Season IDs use the Monday date in `yyyyMMdd` format.
+
+Development share receipts use `dev-share:<uniqueReceiptId>`. A share reward may only be claimed after all tickets are consumed, each receipt is accepted once, and at most three share tickets may be granted per day. Outside the `Development` environment the server rejects all share receipts until an Apps in Toss share receipt or server callback verifier is implemented.
+
+## Authentication
+
+Development mode accepts tokens in the form `dev:<userId>`. User IDs may contain ASCII letters, digits, `.`, `_`, and `-`, with a maximum length of 64 characters.
+
+This adapter is deliberately rejected outside the `Development` environment.
+
+For Apps in Toss deployment, set:
+
+```bash
+export Authentication__Mode=AppsInTossLogin
+export Authentication__MtlsCertificatePath=/run/secrets/timing/toss-client-cert.pem
+export Authentication__MtlsPrivateKeyPath=/run/secrets/timing/toss-client-key.pem
+export Authentication__TossApiMaximumRequestsPerMinute=2800
+```
+
+The web client calls `appLogin()` and sends its one-time `authorizationCode` and `referrer` in the WebSocket authentication token. The server exchanges that code through the Apps in Toss partner API using mTLS, then calls `login-me`. Only the server-verified numeric `userKey` becomes a stable hashed internal ID. Access and refresh tokens are never returned to the WebView or stored by this session server.
+
+The Toss client rejects redirects and cookies, verifies the returned token type is `Bearer`, and reserves both Toss API calls before beginning an exchange. The default sliding-window budget is 2,800 requests per minute, below the official 3,000 QPM application limit. A successful login costs two requests, so a single instance admits at most 1,400 fresh logins per minute. When running multiple instances, divide this setting across the instances or replace it with a shared Redis-backed budget; the official limit is aggregate per mini-app.
+
+Upstream timeouts, HTTP 429/5xx responses, malformed upstream responses, and a locally exhausted request budget close the WebSocket with retryable status `1013`. Rejected or expired authorization codes remain non-retryable `4401` authentication failures.
+
+`AppsInTossGameUserKey` is intentionally unsupported: a client-supplied game-user hash has no server-verifiable signature and allowed arbitrary synthetic accounts. Apps in Toss Login mode fails during startup if the certificate/key is absent, malformed, mismatched, expired, or not yet valid. Obtain and rotate the pair through the Apps in Toss console; never commit it to this repository.
+
+The exact certificate loaded into the HTTP handler is also part of `/health/ready`; readiness changes to `503` if that in-memory certificate later expires. This is a local check and does not call Toss on every health probe. Use the preflight script and a real Sandbox login to diagnose firewall, mTLS trust, or upstream availability separately.
+
+The server checks the loaded certificate once per day and logs a warning during its final 30 days, then logs an error after expiry. Forward production warning/error logs to an alerting channel; the process cannot renew a console-issued certificate itself.
+
+Validate issued material without printing it or copying it into the repository:
+
+```bash
+./scripts/verify-apps-in-toss-mtls.sh \
+  --cert /secure/path/client-cert.pem \
+  --key /secure/path/client-key.pem
+```
+
+The flow follows the official [Toss Login server exchange guide](https://developers-apps-in-toss.toss.im/login/develop.html) and [Apps in Toss mTLS integration guide](https://developers-apps-in-toss.toss.im/development/integration-process.html).
+
+## Verify
+
+```bash
+dotnet test
+```

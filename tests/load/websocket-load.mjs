@@ -69,7 +69,7 @@ class VirtualClient {
         metrics.bootstrapped++;
         metrics.bootstrapLatencyMs.push(performance.now() - this.authenticatedAt);
         if (playRounds && message.payload.playerState.remainingTickets > 0) {
-          this.send("startRound", {});
+          this.send("startRound", { gameMode: "daily" });
         }
         break;
       case "roundStarted": {

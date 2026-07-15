@@ -3,6 +3,7 @@ namespace Timing.Server.WebSockets;
 public static class ProtocolCloseStatus
 {
     public const int InvalidMessage = 4400;
+    public const int TryAgainLater = 1013;
     public const int Unauthorized = 4401;
     public const int UnsupportedData = 4403;
     public const int AuthenticationTimeout = 4408;

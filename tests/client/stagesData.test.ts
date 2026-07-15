@@ -46,11 +46,11 @@ describe("stage balance data", () => {
       expect(stage.blindStartMs).toBeLessThanOrEqual(stage.targetDurationMs);
       expect(stage.toleranceStar1Ms).toBeGreaterThanOrEqual(stage.toleranceStar2Ms);
       expect(stage.toleranceStar2Ms).toBeGreaterThanOrEqual(stage.toleranceStar3Ms);
-      expect(stage.toleranceStar3Ms).toBeGreaterThan(0);
+      expect(stage.toleranceStar3Ms).toBeGreaterThanOrEqual(30);
     }
   });
 
-  it("follows the v2 world-by-world difficulty rollout", () => {
+  it("follows the world-by-world difficulty rollout", () => {
     const [world1, world2, world3] = stages.worlds;
     const allowedGimmicks = new Set([
       "None",
@@ -113,7 +113,7 @@ describe("stage balance data", () => {
 
     expect(stage129?.targetDurationMs).toBe(12_000);
     expect(stage129?.gimmickType).toBe("Pulse");
-    expect(stage129?.toleranceStar3Ms).toBe(5);
+    expect(stage129?.toleranceStar3Ms).toBe(35);
     expect(stage130?.gimmickType).toBe("ComplexGlitch");
     expect(stage130?.toleranceStar1Ms).toBeLessThan(stage129!.toleranceStar1Ms);
     expect(stage130?.toleranceStar2Ms).toBeLessThan(stage129!.toleranceStar2Ms);

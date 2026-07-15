@@ -36,12 +36,31 @@ tmp/
 
 # Secret/key material.
 .ssh/
+**/secrets/
 *.pem
 *.key
 *.p8
 *.p12
+*.pfx
+*.crt
 *.cer
+*.der
+*.jks
+*.keystore
 *.mobileprovision
+
+# Private regulatory/store submissions are archived outside the repository.
+docs/grac-application/
+docs/copyright-registration/
+docs/apps-in-toss/store-listing/
+등급분류증명서.pdf
+timing-records/
+
+# Local database backups.
+backups/
+*.rdb
+*.aof
+*.dump
 
 # Local Toss SDK/auth reference docs can contain token examples.
 toss_sdk/

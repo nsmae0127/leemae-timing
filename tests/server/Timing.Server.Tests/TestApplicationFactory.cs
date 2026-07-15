@@ -5,10 +5,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Timing.Server.Achievements;
+using Timing.Server.Authentication;
 using Timing.Server.Game;
 using Timing.Server.Health;
 using Timing.Server.Leaderboard;
 using Timing.Server.Tickets;
+using Timing.Server.Progression;
 
 namespace Timing.Server.Tests;
 
@@ -34,7 +36,12 @@ public sealed class TestApplicationFactory(
     ILeaderboardRepository? leaderboardRepository = null,
     IPointLedgerRepository? pointLedgerRepository = null,
     IPlayTicketRepository? ticketRepository = null,
-    IAchievementRepository? achievementRepository = null) : WebApplicationFactory<Program>
+    IAchievementRepository? achievementRepository = null,
+    IStageProgressRepository? stageProgressRepository = null,
+    IClientAuthenticator? clientAuthenticator = null,
+    string authenticationMode = AuthenticationOptions.DevelopmentMode,
+    string? mtlsCertificatePath = null,
+    string? mtlsPrivateKeyPath = null) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -43,7 +50,10 @@ public sealed class TestApplicationFactory(
         {
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Authentication:Mode"] = "Development",
+                ["Deployment:ReleaseId"] = "test-release",
+                ["Authentication:Mode"] = authenticationMode,
+                ["Authentication:MtlsCertificatePath"] = mtlsCertificatePath,
+                ["Authentication:MtlsPrivateKeyPath"] = mtlsPrivateKeyPath,
                 ["WebSocket:AuthenticationTimeoutMs"] = authenticationTimeoutMs.ToString(),
                 ["WebSocket:MaximumMessageBytes"] = maximumMessageBytes.ToString(),
                 ["WebSocket:IdleTimeoutMs"] = idleTimeoutMs.ToString(),
@@ -76,9 +86,17 @@ public sealed class TestApplicationFactory(
             services.AddSingleton(ticketRepository ?? new FakePlayTicketRepository());
             services.RemoveAll<IAchievementRepository>();
             services.AddSingleton(achievementRepository ?? new FakeAchievementRepository());
+            services.RemoveAll<IStageProgressRepository>();
+            services.AddSingleton(stageProgressRepository ?? new InMemoryStageProgressRepository());
             services.RemoveAll<IActivePlayerRoundLeaseStore>();
             services.AddSingleton(
                 activeRoundLeaseStore ?? new ActivePlayerRoundRegistry());
+
+            if (clientAuthenticator is not null)
+            {
+                services.RemoveAll<IClientAuthenticator>();
+                services.AddSingleton(clientAuthenticator);
+            }
 
             if (timeProvider is not null)
             {

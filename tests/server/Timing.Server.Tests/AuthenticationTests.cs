@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Timing.Server.Authentication;
@@ -8,7 +10,6 @@ namespace Timing.Server.Tests;
 public sealed class AuthenticationTests
 {
     private readonly DevelopmentClientAuthenticator _developmentAuthenticator = new();
-    private readonly AppsInTossGameUserKeyAuthenticator _appsInTossAuthenticator = new();
 
     [Theory]
     [InlineData("dev:player-1", true, "player-1")]
@@ -25,38 +26,79 @@ public sealed class AuthenticationTests
     }
 
     [Fact]
-    public async Task AppsInTossGameUserKeyTokenCreatesStableServerUserId()
+    public async Task AppsInTossLoginTokenCreatesStableServerUserIdAfterServerVerification()
     {
-        const string token = """
+        var loginApi = new FakeAppsInTossLoginApi(443731103);
+        var authenticator = new AppsInTossLoginAuthenticator(loginApi);
+        const string firstToken = """
             {
-              "scheme": "appsInTossGameUserKey",
-              "hash": "sandbox-user-hash_001",
-              "runtime": "sandbox",
-              "issuedAtUnixMs": 1766559600000
+              "scheme": "appsInTossLogin",
+              "authorizationCode": "one-time-code_001",
+              "referrer": "SANDBOX"
+            }
+            """;
+        const string secondToken = """
+            {
+              "scheme": "appsInTossLogin",
+              "authorizationCode": "one-time-code_002",
+              "referrer": "SANDBOX"
             }
             """;
 
-        var first = await _appsInTossAuthenticator.AuthenticateAsync(token, CancellationToken.None);
-        var second = await _appsInTossAuthenticator.AuthenticateAsync(token, CancellationToken.None);
+        var first = await authenticator.AuthenticateAsync(firstToken, CancellationToken.None);
+        var second = await authenticator.AuthenticateAsync(secondToken, CancellationToken.None);
 
         Assert.True(first.Succeeded);
         Assert.Equal(first.UserId, second.UserId);
-        Assert.Matches("^toss-game-[A-Za-z0-9_-]{43}$", first.UserId);
-        Assert.DoesNotContain("sandbox-user-hash", first.UserId);
+        Assert.Matches("^toss-user-[A-Za-z0-9_-]{43}$", first.UserId);
+        Assert.DoesNotContain("443731103", first.UserId);
+        Assert.Equal(2, loginApi.CallCount);
     }
 
     [Theory]
-    [InlineData("""{"scheme":"tossAuthorizationCode","authorizationCode":"code","referrer":"SANDBOX"}""")]
+    [InlineData("""{"scheme":"appsInTossLogin","authorizationCode":"code","referrer":"UNKNOWN"}""")]
+    [InlineData("""{"scheme":"appsInTossLogin","authorizationCode":"bad code","referrer":"DEFAULT"}""")]
+    [InlineData("""{"scheme":"appsInTossLogin","authorizationCode":"","referrer":"SANDBOX"}""")]
     [InlineData("""{"scheme":"appsInTossGameUserKey","hash":""}""")]
-    [InlineData("""{"scheme":"appsInTossGameUserKey","hash":"bad user"}""")]
-    [InlineData("""{"scheme":"appsInTossGameUserKey","hash":42}""")]
     [InlineData("not-json")]
-    public async Task AppsInTossGameUserKeyTokenValidationIsStrict(string token)
+    public async Task AppsInTossLoginTokenValidationIsStrict(string token)
     {
-        var result = await _appsInTossAuthenticator.AuthenticateAsync(token, CancellationToken.None);
+        var loginApi = new FakeAppsInTossLoginApi(443731103);
+        var authenticator = new AppsInTossLoginAuthenticator(loginApi);
+
+        var result = await authenticator.AuthenticateAsync(token, CancellationToken.None);
 
         Assert.False(result.Succeeded);
         Assert.Null(result.UserId);
+        Assert.Equal(0, loginApi.CallCount);
+    }
+
+    [Fact]
+    public async Task AppsInTossLoginRejectsCodeWhenTossCannotVerifyIt()
+    {
+        var authenticator = new AppsInTossLoginAuthenticator(
+            new FakeAppsInTossLoginApi(AppsInTossLoginResult.Rejected()));
+        const string token =
+            """{"scheme":"appsInTossLogin","authorizationCode":"expired-code","referrer":"DEFAULT"}""";
+
+        var result = await authenticator.AuthenticateAsync(token, CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.UserId);
+    }
+
+    [Fact]
+    public async Task AppsInTossLoginMarksTossDependencyFailuresAsRetryable()
+    {
+        var authenticator = new AppsInTossLoginAuthenticator(
+            new FakeAppsInTossLoginApi(AppsInTossLoginResult.TemporarilyUnavailable()));
+        const string token =
+            """{"scheme":"appsInTossLogin","authorizationCode":"code","referrer":"DEFAULT"}""";
+
+        var result = await authenticator.AuthenticateAsync(token, CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.True(result.Retryable);
     }
 
     [Fact]
@@ -70,15 +112,72 @@ public sealed class AuthenticationTests
     }
 
     [Fact]
-    public void AppsInTossGameUserKeyAuthenticationIsAllowedOutsideDevelopmentEnvironment()
+    public void AppsInTossLoginAuthenticationRequiresMtlsMaterial()
     {
         var validator = new AuthenticationOptionsValidator(new TestHostEnvironment("Production"));
 
         var result = validator.Validate(
             null,
-            new AuthenticationOptions { Mode = AuthenticationOptions.AppsInTossGameUserKeyMode });
+            new AuthenticationOptions { Mode = AuthenticationOptions.AppsInTossLoginMode });
 
-        Assert.False(result.Failed);
+        Assert.True(result.Failed);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3001)]
+    public void AppsInTossLoginRejectsRequestBudgetsOutsideOfficialLimit(int requestsPerMinute)
+    {
+        var validator = new AuthenticationOptionsValidator(new TestHostEnvironment("Production"));
+
+        var result = validator.Validate(
+            null,
+            new AuthenticationOptions
+            {
+                Mode = AuthenticationOptions.AppsInTossLoginMode,
+                TossApiMaximumRequestsPerMinute = requestsPerMinute,
+            });
+
+        Assert.True(result.Failed);
+        Assert.Contains("between 2 and 3000", result.FailureMessage);
+    }
+
+    [Fact]
+    public void AppsInTossLoginAuthenticationAcceptsCurrentMatchingMtlsMaterial()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(
+            "CN=timing-test",
+            rsa,
+            HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddMinutes(-1),
+            DateTimeOffset.UtcNow.AddDays(1));
+        var directory = Directory.CreateTempSubdirectory("timing-auth-test-");
+        var certificatePath = Path.Combine(directory.FullName, "client.pem");
+        var keyPath = Path.Combine(directory.FullName, "client.key");
+        File.WriteAllText(certificatePath, certificate.ExportCertificatePem());
+        File.WriteAllText(keyPath, rsa.ExportPkcs8PrivateKeyPem());
+
+        try
+        {
+            var validator = new AuthenticationOptionsValidator(new TestHostEnvironment("Production"));
+            var result = validator.Validate(
+                null,
+                new AuthenticationOptions
+                {
+                    Mode = AuthenticationOptions.AppsInTossLoginMode,
+                    MtlsCertificatePath = certificatePath,
+                    MtlsPrivateKeyPath = keyPath,
+                });
+
+            Assert.False(result.Failed);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
     }
 
     [Fact]
@@ -111,5 +210,32 @@ public sealed class AuthenticationTests
         public string ContentRootPath { get; set; } = Directory.GetCurrentDirectory();
 
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    private sealed class FakeAppsInTossLoginApi : IAppsInTossLoginApi
+    {
+        private readonly AppsInTossLoginResult _result;
+
+        public FakeAppsInTossLoginApi(long userKey)
+            : this(AppsInTossLoginResult.Success(userKey))
+        {
+        }
+
+        public FakeAppsInTossLoginApi(AppsInTossLoginResult result)
+        {
+            _result = result;
+        }
+
+        public int CallCount { get; private set; }
+
+        public ValueTask<AppsInTossLoginResult> ResolveUserKeyAsync(
+            string authorizationCode,
+            string referrer,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            CallCount++;
+            return ValueTask.FromResult(_result);
+        }
     }
 }

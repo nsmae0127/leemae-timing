@@ -27,11 +27,9 @@ export const messageTypes = {
   error: "error",
 } as const;
 
-export type MessageType = (typeof messageTypes)[keyof typeof messageTypes];
-
 export interface ProtocolEnvelope<TPayload = unknown> {
   type: string;
-  requestId?: string;
+  requestId?: string | null;
   sentAtUnixMs: number;
   payload: TPayload;
 }
@@ -63,11 +61,12 @@ export interface RoundStartedPayload {
   startedAtUnixMs: number;
   seasonId: string;
   remainingTickets: number;
-  gameMode?: string;
-  stageId?: number;
+  gameMode?: string | null;
+  stageId?: number | null;
   blindStartMs?: number;
   gimmickType?: DailyGimmickType | string;
   gimmickStartMs?: number;
+  isRankedAttempt: boolean;
 }
 
 export interface AchievementPayload {
@@ -83,24 +82,30 @@ export interface RoundResultPayload {
   elapsedMs: number;
   rawElapsedMs: number;
   latencyCompensationMs: number;
-  networkRoundTripMs?: number;
+  networkRoundTripMs?: number | null;
   scoreMs: number;
   isPerfect: boolean;
   stoppedAtUnixMs: number;
   leaderboardRecorded: boolean;
   isPersonalBest: boolean;
-  leaderboardRank?: number;
+  leaderboardRank?: number | null;
+  previousLeaderboardRank?: number | null;
+  leaderboardRankDelta?: number | null;
   seasonId: string;
   tier: TimingTier;
   achievementsRecorded: boolean;
   totalRoundsPlayed: number;
   newAchievements: AchievementPayload[];
   starMilestoneTicketGranted?: boolean;
-  starMilestoneThreshold?: number;
-  remainingTickets?: number;
-  gameMode?: string;
-  stageId?: number;
-  gimmickType?: string;
+  starMilestoneThreshold?: number | null;
+  remainingTickets?: number | null;
+  gameMode?: string | null;
+  stageId?: number | null;
+  gimmickType?: string | null;
+  stageStars?: number | null;
+  stageMaxStars?: number | null;
+  stageProgress?: StageProgressPayload | null;
+  isRankedAttempt: boolean;
 }
 
 export type TimingTier =
@@ -117,7 +122,9 @@ export interface LeaderboardEntryPayload {
   scoreMs: number;
   achievedAtUnixMs: number;
   tier: TimingTier;
-  equippedTitle?: string;
+  equippedTitle?: string | null;
+  displayName: string;
+  isCurrentUser: boolean;
 }
 
 export interface LeaderboardPayload {
@@ -134,22 +141,24 @@ export interface PlayerStatePayload {
   shareBonusTicketsGrantedToday: number;
   seasonId: string;
   seasonEndsAtUnixMs: number;
-  personalBestScoreMs?: number;
-  leaderboardRank?: number;
+  personalBestScoreMs?: number | null;
+  leaderboardRank?: number | null;
   weeklyPoints: number;
-  weeklyPointRank?: number;
+  weeklyPointRank?: number | null;
   monthlyPoints: number;
-  monthlyPointRank?: number;
+  monthlyPointRank?: number | null;
   alltimePoints: number;
-  alltimePointRank?: number;
+  alltimePointRank?: number | null;
   tier: TimingTier;
-  equippedTitle?: string;
+  equippedTitle?: string | null;
+  displayName: string;
+  rankedAttemptsRemaining: number;
 }
 
 export interface AchievementProfilePayload {
   unlockedAchievements: AchievementPayload[];
-  equippedAchievementId?: string;
-  equippedTitle?: string;
+  equippedAchievementId?: string | null;
+  equippedTitle?: string | null;
   totalRoundsPlayed: number;
 }
 
@@ -158,6 +167,19 @@ export interface BootstrapPayload {
   leaderboard: LeaderboardPayload;
   achievementProfile: AchievementProfilePayload;
   dailyChallenge: DailyChallengePayload;
+  stageProgress: StageProgressPayload;
+}
+
+export interface StageProgressEntryPayload {
+  stageId: number;
+  maxStars: number;
+  bestScoreMs?: number | null;
+}
+
+export interface StageProgressPayload {
+  totalStars: number;
+  highestUnlockedStageId: number;
+  stages: StageProgressEntryPayload[];
 }
 
 export type DailyGimmickType =
@@ -211,8 +233,252 @@ export interface ServerMessagePayloads {
 
 export type ServerMessageType = keyof ServerMessagePayloads;
 
+export type ServerMessageEnvelope = {
+  [TType in ServerMessageType]: ProtocolEnvelope<ServerMessagePayloads[TType]> & { type: TType };
+}[ServerMessageType];
+
 export function isProtocolEnvelope(value: unknown): value is ProtocolEnvelope {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Partial<ProtocolEnvelope>;
-  return typeof candidate.type === "string" && "payload" in candidate;
+  return typeof candidate.type === "string" &&
+    isFiniteInteger(candidate.sentAtUnixMs) &&
+    (candidate.requestId === undefined || candidate.requestId === null || typeof candidate.requestId === "string") &&
+    "payload" in candidate;
+}
+
+export function parseServerMessageEnvelope(value: unknown): ServerMessageEnvelope | undefined {
+  if (!isProtocolEnvelope(value) || !isServerMessageType(value.type)) return undefined;
+  return isServerPayload(value.type, value.payload) ? value as ServerMessageEnvelope : undefined;
+}
+
+export function hasActiveGimmick(gimmickType: string | null | undefined): boolean {
+  return Boolean(gimmickType && gimmickType !== "None");
+}
+
+function isServerMessageType(value: string): value is ServerMessageType {
+  return value in serverPayloadValidators;
+}
+
+function isServerPayload<TType extends ServerMessageType>(
+  type: TType,
+  payload: unknown,
+): payload is ServerMessagePayloads[TType] {
+  return serverPayloadValidators[type](payload);
+}
+
+type PayloadValidator = (payload: unknown) => boolean;
+
+const timingTiers = new Set<TimingTier>([
+  "timeMaster",
+  "gold",
+  "silver",
+  "bronze",
+  "participant",
+  "unranked",
+]);
+
+const serverPayloadValidators: Record<ServerMessageType, PayloadValidator> = {
+  hello: payload => isObject(payload) &&
+    isFiniteInteger(payload.protocolVersion) &&
+    isFiniteInteger(payload.serverTimeUnixMs),
+  authenticated: payload => isObject(payload) &&
+    isNonEmptyString(payload.userId) &&
+    isNonEmptyString(payload.sessionId),
+  pong: payload => isObject(payload) &&
+    isFiniteInteger(payload.clientTimeUnixMs) &&
+    isFiniteInteger(payload.serverReceivedAtUnixMs) &&
+    isFiniteInteger(payload.serverSentAtUnixMs),
+  latencyProbe: payload => isObject(payload) &&
+    isNonEmptyString(payload.probeId) &&
+    isFiniteInteger(payload.serverSentAtUnixMs),
+  roundStarted: isRoundStartedPayload,
+  roundResult: isRoundResultPayload,
+  leaderboard: isLeaderboardPayload,
+  bootstrap: payload => isObject(payload) &&
+    isPlayerStatePayload(payload.playerState) &&
+    isLeaderboardPayload(payload.leaderboard) &&
+    isAchievementProfilePayload(payload.achievementProfile) &&
+    isDailyChallengePayload(payload.dailyChallenge) &&
+    isStageProgressPayload(payload.stageProgress),
+  playerState: isPlayerStatePayload,
+  shareRewardGranted: payload => isObject(payload) &&
+    isNonEmptyString(payload.dayId) &&
+    isFiniteInteger(payload.remainingTickets) &&
+    isFiniteInteger(payload.shareBonusTicketsGrantedToday),
+  achievementProfile: isAchievementProfilePayload,
+  titleEquipped: payload => isObject(payload) &&
+    isNonEmptyString(payload.achievementId) &&
+    isNonEmptyString(payload.title),
+  error: payload => isObject(payload) &&
+    isNonEmptyString(payload.code) &&
+    isNonEmptyString(payload.message),
+};
+
+function isRoundStartedPayload(payload: unknown): payload is RoundStartedPayload {
+  return isObject(payload) &&
+    isNonEmptyString(payload.roundId) &&
+    isFiniteInteger(payload.targetDurationMs) &&
+    isFiniteInteger(payload.startedAtUnixMs) &&
+    isNonEmptyString(payload.seasonId) &&
+    isFiniteInteger(payload.remainingTickets) &&
+    isOptionalNullable(payload.gameMode, isString) &&
+    isOptionalNullable(payload.stageId, isFiniteInteger) &&
+    isOptional(payload.blindStartMs, isFiniteInteger) &&
+    isOptional(payload.gimmickType, isString) &&
+    isOptional(payload.gimmickStartMs, isFiniteInteger) &&
+    isBoolean(payload.isRankedAttempt);
+}
+
+function isRoundResultPayload(payload: unknown): payload is RoundResultPayload {
+  return isObject(payload) &&
+    isNonEmptyString(payload.roundId) &&
+    isFiniteNumber(payload.targetDurationMs) &&
+    isFiniteNumber(payload.elapsedMs) &&
+    isFiniteNumber(payload.rawElapsedMs) &&
+    isFiniteNumber(payload.latencyCompensationMs) &&
+    isOptionalNullable(payload.networkRoundTripMs, isFiniteNumber) &&
+    isFiniteNumber(payload.scoreMs) &&
+    isBoolean(payload.isPerfect) &&
+    isFiniteInteger(payload.stoppedAtUnixMs) &&
+    isBoolean(payload.leaderboardRecorded) &&
+    isBoolean(payload.isPersonalBest) &&
+    isOptionalNullable(payload.leaderboardRank, isFiniteInteger) &&
+    isOptionalNullable(payload.previousLeaderboardRank, isFiniteInteger) &&
+    isOptionalNullable(payload.leaderboardRankDelta, isFiniteInteger) &&
+    isNonEmptyString(payload.seasonId) &&
+    isTimingTier(payload.tier) &&
+    isBoolean(payload.achievementsRecorded) &&
+    isFiniteInteger(payload.totalRoundsPlayed) &&
+    Array.isArray(payload.newAchievements) && payload.newAchievements.every(isAchievementPayload) &&
+    isOptional(payload.starMilestoneTicketGranted, isBoolean) &&
+    isOptionalNullable(payload.starMilestoneThreshold, isFiniteInteger) &&
+    isOptionalNullable(payload.remainingTickets, isFiniteInteger) &&
+    isOptionalNullable(payload.gameMode, isString) &&
+    isOptionalNullable(payload.stageId, isFiniteInteger) &&
+    isOptionalNullable(payload.gimmickType, isString) &&
+    isOptionalNullable(payload.stageStars, isFiniteInteger) &&
+    isOptionalNullable(payload.stageMaxStars, isFiniteInteger) &&
+    isOptionalNullable(payload.stageProgress, isStageProgressPayload) &&
+    isBoolean(payload.isRankedAttempt);
+}
+
+function isLeaderboardPayload(payload: unknown): payload is LeaderboardPayload {
+  return isObject(payload) &&
+    Array.isArray(payload.entries) && payload.entries.every(isLeaderboardEntryPayload) &&
+    isFiniteInteger(payload.generatedAtUnixMs) &&
+    isNonEmptyString(payload.seasonId) &&
+    isFiniteInteger(payload.seasonEndsAtUnixMs);
+}
+
+function isLeaderboardEntryPayload(payload: unknown): payload is LeaderboardEntryPayload {
+  return isObject(payload) &&
+    isFiniteInteger(payload.rank) &&
+    isNonEmptyString(payload.userId) &&
+    isFiniteNumber(payload.scoreMs) &&
+    isFiniteInteger(payload.achievedAtUnixMs) &&
+    isTimingTier(payload.tier) &&
+    isOptionalNullable(payload.equippedTitle, isString) &&
+    isString(payload.displayName) &&
+    isBoolean(payload.isCurrentUser);
+}
+
+function isPlayerStatePayload(payload: unknown): payload is PlayerStatePayload {
+  return isObject(payload) &&
+    isNonEmptyString(payload.dayId) &&
+    isFiniteInteger(payload.remainingTickets) &&
+    isFiniteInteger(payload.dailyBaseTickets) &&
+    isFiniteInteger(payload.shareBonusTicketsGrantedToday) &&
+    isNonEmptyString(payload.seasonId) &&
+    isFiniteInteger(payload.seasonEndsAtUnixMs) &&
+    isOptionalNullable(payload.personalBestScoreMs, isFiniteNumber) &&
+    isOptionalNullable(payload.leaderboardRank, isFiniteInteger) &&
+    isFiniteNumber(payload.weeklyPoints) &&
+    isOptionalNullable(payload.weeklyPointRank, isFiniteInteger) &&
+    isFiniteNumber(payload.monthlyPoints) &&
+    isOptionalNullable(payload.monthlyPointRank, isFiniteInteger) &&
+    isFiniteNumber(payload.alltimePoints) &&
+    isOptionalNullable(payload.alltimePointRank, isFiniteInteger) &&
+    isTimingTier(payload.tier) &&
+    isOptionalNullable(payload.equippedTitle, isString) &&
+    isString(payload.displayName) &&
+    isFiniteInteger(payload.rankedAttemptsRemaining);
+}
+
+function isAchievementProfilePayload(payload: unknown): payload is AchievementProfilePayload {
+  return isObject(payload) &&
+    Array.isArray(payload.unlockedAchievements) &&
+    payload.unlockedAchievements.every(isAchievementPayload) &&
+    isOptionalNullable(payload.equippedAchievementId, isString) &&
+    isOptionalNullable(payload.equippedTitle, isString) &&
+    isFiniteInteger(payload.totalRoundsPlayed);
+}
+
+function isAchievementPayload(payload: unknown): payload is AchievementPayload {
+  return isObject(payload) &&
+    isNonEmptyString(payload.id) &&
+    isNonEmptyString(payload.title) &&
+    isString(payload.description) &&
+    isFiniteInteger(payload.unlockedAtUnixMs);
+}
+
+function isDailyChallengePayload(payload: unknown): payload is DailyChallengePayload {
+  return isObject(payload) &&
+    isNonEmptyString(payload.dayId) &&
+    isFiniteInteger(payload.targetDurationMs) &&
+    isFiniteInteger(payload.blindStartMs) &&
+    isFiniteInteger(payload.gimmickStartMs) &&
+    isNonEmptyString(payload.gimmickType) &&
+    isNonEmptyString(payload.title) &&
+    isNonEmptyString(payload.description);
+}
+
+function isStageProgressPayload(payload: unknown): payload is StageProgressPayload {
+  return isObject(payload) &&
+    isFiniteInteger(payload.totalStars) &&
+    isFiniteInteger(payload.highestUnlockedStageId) &&
+    Array.isArray(payload.stages) && payload.stages.every(isStageProgressEntryPayload);
+}
+
+function isStageProgressEntryPayload(payload: unknown): payload is StageProgressEntryPayload {
+  return isObject(payload) &&
+    isFiniteInteger(payload.stageId) &&
+    isFiniteInteger(payload.maxStars) &&
+    payload.maxStars >= 0 && payload.maxStars <= 3 &&
+    isOptionalNullable(payload.bestScoreMs, isFiniteNumber);
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return isString(value) && value.length > 0;
+}
+
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === "boolean";
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isFiniteInteger(value: unknown): value is number {
+  return isFiniteNumber(value) && Number.isSafeInteger(value);
+}
+
+function isTimingTier(value: unknown): value is TimingTier {
+  return isString(value) && timingTiers.has(value as TimingTier);
+}
+
+function isOptional<T>(value: unknown, guard: (candidate: unknown) => candidate is T): boolean {
+  return value === undefined || guard(value);
+}
+
+function isOptionalNullable<T>(value: unknown, guard: (candidate: unknown) => candidate is T): boolean {
+  return value === undefined || value === null || guard(value);
 }

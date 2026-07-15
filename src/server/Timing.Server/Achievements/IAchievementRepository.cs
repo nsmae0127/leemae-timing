@@ -38,7 +38,8 @@ public sealed record AchievementRoundMetrics(
     int? StageId,
     bool StageCleared,
     string? GimmickType = null,
-    int StageStars = 0);
+    int StageStars = 0,
+    bool IsRankedAttempt = true);
 
 public sealed class AchievementStoreUnavailableException(string message, Exception? innerException = null)
     : Exception(message, innerException);

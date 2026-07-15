@@ -40,6 +40,33 @@ public sealed class RedisLeaderboardRepository(
         return {1, rank + 1, achievedAt}
         """;
 
+    private const string IncrementPointsOnceScript = """
+        if redis.call('HEXISTS', KEYS[3], ARGV[3]) == 1 then
+            return 0
+        end
+
+        local member = redis.call('HGET', KEYS[2], ARGV[1])
+        if not member then
+            local redisTime = redis.call('TIME')
+            local achievedAt = (tonumber(redisTime[1]) * 1000) +
+                math.floor(tonumber(redisTime[2]) / 1000)
+            member = string.format('%013d', achievedAt) .. ':' .. ARGV[1]
+            redis.call('HSET', KEYS[2], ARGV[1], member)
+        end
+
+        redis.call('HSET', KEYS[3], ARGV[3], 1)
+        redis.call('ZINCRBY', KEYS[1], ARGV[2], member)
+        if ARGV[5] == '1' then
+            redis.call('PERSIST', KEYS[1])
+            redis.call('PERSIST', KEYS[2])
+        else
+            redis.call('EXPIRE', KEYS[1], ARGV[4])
+            redis.call('EXPIRE', KEYS[2], ARGV[4])
+        end
+        redis.call('EXPIRE', KEYS[3], ARGV[4])
+        return 1
+        """;
+
     public async Task<LeaderboardSubmission> SubmitScoreAsync(
         string seasonId,
         string userId,
@@ -191,47 +218,44 @@ public sealed class RedisLeaderboardRepository(
         double points,
         CancellationToken cancellationToken)
     {
+        _ = await IncrementPointsOnceAsync(
+            seasonId,
+            userId,
+            points,
+            $"direct:{Guid.NewGuid():N}",
+            cancellationToken);
+    }
+
+    public async Task<bool> IncrementPointsOnceAsync(
+        string seasonId,
+        string userId,
+        double points,
+        string operationId,
+        CancellationToken cancellationToken)
+    {
         try
         {
             var database = await GetDatabaseAsync(cancellationToken);
-            var usersKey = UsersKey(seasonId);
-            var scoresKey = ScoresKey(seasonId);
-
-            var existingMember = await database.HashGetAsync(usersKey, userId)
+            var result = await database.ScriptEvaluateAsync(
+                    IncrementPointsOnceScript,
+                    [
+                        ScoresKey(seasonId),
+                        UsersKey(seasonId),
+                        PointOperationsKey(seasonId),
+                    ],
+                    [
+                        userId,
+                        points,
+                        operationId,
+                        RetentionSeconds,
+                        IsPersistentLeaderboard(seasonId) ? "1" : "0",
+                    ])
                 .WaitAsync(OperationTimeout, cancellationToken);
-            string member;
-            if (existingMember.HasValue)
-            {
-                member = existingMember.ToString();
-            }
-            else
-            {
-                var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                member = $"{now:D13}:{userId}";
-                await database.HashSetAsync(usersKey, userId, member)
-                    .WaitAsync(OperationTimeout, cancellationToken);
-            }
-
-            await database.SortedSetIncrementAsync(scoresKey, member, points)
-                .WaitAsync(OperationTimeout, cancellationToken);
-            if (IsPersistentLeaderboard(seasonId))
-            {
-                await database.KeyPersistAsync(scoresKey)
-                    .WaitAsync(OperationTimeout, cancellationToken);
-                await database.KeyPersistAsync(usersKey)
-                    .WaitAsync(OperationTimeout, cancellationToken);
-            }
-            else
-            {
-                await database.KeyExpireAsync(scoresKey, TimeSpan.FromSeconds(RetentionSeconds))
-                    .WaitAsync(OperationTimeout, cancellationToken);
-                await database.KeyExpireAsync(usersKey, TimeSpan.FromSeconds(RetentionSeconds))
-                    .WaitAsync(OperationTimeout, cancellationToken);
-            }
+            return (long)result == 1;
         }
         catch (Exception exception) when (IsDependencyFailure(exception, cancellationToken))
         {
-            throw new LeaderboardUnavailableException("Redis points increment failed.", exception);
+            throw new LeaderboardUnavailableException("Redis idempotent points increment failed.", exception);
         }
     }
 
@@ -243,7 +267,7 @@ public sealed class RedisLeaderboardRepository(
         {
             var database = await GetDatabaseAsync(cancellationToken);
             var lockKey = $"{options.Value.KeyPrefix}:settlement:lock:{dayId}";
-            return await database.StringSetAsync(lockKey, "settled", TimeSpan.FromDays(7), When.NotExists)
+            return await database.StringSetAsync(lockKey, "active", TimeSpan.FromMinutes(30), When.NotExists)
                 .WaitAsync(OperationTimeout, cancellationToken);
         }
         catch (Exception exception) when (IsDependencyFailure(exception, cancellationToken))
@@ -273,6 +297,9 @@ public sealed class RedisLeaderboardRepository(
     {
         return seasonId.Contains("points", StringComparison.OrdinalIgnoreCase);
     }
+
+    private string PointOperationsKey(string seasonId) =>
+        $"{options.Value.KeyPrefix}:{{{seasonId}}}:point-operations";
 
     private static bool IsPersistentLeaderboard(string seasonId)
     {

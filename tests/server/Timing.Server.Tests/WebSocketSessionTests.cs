@@ -2,7 +2,9 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Timing.Contracts;
+using Timing.Server.Authentication;
 using Timing.Server.WebSockets;
+using Timing.Server.Tickets;
 
 namespace Timing.Server.Tests;
 
@@ -69,10 +71,10 @@ public sealed class WebSocketSessionTests
             Type = MessageTypes.StartRound,
             RequestId = "start-1",
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
         var started = await ReceiveAsync<RoundStartedPayload>(socket);
-        clock.Advance(TimeSpan.FromMilliseconds(10_050));
+        clock.Advance(TimeSpan.FromMilliseconds(started.Payload!.TargetDurationMs + 50));
         await SendAsync(socket, new ProtocolEnvelope<StopRoundPayload>
         {
             Type = MessageTypes.StopRound,
@@ -83,10 +85,10 @@ public sealed class WebSocketSessionTests
 
         var result = await ReceiveAsync<RoundResultPayload>(socket);
 
-        Assert.Equal(10_050, result.Payload?.RawElapsedMs);
+        Assert.Equal(started.Payload.TargetDurationMs + 50, result.Payload?.RawElapsedMs);
         Assert.Equal(100, result.Payload?.NetworkRoundTripMs);
         Assert.Equal(50, result.Payload?.LatencyCompensationMs);
-        Assert.Equal(10_000, result.Payload?.ElapsedMs);
+        Assert.Equal(started.Payload.TargetDurationMs, result.Payload?.ElapsedMs);
         Assert.Equal(0, result.Payload?.ScoreMs);
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
@@ -116,10 +118,10 @@ public sealed class WebSocketSessionTests
         {
             Type = MessageTypes.StartRound,
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
         var started = await ReceiveAsync<RoundStartedPayload>(socket);
-        clock.Advance(TimeSpan.FromSeconds(10));
+        clock.Advance(TimeSpan.FromMilliseconds(started.Payload!.TargetDurationMs));
         await SendAsync(socket, new ProtocolEnvelope<StopRoundPayload>
         {
             Type = MessageTypes.StopRound,
@@ -131,7 +133,7 @@ public sealed class WebSocketSessionTests
 
         Assert.Null(result.Payload?.NetworkRoundTripMs);
         Assert.Equal(0, result.Payload?.LatencyCompensationMs);
-        Assert.Equal(10_000, result.Payload?.ElapsedMs);
+        Assert.Equal(started.Payload.TargetDurationMs, result.Payload?.ElapsedMs);
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
     }
@@ -153,6 +155,26 @@ public sealed class WebSocketSessionTests
         var close = await ReceiveCloseAsync(socket);
 
         Assert.Equal(ProtocolCloseStatus.Unauthorized, (int?)close.CloseStatus);
+    }
+
+    [Fact]
+    public async Task TemporaryAuthenticationDependencyFailureAsksClientToRetry()
+    {
+        await using var factory = new TestApplicationFactory(
+            clientAuthenticator: new RetryableFailureAuthenticator());
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+
+        await SendAsync(socket, new ProtocolEnvelope<AuthenticatePayload>
+        {
+            Type = MessageTypes.Authenticate,
+            SentAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            Payload = new AuthenticatePayload { Token = "temporary-token" },
+        });
+
+        var close = await ReceiveCloseAsync(socket);
+
+        Assert.Equal(ProtocolCloseStatus.TryAgainLater, (int?)close.CloseStatus);
     }
 
     [Fact]
@@ -279,6 +301,74 @@ public sealed class WebSocketSessionTests
     }
 
     [Fact]
+    public async Task RoundStartRejectsMissingAndUnknownGameModesWithoutConsumingTicket()
+    {
+        await using var factory = new TestApplicationFactory();
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:mode-player", "auth-1");
+
+        foreach (var mode in new string?[] { null, "weekly", "future-mode" })
+        {
+            await SendAsync(socket, new ProtocolEnvelope<StartRoundPayload>
+            {
+                Type = MessageTypes.StartRound,
+                RequestId = $"mode-{mode ?? "null"}",
+                SentAtUnixMs = 0,
+                Payload = new StartRoundPayload { GameMode = mode },
+            });
+            var error = await ReceiveAsync<ErrorPayload>(socket);
+            Assert.Equal(ProtocolErrorCodes.InvalidMessage, error.Payload?.Code);
+        }
+
+        await SendAsync(socket, new ProtocolEnvelope<StartRoundPayload>
+        {
+            Type = MessageTypes.StartRound,
+            RequestId = "valid-daily",
+            SentAtUnixMs = 0,
+            Payload = new StartRoundPayload { GameMode = "daily" },
+        });
+        var started = await ReceiveAsync<RoundStartedPayload>(socket);
+        Assert.Equal(4, started.Payload?.RemainingTickets);
+        Assert.Equal("daily", started.Payload?.GameMode);
+
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task StoryTicketQueryFailureReturnsErrorAndReleasesRoundLease()
+    {
+        var tickets = new FailFirstTicketStateRepository();
+        await using var factory = new TestApplicationFactory(ticketRepository: tickets);
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:story-ticket-player", "auth-1");
+
+        await SendAsync(socket, new ProtocolEnvelope<StartRoundPayload>
+        {
+            Type = MessageTypes.StartRound,
+            RequestId = "story-ticket-failure",
+            SentAtUnixMs = 0,
+            Payload = new StartRoundPayload { GameMode = "story", StageId = 101 },
+        });
+        var error = await ReceiveAsync<ErrorPayload>(socket);
+        Assert.Equal(ProtocolErrorCodes.TicketsUnavailable, error.Payload?.Code);
+        Assert.Equal(WebSocketState.Open, socket.State);
+
+        await SendAsync(socket, new ProtocolEnvelope<StartRoundPayload>
+        {
+            Type = MessageTypes.StartRound,
+            RequestId = "story-ticket-retry",
+            SentAtUnixMs = 0,
+            Payload = new StartRoundPayload { GameMode = "story", StageId = 101 },
+        });
+        var started = await ReceiveAsync<RoundStartedPayload>(socket);
+        Assert.Equal(101, started.Payload?.StageId);
+
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    [Fact]
     public async Task BootstrapReturnsInitialScreenDataInOneResponse()
     {
         await using var factory = new TestApplicationFactory();
@@ -301,6 +391,11 @@ public sealed class WebSocketSessionTests
         Assert.Equal(5, bootstrap.Payload?.PlayerState.RemainingTickets);
         Assert.Empty(bootstrap.Payload!.Leaderboard.Entries);
         Assert.Empty(bootstrap.Payload.AchievementProfile.UnlockedAchievements);
+        Assert.Equal(101, bootstrap.Payload.StageProgress.HighestUnlockedStageId);
+        Assert.Equal(0, bootstrap.Payload.StageProgress.TotalStars);
+        Assert.Empty(bootstrap.Payload.StageProgress.Stages);
+        Assert.Equal(5, bootstrap.Payload.PlayerState.RankedAttemptsRemaining);
+        Assert.False(string.IsNullOrWhiteSpace(bootstrap.Payload.PlayerState.DisplayName));
         AssertDailyChallengeShape(bootstrap.Payload.DailyChallenge);
         Assert.Equal(bootstrap.Payload.PlayerState.DayId, bootstrap.Payload.DailyChallenge.DayId);
 
@@ -352,7 +447,135 @@ public sealed class WebSocketSessionTests
     }
 
     [Fact]
-    public async Task StoryStarMilestonesGrantRankingTickets()
+    public async Task DailyLeaderboardQuantizesScoreToVisibleMillisecond()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 6, 26, 3, 0, 0, TimeSpan.Zero));
+        await using var factory = new TestApplicationFactory(timeProvider: clock);
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:daily-quantized-player", "auth-1");
+
+        await SendAsync(socket, new ProtocolEnvelope<GetBootstrapPayload>
+        {
+            Type = MessageTypes.GetBootstrap,
+            RequestId = "quantized-bootstrap",
+            SentAtUnixMs = 0,
+            Payload = new GetBootstrapPayload { LeaderboardLimit = 10 },
+        });
+        var bootstrap = await ReceiveAsync<BootstrapPayload>(socket);
+
+        await SendAsync(socket, new ProtocolEnvelope<StartRoundPayload>
+        {
+            Type = MessageTypes.StartRound,
+            RequestId = "quantized-start",
+            SentAtUnixMs = 0,
+            Payload = new StartRoundPayload { GameMode = "daily" },
+        });
+        var started = await ReceiveAsync<RoundStartedPayload>(socket);
+        Assert.True(started.Payload?.IsRankedAttempt);
+        clock.Advance(TimeSpan.FromMilliseconds(started.Payload!.TargetDurationMs + 10.49));
+        await SendAsync(socket, new ProtocolEnvelope<StopRoundPayload>
+        {
+            Type = MessageTypes.StopRound,
+            RequestId = "quantized-stop",
+            SentAtUnixMs = 0,
+            Payload = new StopRoundPayload { RoundId = started.Payload.RoundId },
+        });
+        var result = await ReceiveAsync<RoundResultPayload>(socket);
+        Assert.Equal(10.49, result.Payload?.ScoreMs);
+        Assert.Equal(TimingTiers.TimeMaster, result.Payload?.Tier);
+
+        await SendAsync(socket, new ProtocolEnvelope<GetLeaderboardPayload>
+        {
+            Type = MessageTypes.GetLeaderboard,
+            RequestId = "quantized-leaderboard",
+            SentAtUnixMs = 0,
+            Payload = new GetLeaderboardPayload
+            {
+                Limit = 10,
+                LeaderboardId = $"daily:{bootstrap.Payload!.PlayerState.DayId}",
+            },
+        });
+        var leaderboard = await ReceiveAsync<LeaderboardPayload>(socket);
+        Assert.Equal(10, Assert.Single(leaderboard.Payload!.Entries).ScoreMs);
+
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task RoundCrossingMidnightUsesStartDayChallengeAndLeaderboard()
+    {
+        var clock = new ManualTimeProvider(
+            new DateTimeOffset(2026, 6, 21, 14, 59, 58, TimeSpan.Zero));
+        await using var factory = new TestApplicationFactory(timeProvider: clock);
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:midnight-player", "auth-1");
+
+        await SendAsync(socket, new ProtocolEnvelope<GetBootstrapPayload>
+        {
+            Type = MessageTypes.GetBootstrap,
+            RequestId = "midnight-bootstrap",
+            SentAtUnixMs = 0,
+            Payload = new GetBootstrapPayload { LeaderboardLimit = 10 },
+        });
+        var bootstrap = await ReceiveAsync<BootstrapPayload>(socket);
+        var startDayId = bootstrap.Payload!.PlayerState.DayId;
+        Assert.Equal("20260621", startDayId);
+
+        await SendAsync(socket, new ProtocolEnvelope<StartRoundPayload>
+        {
+            Type = MessageTypes.StartRound,
+            RequestId = "midnight-start",
+            SentAtUnixMs = 0,
+            Payload = new StartRoundPayload { GameMode = "daily" },
+        });
+        var started = await ReceiveAsync<RoundStartedPayload>(socket);
+        clock.Advance(TimeSpan.FromMilliseconds(started.Payload!.TargetDurationMs));
+        await SendAsync(socket, new ProtocolEnvelope<StopRoundPayload>
+        {
+            Type = MessageTypes.StopRound,
+            RequestId = "midnight-stop",
+            SentAtUnixMs = 0,
+            Payload = new StopRoundPayload { RoundId = started.Payload.RoundId },
+        });
+        var result = await ReceiveAsync<RoundResultPayload>(socket);
+        Assert.Equal(0, result.Payload?.ScoreMs);
+        Assert.Equal(bootstrap.Payload.PlayerState.SeasonId, result.Payload?.SeasonId);
+
+        await SendAsync(socket, new ProtocolEnvelope<GetLeaderboardPayload>
+        {
+            Type = MessageTypes.GetLeaderboard,
+            RequestId = "old-day-board",
+            SentAtUnixMs = 0,
+            Payload = new GetLeaderboardPayload
+            {
+                Limit = 10,
+                LeaderboardId = $"daily:{startDayId}",
+            },
+        });
+        var oldDay = await ReceiveAsync<LeaderboardPayload>(socket);
+        Assert.Single(oldDay.Payload!.Entries);
+
+        await SendAsync(socket, new ProtocolEnvelope<GetLeaderboardPayload>
+        {
+            Type = MessageTypes.GetLeaderboard,
+            RequestId = "new-day-board",
+            SentAtUnixMs = 0,
+            Payload = new GetLeaderboardPayload
+            {
+                Limit = 10,
+                LeaderboardId = "daily:20260622",
+            },
+        });
+        var newDay = await ReceiveAsync<LeaderboardPayload>(socket);
+        Assert.Empty(newDay.Payload!.Entries);
+
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task StoryStarMilestonesGrantPracticeTickets()
     {
         var clock = new ManualTimeProvider(DateTimeOffset.FromUnixTimeMilliseconds(1_710_000_000_000));
         await using var factory = new TestApplicationFactory(timeProvider: clock);
@@ -370,6 +593,10 @@ public sealed class WebSocketSessionTests
         var stage107 = await PlayStoryRoundAsync(socket, clock, 107, 9_000, 6, "stage-107");
 
         Assert.Equal(0, stage101.ScoreMs);
+        Assert.Equal(3, stage101.StageStars);
+        Assert.Equal(3, stage101.StageMaxStars);
+        Assert.Equal(3, stage101.StageProgress?.TotalStars);
+        Assert.Equal(102, stage101.StageProgress?.HighestUnlockedStageId);
         Assert.False(stage101.StarMilestoneTicketGranted);
         Assert.Equal(5, stage101.RemainingTickets);
         Assert.False(stage101.LeaderboardRecorded);
@@ -419,6 +646,53 @@ public sealed class WebSocketSessionTests
     }
 
     [Fact]
+    public async Task StoryStageRequiresPrecedingClearAndBootstrapUsesServerProgress()
+    {
+        var clock = new ManualTimeProvider(DateTimeOffset.FromUnixTimeMilliseconds(1_710_000_000_000));
+        await using var factory = new TestApplicationFactory(timeProvider: clock);
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:stage-gate-player", "auth-1");
+
+        await SendAsync(socket, new ProtocolEnvelope<StartRoundPayload>
+        {
+            Type = MessageTypes.StartRound,
+            RequestId = "locked-stage",
+            SentAtUnixMs = 0,
+            Payload = new StartRoundPayload { GameMode = "story", StageId = 102 },
+        });
+        var locked = await ReceiveAsync<ErrorPayload>(socket);
+        Assert.Equal(ProtocolErrorCodes.StageLocked, locked.Payload?.Code);
+
+        var firstResult = await PlayStoryRoundAsync(
+            socket,
+            clock,
+            101,
+            5_000,
+            5,
+            "first-clear");
+        Assert.Equal(3, firstResult.StageStars);
+        Assert.Equal(102, firstResult.StageProgress?.HighestUnlockedStageId);
+
+        await SendAsync(socket, new ProtocolEnvelope<GetBootstrapPayload>
+        {
+            Type = MessageTypes.GetBootstrap,
+            RequestId = "progress-bootstrap",
+            SentAtUnixMs = 0,
+            Payload = new GetBootstrapPayload { LeaderboardLimit = 10 },
+        });
+        var bootstrap = await ReceiveAsync<BootstrapPayload>(socket);
+        var stage = Assert.Single(bootstrap.Payload!.StageProgress.Stages);
+        Assert.Equal(101, stage.StageId);
+        Assert.Equal(3, stage.MaxStars);
+        Assert.Equal(0, stage.BestScoreMs);
+        Assert.Equal(3, bootstrap.Payload.StageProgress.TotalStars);
+        Assert.Equal(102, bootstrap.Payload.StageProgress.HighestUnlockedStageId);
+
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    [Fact]
     public async Task UserConnectionAdmissionLimitClosesAdditionalSession()
     {
         await using var factory = new TestApplicationFactory(maximumConnectionsPerUser: 1);
@@ -455,17 +729,17 @@ public sealed class WebSocketSessionTests
             Type = MessageTypes.StartRound,
             RequestId = "start-1",
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
 
         var started = await ReceiveAsync<RoundStartedPayload>(socket);
         Assert.Equal(MessageTypes.RoundStarted, started.Type);
-        Assert.Equal(10_000, started.Payload?.TargetDurationMs);
+        Assert.InRange(started.Payload!.TargetDurationMs, 3_000, 10_000);
         Assert.Equal(1_710_000_000_000, started.Payload?.StartedAtUnixMs);
         Assert.Equal(4, started.Payload?.RemainingTickets);
         Assert.False(string.IsNullOrWhiteSpace(started.Payload?.SeasonId));
 
-        clock.Advance(TimeSpan.FromMilliseconds(9_996.75));
+        clock.Advance(TimeSpan.FromMilliseconds(started.Payload.TargetDurationMs - 3.25));
         await SendAsync(socket, new ProtocolEnvelope<StopRoundPayload>
         {
             Type = MessageTypes.StopRound,
@@ -477,7 +751,7 @@ public sealed class WebSocketSessionTests
         var result = await ReceiveAsync<RoundResultPayload>(socket);
         Assert.Equal(MessageTypes.RoundResult, result.Type);
         Assert.Equal("stop-1", result.RequestId);
-        Assert.Equal(9_996.75, result.Payload?.ElapsedMs);
+        Assert.Equal(started.Payload.TargetDurationMs - 3.25, result.Payload?.ElapsedMs);
         Assert.Equal(3.25, result.Payload?.ScoreMs);
         Assert.True(result.Payload?.IsPerfect);
         Assert.True(result.Payload?.LeaderboardRecorded);
@@ -500,8 +774,11 @@ public sealed class WebSocketSessionTests
         var leaderboard = await ReceiveAsync<LeaderboardPayload>(socket);
         var entry = Assert.Single(leaderboard.Payload!.Entries);
         Assert.Equal(MessageTypes.Leaderboard, leaderboard.Type);
-        Assert.Equal("player-1", entry.UserId);
-        Assert.Equal(3.25, entry.ScoreMs);
+        Assert.NotEqual("player-1", entry.UserId);
+        Assert.StartsWith("player-", entry.UserId, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(entry.DisplayName));
+        Assert.True(entry.IsCurrentUser);
+        Assert.Equal(3, entry.ScoreMs);
         Assert.Equal(1, entry.Rank);
         Assert.Equal(TimingTiers.TimeMaster, entry.Tier);
 
@@ -516,7 +793,7 @@ public sealed class WebSocketSessionTests
         var playerState = await ReceiveAsync<PlayerStatePayload>(socket);
         Assert.Equal(4, playerState.Payload?.RemainingTickets);
         Assert.Equal(5, playerState.Payload?.DailyBaseTickets);
-        Assert.Equal(3.25, playerState.Payload?.PersonalBestScoreMs);
+        Assert.Equal(3, playerState.Payload?.PersonalBestScoreMs);
         Assert.Equal(1, playerState.Payload?.LeaderboardRank);
         Assert.Equal(TimingTiers.TimeMaster, playerState.Payload?.Tier);
 
@@ -561,7 +838,7 @@ public sealed class WebSocketSessionTests
             Type = MessageTypes.StartRound,
             RequestId = "first-start",
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
         var firstRound = await ReceiveAsync<RoundStartedPayload>(firstSocket);
 
@@ -570,7 +847,7 @@ public sealed class WebSocketSessionTests
             Type = MessageTypes.StartRound,
             RequestId = "blocked-start",
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
         var blocked = await ReceiveAsync<ErrorPayload>(secondSocket);
         Assert.Equal(ProtocolErrorCodes.RoundAlreadyActive, blocked.Payload?.Code);
@@ -589,7 +866,7 @@ public sealed class WebSocketSessionTests
             Type = MessageTypes.StartRound,
             RequestId = "second-start",
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
         var secondRound = await ReceiveAsync<RoundStartedPayload>(secondSocket);
         Assert.False(string.IsNullOrWhiteSpace(secondRound.Payload?.RoundId));
@@ -621,7 +898,7 @@ public sealed class WebSocketSessionTests
             Type = MessageTypes.StartRound,
             RequestId = "start-1",
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
 
         var error = await ReceiveAsync<ErrorPayload>(socket);
@@ -645,7 +922,7 @@ public sealed class WebSocketSessionTests
             Type = MessageTypes.StartRound,
             RequestId = "start-expiring",
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
         var started = await ReceiveAsync<RoundStartedPayload>(socket);
         clock.Advance(TimeSpan.FromMilliseconds(60_001));
@@ -665,7 +942,7 @@ public sealed class WebSocketSessionTests
             Type = MessageTypes.StartRound,
             RequestId = "restart",
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
         var restarted = await ReceiveAsync<RoundStartedPayload>(socket);
         Assert.False(string.IsNullOrWhiteSpace(restarted.Payload?.RoundId));
@@ -688,10 +965,10 @@ public sealed class WebSocketSessionTests
         {
             Type = MessageTypes.StartRound,
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
         var started = await ReceiveAsync<RoundStartedPayload>(socket);
-        clock.Advance(TimeSpan.FromSeconds(10));
+        clock.Advance(TimeSpan.FromMilliseconds(started.Payload!.TargetDurationMs));
         await SendAsync(socket, new ProtocolEnvelope<StopRoundPayload>
         {
             Type = MessageTypes.StopRound,
@@ -751,7 +1028,7 @@ public sealed class WebSocketSessionTests
             Type = MessageTypes.StartRound,
             RequestId = "exhausted",
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
         var exhausted = await ReceiveAsync<ErrorPayload>(socket);
         Assert.Equal(ProtocolErrorCodes.NoTicketsRemaining, exhausted.Payload?.Code);
@@ -812,7 +1089,7 @@ public sealed class WebSocketSessionTests
             Type = MessageTypes.StartRound,
             RequestId = $"start-{index}",
             SentAtUnixMs = 0,
-            Payload = new StartRoundPayload(),
+            Payload = new StartRoundPayload { GameMode = "daily" },
         });
         var started = await ReceiveAsync<RoundStartedPayload>(socket);
         await SendAsync(socket, new ProtocolEnvelope<StopRoundPayload>
@@ -878,6 +1155,7 @@ public sealed class WebSocketSessionTests
                 DailyGimmickTypes.Shake,
                 DailyGimmickTypes.Glitch,
                 DailyGimmickTypes.Pulse,
+                DailyGimmickTypes.None,
             });
         Assert.False(string.IsNullOrWhiteSpace(challenge.Title));
         Assert.False(string.IsNullOrWhiteSpace(challenge.Description));
@@ -927,5 +1205,61 @@ public sealed class WebSocketSessionTests
         var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
         Assert.Equal(WebSocketMessageType.Close, result.MessageType);
         return result;
+    }
+
+    private sealed class FailFirstTicketStateRepository : IPlayTicketRepository
+    {
+        private readonly FakePlayTicketRepository _inner = new();
+        private int _failuresRemaining = 1;
+
+        public Task<PlayTicketState> GetStateAsync(
+            string userId,
+            string dayId,
+            CancellationToken cancellationToken)
+        {
+            if (Interlocked.Exchange(ref _failuresRemaining, 0) == 1)
+            {
+                throw new PlayTicketStoreUnavailableException("Injected failure.");
+            }
+
+            return _inner.GetStateAsync(userId, dayId, cancellationToken);
+        }
+
+        public Task<PlayTicketConsumption> ConsumeAsync(
+            string userId,
+            string dayId,
+            CancellationToken cancellationToken) =>
+            _inner.ConsumeAsync(userId, dayId, cancellationToken);
+
+        public Task<ShareTicketGrant> GrantShareBonusAsync(
+            string userId,
+            string dayId,
+            string receiptId,
+            CancellationToken cancellationToken) =>
+            _inner.GrantShareBonusAsync(userId, dayId, receiptId, cancellationToken);
+
+        public Task<StageStarMilestoneTicketGrant> GrantStageStarMilestoneBonusAsync(
+            string userId,
+            string dayId,
+            int totalStars,
+            IReadOnlyList<int> thresholds,
+            CancellationToken cancellationToken) =>
+            _inner.GrantStageStarMilestoneBonusAsync(
+                userId,
+                dayId,
+                totalStars,
+                thresholds,
+                cancellationToken);
+    }
+
+    private sealed class RetryableFailureAuthenticator : IClientAuthenticator
+    {
+        public ValueTask<ClientAuthenticationResult> AuthenticateAsync(
+            string token,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(ClientAuthenticationResult.Failure(retryable: true));
+        }
     }
 }

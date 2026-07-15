@@ -1,4 +1,5 @@
 using Timing.Server.Achievements;
+using Timing.Contracts;
 
 namespace Timing.Server.Tests;
 
@@ -157,6 +158,79 @@ public sealed class AchievementFlowTests
         var candidates = catalog.EvaluateRound(Round(scoreMs: 100));
 
         Assert.Contains(AchievementCatalog.SilverTierId, candidates);
+    }
+
+    [Fact]
+    public async Task StoryMilestonesCountUniqueStagesInsteadOfReplays()
+    {
+        var repository = new InMemoryAchievementRepository(TimeProvider.System);
+        AchievementRecording? replay = null;
+        for (var index = 0; index < 10; index++)
+        {
+            replay = await repository.RecordRoundAsync(
+                "player",
+                Round(
+                    scoreMs: 10,
+                    gameMode: "story",
+                    stageId: 101,
+                    stageCleared: true,
+                    stageStars: 3),
+                [AchievementCatalog.FirstRoundId],
+                CancellationToken.None);
+        }
+
+        Assert.DoesNotContain(
+            replay!.NewlyUnlocked,
+            unlocked => unlocked.Id is AchievementCatalog.StoryRunnerId or AchievementCatalog.StarCollectorId);
+
+        AchievementRecording? tenthUnique = null;
+        for (var stageId = 102; stageId <= 110; stageId++)
+        {
+            tenthUnique = await repository.RecordRoundAsync(
+                "player",
+                Round(
+                    scoreMs: 10,
+                    gameMode: "story",
+                    stageId: stageId,
+                    stageCleared: true,
+                    stageStars: 3),
+                [AchievementCatalog.FirstRoundId],
+                CancellationToken.None);
+        }
+
+        Assert.Contains(
+            tenthUnique!.NewlyUnlocked,
+            unlocked => unlocked.Id == AchievementCatalog.StoryRunnerId);
+        Assert.Contains(
+            tenthUnique.NewlyUnlocked,
+            unlocked => unlocked.Id == AchievementCatalog.StarCollectorId);
+    }
+
+    [Fact]
+    public async Task PracticeDailyRoundsDoNotAdvanceRankingAchievement()
+    {
+        var repository = new InMemoryAchievementRepository(TimeProvider.System);
+        for (var index = 0; index < 3; index++)
+        {
+            _ = await repository.RecordRoundAsync(
+                "player",
+                new AchievementRoundMetrics(
+                    ScoreMs: 10,
+                    ElapsedMs: 10_000,
+                    GameMode: "daily",
+                    StageId: null,
+                    StageCleared: false,
+                    GimmickType: DailyGimmickTypes.None,
+                    StageStars: 0,
+                    IsRankedAttempt: false),
+                [AchievementCatalog.FirstRoundId],
+                CancellationToken.None);
+        }
+
+        var profile = await repository.GetProfileAsync("player", CancellationToken.None);
+        Assert.DoesNotContain(
+            profile.Unlocked,
+            unlocked => unlocked.Id == AchievementCatalog.RankingAceId);
     }
 
     private static AchievementRoundMetrics Round(

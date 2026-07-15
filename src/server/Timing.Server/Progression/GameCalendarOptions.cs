@@ -13,4 +13,6 @@ public sealed class GameCalendarOptions
     public int DailyTargetStepMs { get; set; } = 250;
 
     public int DailyGimmickLeadMs { get; set; } = 3_000;
+
+    public int MinimumVisibleBeforeBlindMs { get; set; } = 2_000;
 }

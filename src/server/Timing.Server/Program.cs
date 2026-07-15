@@ -1,4 +1,8 @@
+using System.Net;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Timing.Contracts;
 using Timing.Server.Achievements;
@@ -6,6 +10,7 @@ using Timing.Server.Authentication;
 using Timing.Server.Content;
 using Timing.Server.Game;
 using Timing.Server.Health;
+using Timing.Server.Infrastructure;
 using Timing.Server.Infrastructure.Postgres;
 using Timing.Server.Infrastructure.Redis;
 using Timing.Server.Infrastructure.Storage;
@@ -45,7 +50,37 @@ builder.Services
     .ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<AuthenticationOptions>, AuthenticationOptionsValidator>();
 builder.Services.AddSingleton<DevelopmentClientAuthenticator>();
-builder.Services.AddSingleton<AppsInTossGameUserKeyAuthenticator>();
+builder.Services.AddSingleton<AppsInTossApiRequestBudget>();
+builder.Services.AddSingleton<AppsInTossMtlsCertificate>();
+builder.Services.AddHostedService<AppsInTossMtlsCertificateMonitor>();
+builder.Services.AddSingleton<IAppsInTossLoginApi>(services =>
+{
+    var options = services.GetRequiredService<IOptions<AuthenticationOptions>>().Value;
+    var certificate = services.GetRequiredService<AppsInTossMtlsCertificate>();
+    var handler = new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        ConnectTimeout = TimeSpan.FromMilliseconds(options.TossApiTimeoutMs),
+        MaxResponseHeadersLength = 16,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+        UseCookies = false,
+        SslOptions = new SslClientAuthenticationOptions
+        {
+            ClientCertificates = new X509CertificateCollection { certificate.Certificate },
+        },
+    };
+    var client = new HttpClient(handler)
+    {
+        BaseAddress = new Uri(AppsInTossLoginApi.BaseAddress),
+        Timeout = TimeSpan.FromMilliseconds(options.TossApiTimeoutMs),
+        MaxResponseContentBufferSize = 64 * 1024,
+    };
+    return new AppsInTossLoginApi(
+        client,
+        services.GetRequiredService<AppsInTossApiRequestBudget>(),
+        services.GetRequiredService<ILogger<AppsInTossLoginApi>>());
+});
+builder.Services.AddSingleton<AppsInTossLoginAuthenticator>();
 builder.Services.AddSingleton<IClientAuthenticator>(services =>
 {
     var options = services.GetRequiredService<IOptions<AuthenticationOptions>>().Value;
@@ -54,13 +89,26 @@ builder.Services.AddSingleton<IClientAuthenticator>(services =>
         return services.GetRequiredService<DevelopmentClientAuthenticator>();
     }
 
-    if (options.IsAppsInTossGameUserKeyMode())
+    if (options.IsAppsInTossLoginMode())
     {
-        return services.GetRequiredService<AppsInTossGameUserKeyAuthenticator>();
+        return services.GetRequiredService<AppsInTossLoginAuthenticator>();
     }
 
     throw new InvalidOperationException($"Unsupported authentication mode '{options.Mode}'.");
 });
+
+builder.Services
+    .AddOptions<ReverseProxyOptions>()
+    .BindConfiguration(ReverseProxyOptions.SectionName)
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<ReverseProxyOptions>, ReverseProxyOptionsValidator>();
+
+builder.Services
+    .AddOptions<WebSocketSecurityOptions>()
+    .BindConfiguration(WebSocketSecurityOptions.SectionName)
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<WebSocketSecurityOptions>, WebSocketSecurityOptionsValidator>();
+builder.Services.AddSingleton<WebSocketOriginPolicy>();
 
 builder.Services
     .AddOptions<WebSocketSessionOptions>()
@@ -149,6 +197,9 @@ builder.Services
         "GameCalendar:DailyTargetStepMs must evenly divide the daily target range.")
     .Validate(options => options.DailyGimmickLeadMs is >= 0 and <= 30_000,
         "GameCalendar:DailyGimmickLeadMs must be between 0 and 30000.")
+    .Validate(options => options.MinimumVisibleBeforeBlindMs is >= 0 and <= 30_000 &&
+        options.DailyGimmickLeadMs + options.MinimumVisibleBeforeBlindMs <= options.DailyTargetMaxMs,
+        "GameCalendar blind visibility window must fit within DailyTargetMaxMs.")
     .Validate(options =>
     {
         try
@@ -198,6 +249,13 @@ builder.Services
     .ValidateOnStart();
 
 builder.Services
+    .AddOptions<StageProgressOptions>()
+    .BindConfiguration(StageProgressOptions.SectionName)
+    .Validate(options => !string.IsNullOrWhiteSpace(options.KeyPrefix),
+        "StageProgress:KeyPrefix is required.")
+    .ValidateOnStart();
+
+builder.Services
     .AddOptions<PointLedgerOptions>()
     .BindConfiguration(PointLedgerOptions.SectionName)
     .Validate(options => !string.IsNullOrWhiteSpace(options.KeyPrefix),
@@ -244,9 +302,12 @@ builder.Services.AddSingleton<IShareReceiptVerifier>(services =>
 });
 builder.Services.AddSingleton<RedisAchievementRepository>();
 builder.Services.AddSingleton<InMemoryAchievementRepository>();
+builder.Services.AddSingleton<RedisStageProgressRepository>();
+builder.Services.AddSingleton<InMemoryStageProgressRepository>();
 builder.Services.AddSingleton<AchievementCatalog>();
 builder.Services.AddSingleton<AchievementProtocolMapper>();
 builder.Services.AddSingleton<StageCatalog>();
+builder.Services.AddSingleton<StageProgressProtocolMapper>();
 builder.Services.AddSingleton<GameCalendar>();
 builder.Services.AddSingleton<TimingTierEvaluator>();
 builder.Services.AddSingleton<RoundCompletionRecorder>();
@@ -273,6 +334,10 @@ builder.Services.AddSingleton<IAchievementRepository>(services =>
     UseMemoryStorage(services)
         ? services.GetRequiredService<InMemoryAchievementRepository>()
         : services.GetRequiredService<RedisAchievementRepository>());
+builder.Services.AddSingleton<IStageProgressRepository>(services =>
+    UseMemoryStorage(services)
+        ? services.GetRequiredService<InMemoryStageProgressRepository>()
+        : services.GetRequiredService<RedisStageProgressRepository>());
 builder.Services.AddSingleton<IPointLedgerRepository>(services =>
     UseMemoryPointLedgerStorage(services)
         ? services.GetRequiredService<InMemoryPointLedgerRepository>()
@@ -288,6 +353,31 @@ builder.Services.AddSingleton<GlobalMessageRateLimiter>();
 builder.Services.AddSingleton<WebSocketSessionEndpoint>();
 
 var app = builder.Build();
+var releaseId = ResolveReleaseId(app.Configuration);
+
+// Eagerly construct the selected adapter so production certificate/handler failures
+// stop the process before the first WebSocket upgrade reaches the server.
+_ = app.Services.GetRequiredService<IClientAuthenticator>();
+LogAppsInTossCertificateStatus(app);
+
+var reverseProxyOptions = app.Services.GetRequiredService<IOptions<ReverseProxyOptions>>().Value;
+if (reverseProxyOptions.KnownProxies.Length > 0)
+{
+    var forwardedHeadersOptions = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+        ForwardLimit = 1,
+        RequireHeaderSymmetry = true,
+    };
+    forwardedHeadersOptions.KnownIPNetworks.Clear();
+    forwardedHeadersOptions.KnownProxies.Clear();
+    foreach (var proxy in reverseProxyOptions.KnownProxies)
+    {
+        forwardedHeadersOptions.KnownProxies.Add(IPAddress.Parse(proxy));
+    }
+
+    app.UseForwardedHeaders(forwardedHeadersOptions);
+}
 
 app.Use(async (context, next) =>
 {
@@ -309,29 +399,48 @@ app.UseWebSockets(new Microsoft.AspNetCore.Builder.WebSocketOptions
     KeepAliveInterval = TimeSpan.FromSeconds(30),
 });
 
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.Equals("/ws") &&
+        context.WebSockets.IsWebSocketRequest &&
+        !context.RequestServices
+            .GetRequiredService<WebSocketOriginPolicy>()
+            .IsAllowed(context.Request.Headers.Origin))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+
+    await next(context);
+});
+
 app.MapGet("/health/live", (TimeProvider timeProvider) =>
     Results.Ok(new HealthStatusResponse
     {
         Status = "healthy",
         CheckedAtUnixMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds(),
+        ReleaseId = releaseId,
     }));
 
 app.MapGet("/health/ready", async (
     IRedisReadinessCheck redis,
     PostgresReadinessCheck postgres,
     IOptions<StorageOptions> storage,
+    AppsInTossMtlsCertificate mtlsCertificate,
     TimeProvider timeProvider,
     CancellationToken cancellationToken) =>
 {
     var redisReady = await redis.IsReadyAsync(cancellationToken);
     var postgresReady = !storage.Value.IsPointLedgerPostgresMode() ||
         await postgres.IsReadyAsync(cancellationToken);
-    var isReady = redisReady && postgresReady;
+    var mtlsReady = mtlsCertificate.IsReady(timeProvider.GetUtcNow());
+    var isReady = redisReady && postgresReady && mtlsReady;
     var response = new HealthStatusResponse
     {
         Status = isReady ? "ready" : "notReady",
         CheckedAtUnixMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds(),
-        Dependency = ResolveReadinessDependency(storage.Value),
+        Dependency = ResolveReadinessDependency(storage.Value, mtlsCertificate.Enabled),
+        ReleaseId = releaseId,
     };
 
     return isReady ? Results.Ok(response) : Results.Json(response, statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -354,16 +463,58 @@ static bool UseMemoryPointLedgerStorage(IServiceProvider services) =>
 static bool UsePostgresPointLedgerStorage(IServiceProvider services) =>
     services.GetRequiredService<IOptions<StorageOptions>>().Value.IsPointLedgerPostgresMode();
 
-static string ResolveReadinessDependency(StorageOptions storage)
+static string ResolveReadinessDependency(StorageOptions storage, bool includeMtls)
 {
+    string dependency;
     if (storage.IsMemoryMode())
     {
-        return storage.IsPointLedgerPostgresMode() ? "memory+postgres" : "memory";
+        dependency = storage.IsPointLedgerPostgresMode() ? "memory+postgres" : "memory";
+    }
+    else
+    {
+        dependency = storage.IsPointLedgerPostgresMode()
+            ? "redis+postgres"
+            : "redis";
     }
 
-    return storage.IsPointLedgerPostgresMode()
-        ? "redis+postgres"
-        : "redis";
+    return includeMtls ? dependency + "+mtls" : dependency;
+}
+
+static string ResolveReleaseId(IConfiguration configuration)
+{
+    const int maximumReleaseIdLength = 128;
+    var configuredReleaseId = configuration["Deployment:ReleaseId"]?.Trim();
+    if (!string.IsNullOrEmpty(configuredReleaseId))
+    {
+        return configuredReleaseId.Length <= maximumReleaseIdLength
+            ? configuredReleaseId
+            : configuredReleaseId[..maximumReleaseIdLength];
+    }
+
+    return typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown";
+}
+
+static void LogAppsInTossCertificateStatus(WebApplication app)
+{
+    const int expiryWarningDays = 30;
+    var certificate = app.Services.GetRequiredService<AppsInTossMtlsCertificate>();
+    if (!certificate.Enabled || certificate.NotAfterUtc is not { } expiresAtUtc)
+    {
+        return;
+    }
+
+    var remaining = expiresAtUtc - DateTimeOffset.UtcNow;
+    if (remaining <= TimeSpan.FromDays(expiryWarningDays))
+    {
+        app.Logger.LogWarning(
+            "Apps in Toss mTLS certificate expires at {ExpiresAtUtc}; rotate it before expiry",
+            expiresAtUtc);
+        return;
+    }
+
+    app.Logger.LogInformation(
+        "Apps in Toss mTLS certificate loaded; expires at {ExpiresAtUtc}",
+        expiresAtUtc);
 }
 
 public partial class Program;

@@ -83,7 +83,9 @@ public sealed class FakeAchievementRepository : IAchievementRepository
             }
 
             if (string.Equals(metrics.GameMode, "story", StringComparison.Ordinal) &&
-                metrics.StageCleared)
+                metrics.StageCleared &&
+                metrics.StageId is { } clearedStageId &&
+                player.ClearedStoryStageIds.Add(clearedStageId))
             {
                 player.StoryClears++;
                 if (player.StoryClears >= 10)
@@ -93,7 +95,9 @@ public sealed class FakeAchievementRepository : IAchievementRepository
             }
 
             if (string.Equals(metrics.GameMode, "story", StringComparison.Ordinal) &&
-                metrics.StageStars >= 3)
+                metrics.StageStars >= 3 &&
+                metrics.StageId is { } threeStarStageId &&
+                player.ThreeStarStoryStageIds.Add(threeStarStageId))
             {
                 player.StoryThreeStars++;
                 if (player.StoryThreeStars >= 10)
@@ -103,6 +107,7 @@ public sealed class FakeAchievementRepository : IAchievementRepository
             }
 
             if (string.Equals(metrics.GameMode, "daily", StringComparison.Ordinal) &&
+                metrics.IsRankedAttempt &&
                 metrics.ScoreMs <= 50)
             {
                 player.Ranking50Rounds++;
@@ -231,6 +236,10 @@ public sealed class FakeAchievementRepository : IAchievementRepository
         public int Blind50Rounds { get; set; }
 
         public int SlowRounds { get; set; }
+
+        public HashSet<int> ClearedStoryStageIds { get; } = [];
+
+        public HashSet<int> ThreeStarStoryStageIds { get; } = [];
 
         public Dictionary<string, UnlockedAchievement> Unlocked { get; } = new(StringComparer.Ordinal);
 

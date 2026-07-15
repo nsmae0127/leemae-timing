@@ -24,5 +24,8 @@ describe("timing game state machine", () => {
     expect(transitionGameState("READY", "OPEN_RANKING")).toBe("RANKING");
     expect(transitionGameState("RESULT", "OPEN_RANKING")).toBe("RANKING");
     expect(transitionGameState("RANKING", "CLOSE_RANKING")).toBe("READY");
+    expect(transitionGameState("RANKING", "CLOSE_RANKING_TO_HOME")).toBe("HOME");
+    expect(transitionGameState("RANKING", "CLOSE_RANKING_TO_STORY_SELECT")).toBe("STORY_SELECT");
+    expect(transitionGameState("RANKING", "CLOSE_RANKING_TO_RESULT")).toBe("RESULT");
   });
 });

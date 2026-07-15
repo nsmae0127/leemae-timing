@@ -1,4 +1,9 @@
 const serverWsUrl = process.env.VITE_SERVER_WS_URL;
+const authMode = process.env.VITE_AUTH_MODE;
+const buildProfile = process.env.AIT_BUILD_PROFILE ?? "production";
+const developmentAuthToken = process.env.VITE_DEV_AUTH_TOKEN?.trim();
+const clientFallback = process.env.VITE_ENABLE_CLIENT_FALLBACK;
+const shareUrl = process.env.VITE_SHARE_URL?.trim();
 
 function fail(message) {
   console.error(message);
@@ -7,6 +12,23 @@ function fail(message) {
 
 if (!serverWsUrl) {
   fail("VITE_SERVER_WS_URL is required for Apps in Toss deployment builds.");
+}
+
+if (buildProfile !== "production" && buildProfile !== "qa") {
+  fail("AIT_BUILD_PROFILE must be either 'production' or 'qa'.");
+}
+
+const expectedAuthMode = buildProfile === "qa" ? "toss-qa" : "toss";
+if (authMode !== expectedAuthMode) {
+  fail(`VITE_AUTH_MODE must be '${expectedAuthMode}' for the ${buildProfile} AIT profile.`);
+}
+
+if (developmentAuthToken) {
+  fail("VITE_DEV_AUTH_TOKEN must not be set for Apps in Toss deployment builds.");
+}
+
+if (clientFallback === "true") {
+  fail("VITE_ENABLE_CLIENT_FALLBACK must not be enabled for Apps in Toss deployment builds.");
 }
 
 let parsedUrl;
@@ -20,16 +42,46 @@ if (parsedUrl.protocol !== "wss:") {
   fail("VITE_SERVER_WS_URL must use wss:// for Apps in Toss deployment builds.");
 }
 
+if (parsedUrl.username || parsedUrl.password || parsedUrl.hash || parsedUrl.search) {
+  fail("VITE_SERVER_WS_URL must not contain credentials, query parameters, or a fragment.");
+}
+
+if (parsedUrl.pathname !== "/ws") {
+  fail("VITE_SERVER_WS_URL must use the /ws endpoint.");
+}
+
 const hostname = parsedUrl.hostname.toLowerCase();
+const unwrappedHostname = hostname.replace(/^\[|\]$/g, "");
 const isPrivateHost =
   hostname === "localhost" ||
+  hostname.endsWith(".localhost") ||
   hostname === "0.0.0.0" ||
   hostname.startsWith("127.") ||
   hostname.startsWith("10.") ||
   hostname.startsWith("192.168.") ||
   hostname.endsWith(".local") ||
-  /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname);
+  /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname) ||
+  unwrappedHostname === "::1" ||
+  /^(fc|fd)[0-9a-f]{2}:/i.test(unwrappedHostname) ||
+  /^fe[89ab][0-9a-f]:/i.test(unwrappedHostname);
 
 if (isPrivateHost) {
-  fail("VITE_SERVER_WS_URL must point to a public production WebSocket endpoint.");
+  fail("VITE_SERVER_WS_URL must point to a public WebSocket endpoint.");
+}
+
+if (buildProfile === "qa" && hostname.startsWith("prod.")) {
+  fail("The QA AIT profile must not point to a production hostname.");
+}
+
+if (shareUrl) {
+  let parsedShareUrl;
+  try {
+    parsedShareUrl = new URL(shareUrl);
+  } catch {
+    fail(`VITE_SHARE_URL must be a valid URL. Received: ${shareUrl}`);
+  }
+
+  if (parsedShareUrl.protocol !== "https:" || parsedShareUrl.username || parsedShareUrl.password) {
+    fail("VITE_SHARE_URL must be a public https:// URL without embedded credentials.");
+  }
 }

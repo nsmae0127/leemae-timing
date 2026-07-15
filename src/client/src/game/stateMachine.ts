@@ -18,7 +18,25 @@ export type GameEvent =
   | "ROUND_RESULT"
   | "OPEN_RANKING"
   | "CLOSE_RANKING"
+  | "CLOSE_RANKING_TO_HOME"
+  | "CLOSE_RANKING_TO_STORY_SELECT"
+  | "CLOSE_RANKING_TO_RESULT"
   | "FAILURE";
+
+export type RankingReturnState = "HOME" | "STORY_SELECT" | "READY" | "RESULT";
+
+export function closeRankingEvent(returnState: RankingReturnState): GameEvent {
+  switch (returnState) {
+    case "HOME":
+      return "CLOSE_RANKING_TO_HOME";
+    case "STORY_SELECT":
+      return "CLOSE_RANKING_TO_STORY_SELECT";
+    case "RESULT":
+      return "CLOSE_RANKING_TO_RESULT";
+    case "READY":
+      return "CLOSE_RANKING";
+  }
+}
 
 export function transitionGameState(state: GameState, event: GameEvent): GameState {
   switch (event) {
@@ -40,7 +58,13 @@ export function transitionGameState(state: GameState, event: GameEvent): GameSta
       return state === "READY" || state === "RESULT" || state === "HOME" || state === "STORY_SELECT" ? "RANKING" : state;
     case "CLOSE_RANKING":
       return state === "RANKING" ? "READY" : state;
+    case "CLOSE_RANKING_TO_HOME":
+      return state === "RANKING" ? "HOME" : state;
+    case "CLOSE_RANKING_TO_STORY_SELECT":
+      return state === "RANKING" ? "STORY_SELECT" : state;
+    case "CLOSE_RANKING_TO_RESULT":
+      return state === "RANKING" ? "RESULT" : state;
     case "FAILURE":
-      return state === "STARTING" || state === "CALCULATING" ? "READY" : state;
+      return state === "STARTING" || state === "PLAYING" || state === "CALCULATING" ? "READY" : state;
   }
 }

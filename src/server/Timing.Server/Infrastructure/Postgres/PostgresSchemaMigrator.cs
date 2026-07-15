@@ -11,6 +11,36 @@ public sealed class PostgresSchemaMigrator(
 {
     private const long AdvisoryLockId = 6_127_012_700_001;
 
+    internal const string PointLedgerNamespaceMigrationId =
+        "20260711_003_point_ledger_namespace";
+
+    internal const string PointLedgerNamespaceMigrationSql =
+        """
+        ALTER TABLE point_ledger_entries
+            ADD COLUMN IF NOT EXISTS ledger_namespace TEXT;
+
+        UPDATE point_ledger_entries
+        SET ledger_namespace = 'timing:point-ledger:v1'
+        WHERE ledger_namespace IS NULL OR btrim(ledger_namespace) = '';
+
+        ALTER TABLE point_ledger_entries
+            ALTER COLUMN ledger_namespace SET DEFAULT 'timing:point-ledger:v1',
+            ALTER COLUMN ledger_namespace SET NOT NULL;
+
+        ALTER TABLE point_ledger_entries
+            DROP CONSTRAINT IF EXISTS ux_point_ledger_daily_award;
+
+        ALTER TABLE point_ledger_entries
+            ADD CONSTRAINT ux_point_ledger_daily_award
+                UNIQUE (ledger_namespace, day_id, user_id, reason);
+
+        CREATE INDEX IF NOT EXISTS ix_point_ledger_entries_namespace_user_awarded_at
+            ON point_ledger_entries (ledger_namespace, user_id, awarded_at_unix_ms DESC);
+
+        CREATE INDEX IF NOT EXISTS ix_point_ledger_entries_namespace_day_rank
+            ON point_ledger_entries (ledger_namespace, day_id, rank);
+        """;
+
     private static readonly IReadOnlyList<PostgresMigration> Migrations =
     [
         new(
@@ -218,6 +248,9 @@ public sealed class PostgresSchemaMigrator(
             CREATE INDEX IF NOT EXISTS ix_leaderboard_point_totals_rank
                 ON leaderboard_point_totals (leaderboard_id, points DESC, updated_at ASC);
             """),
+        new(
+            PointLedgerNamespaceMigrationId,
+            PointLedgerNamespaceMigrationSql),
     ];
 
     public async Task StartAsync(CancellationToken cancellationToken)

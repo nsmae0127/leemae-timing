@@ -5,6 +5,7 @@ public sealed class InMemoryLeaderboardRepository(TimeProvider timeProvider) : I
     private readonly object _lock = new();
     private readonly Dictionary<(string SeasonId, string UserId), StoredScore> _scores = new();
     private readonly HashSet<string> _settlementLocks = new(StringComparer.Ordinal);
+    private readonly HashSet<(string SeasonId, string OperationId)> _pointOperations = new();
 
     public Task<LeaderboardSubmission> SubmitScoreAsync(
         string seasonId,
@@ -92,6 +93,37 @@ public sealed class InMemoryLeaderboardRepository(TimeProvider timeProvider) : I
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task<bool> IncrementPointsOnceAsync(
+        string seasonId,
+        string userId,
+        double points,
+        string operationId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_lock)
+        {
+            if (!_pointOperations.Add((seasonId, operationId)))
+            {
+                return Task.FromResult(false);
+            }
+
+            var key = (seasonId, userId);
+            if (_scores.TryGetValue(key, out var existing))
+            {
+                _scores[key] = new StoredScore(existing.ScoreMs + points, existing.AchievedAtUnixMs);
+            }
+            else
+            {
+                _scores[key] = new StoredScore(
+                    points,
+                    timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
+            }
+
+            return Task.FromResult(true);
+        }
     }
 
     public Task<bool> TryAcquireSettlementLockAsync(

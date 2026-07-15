@@ -25,7 +25,7 @@ public sealed class GameCalendar(TimeProvider timeProvider, IOptions<GameCalenda
             DayId: dayId,
             SeasonId: seasonStart.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
             SeasonEndsAtUnixMs: ToUtc(seasonEnd).ToUnixTimeMilliseconds(),
-            DailyChallenge: CreateDailyChallenge(dayId));
+            DailyChallenge: CreateDailyChallenge(localDate, dayId));
     }
 
     private DateTimeOffset ToUtc(DateOnly localDate)
@@ -36,13 +36,23 @@ public sealed class GameCalendar(TimeProvider timeProvider, IOptions<GameCalenda
         return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localDateTime, _timeZone));
     }
 
-    private DailyChallengeSnapshot CreateDailyChallenge(string dayId)
+    private DailyChallengeSnapshot CreateDailyChallenge(DateOnly localDate, string dayId)
     {
-        var targetStepCount = checked((_options.DailyTargetMaxMs - _options.DailyTargetMinMs) /
+        var gimmickType = CreateWeeklyGimmickBag(GetMonday(localDate))[
+            ((int)localDate.DayOfWeek + 6) % 7];
+        var targetMinimumMs = string.Equals(
+                gimmickType,
+                DailyGimmickTypes.Blind,
+                StringComparison.Ordinal)
+            ? Math.Max(
+                _options.DailyTargetMinMs,
+                _options.DailyGimmickLeadMs + _options.MinimumVisibleBeforeBlindMs)
+            : _options.DailyTargetMinMs;
+        targetMinimumMs = AlignUpToStep(targetMinimumMs);
+        var targetStepCount = checked((_options.DailyTargetMaxMs - targetMinimumMs) /
             _options.DailyTargetStepMs + 1);
         var targetIndex = StableIndex($"{dayId}:target", targetStepCount);
-        var targetDurationMs = checked(_options.DailyTargetMinMs + targetIndex * _options.DailyTargetStepMs);
-        var gimmickType = Gimmicks[StableIndex($"{dayId}:gimmick", Gimmicks.Length)];
+        var targetDurationMs = checked(targetMinimumMs + targetIndex * _options.DailyTargetStepMs);
         var gimmickStartMs = Math.Max(0, targetDurationMs - _options.DailyGimmickLeadMs);
         var blindStartMs = string.Equals(gimmickType, DailyGimmickTypes.Blind, StringComparison.Ordinal)
             ? gimmickStartMs
@@ -57,6 +67,44 @@ public sealed class GameCalendar(TimeProvider timeProvider, IOptions<GameCalenda
             gimmickType,
             title,
             description);
+    }
+
+    private IReadOnlyList<string> CreateWeeklyGimmickBag(DateOnly weekStart)
+    {
+        var remaining = WeeklyGimmickBag.ToList();
+        var result = new List<string>(remaining.Count);
+        for (var position = 0; position < WeeklyGimmickBag.Length; position++)
+        {
+            var candidates = remaining
+                .Where(gimmick =>
+                    result.Count == 0 ||
+                    !string.Equals(gimmick, result[^1], StringComparison.Ordinal))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            if (candidates.Count == 0)
+            {
+                candidates = remaining.Distinct(StringComparer.Ordinal).ToList();
+            }
+
+            var seed = $"{weekStart:yyyyMMdd}:gimmick-bag:{position}";
+            var selected = candidates[StableIndex(seed, candidates.Count)];
+            result.Add(selected);
+            remaining.Remove(selected);
+        }
+
+        return result;
+    }
+
+    private DateOnly GetMonday(DateOnly date) =>
+        date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+
+    private int AlignUpToStep(int value)
+    {
+        var offset = Math.Max(0, value - _options.DailyTargetMinMs);
+        var stepCount = (offset + _options.DailyTargetStepMs - 1) /
+            _options.DailyTargetStepMs;
+        return checked(_options.DailyTargetMinMs + stepCount * _options.DailyTargetStepMs);
     }
 
     private static int StableIndex(string input, int modulo)
@@ -76,12 +124,15 @@ public sealed class GameCalendar(TimeProvider timeProvider, IOptions<GameCalenda
             _ => ("기본", "오늘은 추가 방해 없이 진행됩니다."),
         };
 
-    private static readonly string[] Gimmicks =
+    private static readonly string[] WeeklyGimmickBag =
     [
+        DailyGimmickTypes.None,
         DailyGimmickTypes.Blind,
         DailyGimmickTypes.Shake,
         DailyGimmickTypes.Glitch,
         DailyGimmickTypes.Pulse,
+        DailyGimmickTypes.Shake,
+        DailyGimmickTypes.Glitch,
     ];
 }
 

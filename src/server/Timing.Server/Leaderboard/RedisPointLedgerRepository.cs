@@ -33,6 +33,26 @@ public sealed class RedisPointLedgerRepository(
         }
     }
 
+    public async Task<PointLedgerEntry?> GetDailyRankingAwardAsync(
+        string dayId,
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var database = await GetDatabaseAsync(cancellationToken);
+            var value = await database.HashGetAsync(DailyRankingAwardsKey(dayId), userId)
+                .WaitAsync(OperationTimeout, cancellationToken);
+            return value.HasValue
+                ? JsonSerializer.Deserialize<PointLedgerEntry>(value.ToString(), JsonOptions)
+                : null;
+        }
+        catch (Exception exception) when (IsDependencyFailure(exception, cancellationToken))
+        {
+            throw new PointLedgerUnavailableException("Redis point ledger query failed.", exception);
+        }
+    }
+
     private string DailyRankingAwardsKey(string dayId)
     {
         return $"{options.Value.KeyPrefix}:daily-ranking:{dayId}";

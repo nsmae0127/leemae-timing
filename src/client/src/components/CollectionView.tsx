@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   getTitleConditionLabel,
@@ -28,18 +28,78 @@ export function CollectionView({
   const [titles, setTitles] = useState<Title[]>([]);
   const [fallbackUnlockedIds, setFallbackUnlockedIds] = useState<string[]>([]);
   const [filter, setFilter] = useState<"all" | TitleCategory>("all");
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
 
   useEffect(() => {
-    fetch("/data/titles.json")
-      .then((res) => res.json())
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetch("/data/titles.json", { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(`칭호 데이터 요청 실패 (${res.status})`);
+        return res.json();
+      })
       .then((data: Title[]) => {
         setTitles(data.filter(isEnabledTitle));
+        setLoadState("ready");
       })
-      .catch((err) => console.error("Failed to load titles for collection view:", err));
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        console.error("Failed to load titles for collection view:", err);
+        setLoadState("error");
+      });
 
     const unlockedTitleIds = readUnlockedTitleIds();
     setFallbackUnlockedIds(unlockedTitleIds);
     writeUnlockedTitleIds(unlockedTitleIds);
+
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const focusTimer = window.setTimeout(() => closeButtonRef.current?.focus(), 0);
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener("keydown", handleKeyDown);
+      previouslyFocused?.focus();
+    };
   }, []);
 
   const unlockedIds = useMemo(() => {
@@ -54,6 +114,10 @@ export function CollectionView({
 
   return (
     <motion.div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="collection-heading"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -63,9 +127,10 @@ export function CollectionView({
       <header className="flex items-center justify-between px-5 pb-3 pt-[max(1rem,env(safe-area-inset-top))] border-b border-white/5 z-10">
         <div>
           <p className="text-[10px] font-extrabold tracking-widest text-[#858594] uppercase">Title Collection</p>
-          <h2 className="text-2xl font-black text-white">칭호 도감</h2>
+          <h2 id="collection-heading" className="text-2xl font-black text-white">칭호 도감</h2>
         </div>
         <button
+          ref={closeButtonRef}
           onClick={onClose}
           aria-label="도감 닫기"
           className="h-11 w-11 rounded-full bg-white/5 hover:bg-white/10 text-xl font-bold flex items-center justify-center transition-all cursor-pointer"
@@ -75,12 +140,14 @@ export function CollectionView({
       </header>
 
       {/* Filter Tabs */}
-      <div className="px-5 pt-4 pb-2 flex gap-1.5 overflow-x-auto no-scrollbar">
+      <div className="px-5 pt-4 pb-2 flex gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label="칭호 분류">
         {(["all", "Tier", "Mastery", "Achievement", "Meme"] as const).map((cat) => {
           const labels = { all: "전체", Tier: "티어", Mastery: "숙련", Achievement: "업적", Meme: "밈" };
           return (
             <button
               key={cat}
+              role="tab"
+              aria-selected={filter === cat}
               onClick={() => {
                 playSound?.("tap");
                 setFilter(cat);
@@ -106,7 +173,14 @@ export function CollectionView({
               {unlockedIds.filter(id => titles.some(t => t.titleId === id)).length} <span className="text-sm text-slate-500 font-semibold">/ {titles.length}개 해금</span>
             </p>
           </div>
-          <div className="w-24 bg-white/5 h-2 rounded-full overflow-hidden border border-white/5">
+          <div
+            className="w-24 bg-white/5 h-2 rounded-full overflow-hidden border border-white/5"
+            role="progressbar"
+            aria-label="칭호 수집 진행도"
+            aria-valuemin={0}
+            aria-valuemax={titles.length}
+            aria-valuenow={unlockedIds.filter(id => titles.some(t => t.titleId === id)).length}
+          >
             <div
               className="bg-gradient-to-r from-cyan-400 to-[#3a82f6] h-full rounded-full"
               style={{
@@ -118,7 +192,20 @@ export function CollectionView({
       </div>
 
       {/* Title Grid List */}
-      <div className="flex-1 overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">
+      <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">
+        {loadState === "loading" && (
+          <div className="flex min-h-48 flex-col items-center justify-center gap-3 text-center" role="status">
+            <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/10 border-t-cyan-300" aria-hidden="true" />
+            <p className="text-sm font-bold text-slate-300">칭호를 불러오는 중이에요</p>
+          </div>
+        )}
+        {loadState === "error" && (
+          <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-white/8 bg-white/[0.02] px-5 text-center" role="alert">
+            <span className="text-2xl" aria-hidden="true">📚</span>
+            <p className="text-sm font-extrabold text-white">칭호 목록을 불러오지 못했어요</p>
+            <p className="text-xs leading-relaxed text-slate-400">도감을 닫았다가 네트워크 연결 후 다시 열어 주세요.</p>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <AnimatePresence mode="popLayout">
             {filteredTitles.map((title) => {
@@ -133,6 +220,8 @@ export function CollectionView({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.95 }}
                   disabled={!isUnlocked}
+                  aria-label={`${title.titleName}, ${isUnlocked ? isEquipped ? "현재 장착 중" : "해금됨" : "잠김"}`}
+                  aria-pressed={isUnlocked ? isEquipped : undefined}
                   onClick={() => isUnlocked && onEquip(title.titleName, title.titleId)}
                   className={`relative flex min-h-[11.25rem] flex-col gap-2 overflow-hidden rounded-2xl border p-3.5 text-left transition-all ${
                     isEquipped
@@ -163,7 +252,7 @@ export function CollectionView({
                   {/* Top line: category and lock status */}
                   <div className="flex w-full items-center justify-between gap-2">
                     <span
-                      className="shrink-0 rounded-md border px-2 py-0.5 text-[8px] font-black uppercase"
+                      className="shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-black uppercase"
                       style={{
                         color: isUnlocked ? title.badgeColor : "#858594",
                         borderColor: isUnlocked ? `${title.badgeColor}30` : "rgba(255,255,255,0.08)",
@@ -174,10 +263,10 @@ export function CollectionView({
                     </span>
 
                     {!isUnlocked ? (
-                      <span className="text-[10px]">🔒</span>
+                      <span className="text-xs" aria-hidden="true">🔒</span>
                     ) : isEquipped ? (
                       <span
-                        className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[9px] font-black text-black"
+                        className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-black text-black"
                         style={{ color: "#000" }}
                       >
                         EQUIPPED
@@ -195,21 +284,21 @@ export function CollectionView({
                     >
                       {title.titleName}
                     </h3>
-                    <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-slate-400">
+                    <p className="mt-1 line-clamp-2 text-xs leading-snug text-slate-400">
                       {isUnlocked ? title.description : "잠겨 있는 칭호입니다."}
                     </p>
                   </div>
 
                   {/* Bottom: Criteria description */}
                   <div
-                    className="flex min-h-6 w-full items-center justify-center overflow-hidden rounded-md border px-1.5 text-center text-[8px] font-bold leading-none"
+                    className="flex min-h-10 w-full items-center justify-center overflow-hidden rounded-md border px-1.5 py-1 text-center text-[11px] font-bold leading-tight"
                     style={{
                       color: isUnlocked ? title.badgeColor : "#52525b",
                       borderColor: isUnlocked ? `${title.badgeColor}15` : "rgba(255,255,255,0.03)",
                       backgroundColor: isUnlocked ? `${title.badgeColor}05` : "rgba(255,255,255,0.01)",
                     }}
                   >
-                    <span className="truncate">{getTitleConditionLabel(title)}</span>
+                    <span className="line-clamp-2">{getTitleConditionLabel(title)}</span>
                   </div>
                 </motion.button>
               );

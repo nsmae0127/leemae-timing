@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Timing.Contracts;
+using Timing.Server.Authentication;
 
 namespace Timing.Server.Tests;
 
@@ -19,6 +22,7 @@ public sealed class HealthEndpointTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("healthy", payload?.Status);
         Assert.True(payload?.CheckedAtUnixMs > 0);
+        Assert.Equal("test-release", payload?.ReleaseId);
         Assert.Equal("test-correlation", response.Headers.GetValues("X-Correlation-ID").Single());
     }
 
@@ -36,5 +40,50 @@ public sealed class HealthEndpointTests
         Assert.Equal(statusCode, response.StatusCode);
         Assert.Equal(expectedStatus, payload?.Status);
         Assert.Equal("redis", payload?.Dependency);
+        Assert.Equal("test-release", payload?.ReleaseId);
+    }
+
+    [Fact]
+    public async Task ReadyFailsAfterTheLoadedMtlsCertificateExpires()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(
+            "CN=timing-mtls-ready-test",
+            rsa,
+            HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        var now = DateTimeOffset.UtcNow;
+        var notAfter = now.AddMinutes(2);
+        using var generatedCertificate = request.CreateSelfSigned(now.AddMinutes(-1), notAfter);
+        var directory = Directory.CreateTempSubdirectory("timing-mtls-ready-test-");
+        var certificatePath = Path.Combine(directory.FullName, "client.pem");
+        var keyPath = Path.Combine(directory.FullName, "client.key");
+        File.WriteAllText(certificatePath, generatedCertificate.ExportCertificatePem());
+        File.WriteAllText(keyPath, rsa.ExportPkcs8PrivateKeyPem());
+
+        try
+        {
+            var clock = new ManualTimeProvider(now);
+            await using var factory = new TestApplicationFactory(
+                timeProvider: clock,
+                clientAuthenticator: new DevelopmentClientAuthenticator(),
+                authenticationMode: AuthenticationOptions.AppsInTossLoginMode,
+                mtlsCertificatePath: certificatePath,
+                mtlsPrivateKeyPath: keyPath);
+            using var client = factory.CreateClient();
+
+            using var beforeExpiry = await client.GetAsync("/health/ready");
+            clock.Advance(TimeSpan.FromMinutes(3));
+            using var afterExpiry = await client.GetAsync("/health/ready");
+            var payload = await afterExpiry.Content.ReadFromJsonAsync<HealthStatusResponse>();
+
+            Assert.Equal(HttpStatusCode.OK, beforeExpiry.StatusCode);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, afterExpiry.StatusCode);
+            Assert.Equal("redis+mtls", payload?.Dependency);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
     }
 }

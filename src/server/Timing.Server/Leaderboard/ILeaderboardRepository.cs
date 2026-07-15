@@ -24,6 +24,13 @@ public interface ILeaderboardRepository
         double points,
         CancellationToken cancellationToken);
 
+    Task<bool> IncrementPointsOnceAsync(
+        string seasonId,
+        string userId,
+        double points,
+        string operationId,
+        CancellationToken cancellationToken);
+
     Task<bool> TryAcquireSettlementLockAsync(
         string dayId,
         CancellationToken cancellationToken);

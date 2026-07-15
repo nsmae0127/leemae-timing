@@ -59,6 +59,8 @@ namespace Timing.Contracts
         public const string ShareBonusLimitReached = "shareBonusLimitReached";
         public const string AchievementsUnavailable = "achievementsUnavailable";
         public const string AchievementNotUnlocked = "achievementNotUnlocked";
+        public const string ProgressionUnavailable = "progressionUnavailable";
+        public const string StageLocked = "stageLocked";
     }
 
     public static class TimingTiers
@@ -154,6 +156,8 @@ namespace Timing.Contracts
         public string GimmickType { get; set; } = DailyGimmickTypes.None;
 
         public int GimmickStartMs { get; set; } = 3000;
+
+        public bool IsRankedAttempt { get; set; }
     }
 
     public sealed class StopRoundPayload
@@ -187,6 +191,10 @@ namespace Timing.Contracts
 
         public int? LeaderboardRank { get; set; }
 
+        public int? PreviousLeaderboardRank { get; set; }
+
+        public int? LeaderboardRankDelta { get; set; }
+
         public string SeasonId { get; set; } = string.Empty;
 
         public string Tier { get; set; } = TimingTiers.Unranked;
@@ -208,6 +216,14 @@ namespace Timing.Contracts
         public int? StageId { get; set; }
 
         public string? GimmickType { get; set; }
+
+        public bool IsRankedAttempt { get; set; }
+
+        public int? StageStars { get; set; }
+
+        public int? StageMaxStars { get; set; }
+
+        public StageProgressPayload? StageProgress { get; set; }
     }
 
     public sealed class GetLeaderboardPayload
@@ -232,6 +248,10 @@ namespace Timing.Contracts
         public int Rank { get; set; }
 
         public string UserId { get; set; } = string.Empty;
+
+        public string DisplayName { get; set; } = string.Empty;
+
+        public bool IsCurrentUser { get; set; }
 
         public double ScoreMs { get; set; }
 
@@ -262,6 +282,8 @@ namespace Timing.Contracts
             new AchievementProfilePayload();
 
         public DailyChallengePayload DailyChallenge { get; set; } = new DailyChallengePayload();
+
+        public StageProgressPayload StageProgress { get; set; } = new StageProgressPayload();
     }
 
     public static class DailyGimmickTypes
@@ -300,6 +322,8 @@ namespace Timing.Contracts
 
         public int ShareBonusTicketsGrantedToday { get; set; }
 
+        public int RankedAttemptsRemaining { get; set; }
+
         public string SeasonId { get; set; } = string.Empty;
 
         public long SeasonEndsAtUnixMs { get; set; }
@@ -323,6 +347,26 @@ namespace Timing.Contracts
         public string Tier { get; set; } = TimingTiers.Unranked;
 
         public string? EquippedTitle { get; set; }
+
+        public string DisplayName { get; set; } = string.Empty;
+    }
+
+    public sealed class StageProgressPayload
+    {
+        public int TotalStars { get; set; }
+
+        public int HighestUnlockedStageId { get; set; }
+
+        public List<StageProgressEntryPayload> Stages { get; set; } = new();
+    }
+
+    public sealed class StageProgressEntryPayload
+    {
+        public int StageId { get; set; }
+
+        public int MaxStars { get; set; }
+
+        public double? BestScoreMs { get; set; }
     }
 
     public sealed class ClaimShareRewardPayload
@@ -391,5 +435,7 @@ namespace Timing.Contracts
         public long CheckedAtUnixMs { get; set; }
 
         public string? Dependency { get; set; }
+
+        public string ReleaseId { get; set; } = string.Empty;
     }
 }

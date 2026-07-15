@@ -44,7 +44,22 @@ public sealed class DailyLeaderboardSettlementService(
             catch (Exception exception)
             {
                 logger.LogError(exception, "Failed to settle DayId {DayId}", targetDayId);
-                await leaderboardRepository.ReleaseSettlementLockAsync(targetDayId, cancellationToken);
+            }
+            finally
+            {
+                try
+                {
+                    await leaderboardRepository.ReleaseSettlementLockAsync(
+                        targetDayId,
+                        CancellationToken.None);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(
+                        exception,
+                        "Failed to release settlement lease for DayId {DayId}",
+                        targetDayId);
+                }
             }
         }
     }
@@ -74,8 +89,7 @@ public sealed class DailyLeaderboardSettlementService(
         foreach (var entry in topEntries)
         {
             var points = DailyRankingPointPolicy.ResolvePlacementPoints(entry.Rank);
-            var ledgerRecorded = await pointLedgerRepository.TryRecordDailyRankingAwardAsync(
-                new PointLedgerEntry(
+            var proposedAward = new PointLedgerEntry(
                     DayId: targetDayId,
                     UserId: entry.UserId,
                     Rank: entry.Rank,
@@ -85,27 +99,35 @@ public sealed class DailyLeaderboardSettlementService(
                     WeeklyLeaderboardId: weeklySeasonId,
                     MonthlyLeaderboardId: monthlySeasonId,
                     AlltimeLeaderboardId: alltimeSeasonId,
-                    AwardedAtUnixMs: timeProvider.GetUtcNow().ToUnixTimeMilliseconds()),
+                    AwardedAtUnixMs: timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
+            var ledgerRecorded = await pointLedgerRepository.TryRecordDailyRankingAwardAsync(
+                proposedAward,
                 cancellationToken);
-            if (!ledgerRecorded)
-            {
-                continue;
-            }
-
-            await leaderboardRepository.IncrementPointsAsync(
-                weeklySeasonId,
-                entry.UserId,
-                points,
+            var award = ledgerRecorded
+                ? proposedAward
+                : await pointLedgerRepository.GetDailyRankingAwardAsync(
+                    targetDayId,
+                    entry.UserId,
+                    cancellationToken) ?? throw new PointLedgerUnavailableException(
+                        "The existing daily ranking award could not be loaded.");
+            var operationId = $"daily-ranking:{award.DayId}:{award.UserId}";
+            await leaderboardRepository.IncrementPointsOnceAsync(
+                award.WeeklyLeaderboardId,
+                award.UserId,
+                award.Points,
+                operationId,
                 cancellationToken);
-            await leaderboardRepository.IncrementPointsAsync(
-                monthlySeasonId,
-                entry.UserId,
-                points,
+            await leaderboardRepository.IncrementPointsOnceAsync(
+                award.MonthlyLeaderboardId,
+                award.UserId,
+                award.Points,
+                operationId,
                 cancellationToken);
-            await leaderboardRepository.IncrementPointsAsync(
-                alltimeSeasonId,
-                entry.UserId,
-                points,
+            await leaderboardRepository.IncrementPointsOnceAsync(
+                award.AlltimeLeaderboardId,
+                award.UserId,
+                award.Points,
+                operationId,
                 cancellationToken);
         }
 

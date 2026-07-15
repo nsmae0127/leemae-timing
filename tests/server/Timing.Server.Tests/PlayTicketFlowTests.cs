@@ -63,50 +63,43 @@ public sealed class PlayTicketFlowTests
         var stage101 = await repository.GrantStageStarMilestoneBonusAsync(
             "player",
             "20260622",
-            101,
             3,
             thresholds,
             CancellationToken.None);
         var stage102 = await repository.GrantStageStarMilestoneBonusAsync(
             "player",
             "20260622",
-            102,
-            3,
+            6,
             thresholds,
             CancellationToken.None);
         var stage103 = await repository.GrantStageStarMilestoneBonusAsync(
             "player",
             "20260622",
-            103,
-            3,
+            9,
             thresholds,
             CancellationToken.None);
         var stage104OneStar = await repository.GrantStageStarMilestoneBonusAsync(
             "player",
             "20260622",
-            104,
-            1,
+            10,
             thresholds,
             CancellationToken.None);
         var stage104Duplicate = await repository.GrantStageStarMilestoneBonusAsync(
             "player",
             "20260622",
-            104,
-            1,
+            10,
             thresholds,
             CancellationToken.None);
         var stage104Upgrade = await repository.GrantStageStarMilestoneBonusAsync(
             "player",
             "20260622",
-            104,
-            3,
+            12,
             thresholds,
             CancellationToken.None);
         var stage105NextDay = await repository.GrantStageStarMilestoneBonusAsync(
             "player",
             "20260623",
-            105,
-            3,
+            15,
             thresholds,
             CancellationToken.None);
 
@@ -136,5 +129,32 @@ public sealed class PlayTicketFlowTests
         Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage105NextDay.Status);
         Assert.Equal(15, stage105NextDay.TotalStars);
         Assert.Equal(5, stage105NextDay.RemainingTickets);
+    }
+
+    [Fact]
+    public async Task MilestoneBonusAddsPracticeAttemptWithoutExpandingRankedQuota()
+    {
+        var repository = new FakePlayTicketRepository();
+        var grant = await repository.GrantStageStarMilestoneBonusAsync(
+            "player",
+            "20260622",
+            10,
+            [10, 20],
+            CancellationToken.None);
+
+        var attempts = new List<PlayTicketConsumption>();
+        for (var index = 0; index < 6; index++)
+        {
+            attempts.Add(await repository.ConsumeAsync(
+                "player",
+                "20260622",
+                CancellationToken.None));
+        }
+
+        Assert.Equal(StageStarMilestoneTicketGrantStatus.Granted, grant.Status);
+        Assert.Equal(6, grant.RemainingTickets);
+        Assert.Equal(5, attempts.Count(attempt => attempt.IsRankedAttempt));
+        Assert.False(attempts[^1].IsRankedAttempt);
+        Assert.Equal(0, attempts[^1].RemainingTickets);
     }
 }

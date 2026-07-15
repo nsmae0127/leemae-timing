@@ -17,6 +17,9 @@ const legacyKeys = {
 } as const;
 
 export function isClientFallbackEnabled() {
+  if (import.meta.env.VITE_AUTH_MODE === "toss" || import.meta.env.VITE_AUTH_MODE === "toss-qa") {
+    return false;
+  }
   return import.meta.env.DEV || import.meta.env.VITE_ENABLE_CLIENT_FALLBACK === "true";
 }
 

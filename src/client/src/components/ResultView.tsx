@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
-import type { RoundResultPayload } from "../protocol";
+import type { RoundResultPayload, TimingTier } from "../protocol";
 import {
   findBestUnlockedTitle,
   getTitleConditionLabel,
@@ -27,6 +28,20 @@ interface ResultViewProps {
   playSound?: (effect: SoundEffectName) => void;
 }
 
+const TIER_PRESENTATION: Record<TimingTier, string> = {
+  timeMaster: "🏆 타임 마스터",
+  gold: "🥇 골드",
+  silver: "🥈 실버",
+  bronze: "🥉 브론즈",
+  participant: "🎯 참가 기록",
+  unranked: "— 순위 없음",
+};
+
+// ResultView is temporarily unmounted while the ranking panel is open. Keep the
+// acknowledgement outside the component so the same server-confirmed unlock is
+// not announced again when the user returns to the result screen.
+const acknowledgedTitleUnlocks = new Set<string>();
+
 export function ResultView({
   result,
   gameMode,
@@ -44,14 +59,80 @@ export function ResultView({
   const [isEquipped, setIsEquipped] = useState(false);
   const [showCardPopup, setShowCardPopup] = useState(false);
   const playSoundRef = useRef(playSound);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const titleUnlockKeyRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     playSoundRef.current = playSound;
   }, [playSound]);
 
+  const closeTitlePopup = useCallback(() => {
+    if (titleUnlockKeyRef.current) {
+      acknowledgedTitleUnlocks.add(titleUnlockKeyRef.current);
+    }
+    playSoundRef.current?.("tap");
+    setShowCardPopup(false);
+    setIsFlipped(false);
+  }, []);
+
+  useEffect(() => {
+    if (!showCardPopup) return;
+
+    const appRoot = document.getElementById("root");
+    const rootWasInert = appRoot?.hasAttribute("inert") ?? false;
+    const previousBodyOverflow = document.body.style.overflow;
+    appRoot?.setAttribute("inert", "");
+    document.body.style.overflow = "hidden";
+
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const focusTimer = window.setTimeout(() => closeButtonRef.current?.focus(), 0);
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeTitlePopup();
+        return;
+      }
+
+      if (event.key !== "Tab" || !dialogRef.current) return;
+
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener("keydown", handleKeyDown);
+      if (!rootWasInert) appRoot?.removeAttribute("inert");
+      document.body.style.overflow = previousBodyOverflow;
+      previouslyFocused?.focus();
+    };
+  }, [closeTitlePopup, showCardPopup]);
+
   // 1. Calculate stars
   const starCount = useMemo(() => {
     if (gameMode === "story" && selectedStageDetails) {
+      if (typeof result.stageStars === "number") {
+        return Math.min(3, Math.max(0, result.stageStars));
+      }
       if (scoreMs <= selectedStageDetails.toleranceStar3Ms) return 3;
       if (scoreMs <= selectedStageDetails.toleranceStar2Ms) return 2;
       if (scoreMs <= selectedStageDetails.toleranceStar1Ms) return 1;
@@ -63,7 +144,7 @@ export function ResultView({
       if (scoreMs <= 250) return 1;
       return 0;
     }
-  }, [scoreMs, gameMode, selectedStageDetails]);
+  }, [scoreMs, gameMode, result.stageStars, selectedStageDetails]);
 
   useEffect(() => {
     const timerId = window.setTimeout(() => {
@@ -91,13 +172,17 @@ export function ResultView({
         const newAchievementIds = result.newAchievements?.map(achievement => achievement.id) ?? [];
         const targetTitle = findBestUnlockedTitle(titles.filter(isEnabledTitle), newAchievementIds);
         if (targetTitle) {
+          const unlockKey = `${result.roundId}:${targetTitle.titleId}`;
+          titleUnlockKeyRef.current = unlockKey;
           setUnlockedTitle(targetTitle);
-          timerId = setTimeout(() => {
-            if (isMounted) {
-              playSoundRef.current?.("titleUnlock");
-              setShowCardPopup(true);
-            }
-          }, 1800);
+          if (!acknowledgedTitleUnlocks.has(unlockKey)) {
+            timerId = setTimeout(() => {
+              if (isMounted) {
+                playSoundRef.current?.("titleUnlock");
+                setShowCardPopup(true);
+              }
+            }, 1800);
+          }
 
           addUnlockedTitleId(targetTitle.titleId);
         }
@@ -143,6 +228,9 @@ export function ResultView({
 
   const handleEquip = () => {
     if (unlockedTitle && equipTitle) {
+      if (titleUnlockKeyRef.current) {
+        acknowledgedTitleUnlocks.add(titleUnlockKeyRef.current);
+      }
       playSoundRef.current?.("equip");
       equipTitle(unlockedTitle.titleName, unlockedTitle.titleId);
       setIsEquipped(true);
@@ -166,11 +254,11 @@ export function ResultView({
 
   return (
     <>
-      <div className="flex flex-1 flex-col justify-between py-5 h-full w-full">
+      <div className="result-scroll flex min-h-0 flex-1 flex-col justify-between overflow-y-auto overscroll-contain py-5 h-full w-full">
         {/* Top visual scoreboard */}
         <div className="text-center flex-1 flex flex-col justify-center items-center select-none pt-4">
           {/* Stars animation */}
-          <div className="flex gap-2 mb-6 justify-center h-10 items-center">
+          <div className="result-stars flex gap-2 mb-6 justify-center h-10 items-center">
             {Array.from({ length: 3 }).map((_, idx) => (
               <motion.span
                 key={idx}
@@ -205,40 +293,76 @@ export function ResultView({
                 <div className="mouth" />
                 <div className="eye right-eye"><div className="pupil" /></div>
               </div>
-              <div className="stopwatch-lcd p-6">
-                <span className="text-[9px] font-black tracking-[0.1em] text-sky-200 uppercase mb-1">
+              <div className="stopwatch-lcd result-stopwatch-lcd">
+                <span className="text-[11px] font-black tracking-[0.1em] text-sky-200 uppercase mb-1">
                   {gameMode === "story" ? "스테이지 결과" : "랭킹전 결과"}
                 </span>
                 
-                <h1 className="lcd-digits whitespace-nowrap text-[2.125rem] font-black leading-none tracking-normal text-white timer-glow shadow-cyan-500/10" style={{ fontVariantNumeric: "tabular-nums" }}>
+                <h1 className="lcd-digits result-lcd-digits whitespace-nowrap font-black leading-none tracking-normal text-white timer-glow shadow-cyan-500/10" style={{ fontVariantNumeric: "tabular-nums" }}>
                   <span className="whitespace-nowrap" style={{ fontVariantNumeric: "tabular-nums" }}>
                     {signedErrorMs >= 0 ? "+" : "−"}{Math.abs(signedErrorMs / 1000).toFixed(3)}
                     <span className="ml-0.5 text-base font-black text-white/90">초</span>
                   </span>
                 </h1>
                 
-                <span className="text-[8px] font-bold tracking-[0.1em] mt-1.5 text-[#ff8fa5] uppercase">
-                  {scoreMs <= 50 ? "완벽한 감각!" : "판독 완료"}
+                <span className="text-[11px] font-bold tracking-[0.1em] mt-1.5 text-[#ff8fa5] uppercase">
+                  {result.isPerfect ? "완벽한 감각!" : "판독 완료"}
                 </span>
               </div>
             </div>
           </div>
 
           {/* Stats grid */}
-          <div className="mx-auto mt-6 grid max-w-xs grid-cols-2 gap-3 text-left text-sm w-full">
+          <div className="result-stats mx-auto mt-6 grid max-w-xs grid-cols-2 gap-3 text-left text-sm w-full">
             <div className="clay-card-dark p-4 flex flex-col items-center text-center">
-              <p className="mb-1 text-[10px] font-bold text-[#858594] uppercase tracking-widest">내 기록</p>
+              <p className="mb-1 text-[11px] font-bold text-[#858594] uppercase tracking-widest">내 기록</p>
               <p className="font-mono text-lg font-extrabold tabular-nums text-white" style={{ fontVariantNumeric: "tabular-nums" }}>
                 {(result.elapsedMs / 1000).toFixed(3)}초
               </p>
             </div>
             <div className="clay-card-dark p-4 flex flex-col items-center text-center">
-              <p className="mb-1 text-[10px] font-bold text-[#858594] uppercase tracking-widest">판정 등급</p>
-              <p className="text-sm font-extrabold text-white uppercase tracking-wider">
-                {result.tier === "timeMaster" ? "🏆 신의 경지" : result.tier === "gold" ? "🥇 GOLD" : result.tier === "silver" ? "🥈 SILVER" : "🥉 BRONZE"}
+              <p className="mb-1 text-[11px] font-bold text-[#858594] uppercase tracking-widest">판정 등급</p>
+              <p className="text-sm font-extrabold text-white tracking-wide">
+                {TIER_PRESENTATION[result.tier]}
               </p>
             </div>
           </div>
+
+          {gameMode === "ranking" && (
+            <div
+              className="mx-auto mt-3 flex w-full max-w-xs items-center justify-between rounded-2xl border border-white/8 bg-white/[0.025] px-4 py-3 text-left"
+              role="status"
+            >
+              <div>
+                <p className="text-xs font-extrabold text-white">
+                  {result.isPersonalBest ? "🎉 개인 최고 기록" : result.leaderboardRecorded ? "랭킹 기록 반영 완료" : result.isRankedAttempt === false ? "연습 기록" : "참가 기록"}
+                </p>
+                <p className="mt-1 text-xs text-[#a4a4af]">
+                  {result.leaderboardRecorded ? "서버 검증을 통과한 기록입니다." : result.isRankedAttempt === false ? "랭킹 기회는 차감되지 않고 순위표에도 반영되지 않아요." : "이번 기록은 순위표에 반영되지 않았습니다."}
+                </p>
+                {result.leaderboardRecorded && (
+                  <p className={`mt-1 text-xs font-extrabold ${
+                    (result.leaderboardRankDelta ?? 0) > 0
+                      ? "text-emerald-300"
+                      : (result.leaderboardRankDelta ?? 0) < 0
+                      ? "text-rose-300"
+                      : "text-slate-400"
+                  }`}>
+                    {typeof result.leaderboardRankDelta === "number" && result.leaderboardRankDelta > 0
+                      ? `▲ ${result.leaderboardRankDelta}위 상승`
+                      : typeof result.leaderboardRankDelta === "number" && result.leaderboardRankDelta < 0
+                      ? `▼ ${Math.abs(result.leaderboardRankDelta)}위 하락`
+                      : result.previousLeaderboardRank == null && result.leaderboardRank != null
+                      ? "첫 랭킹 진입"
+                      : "순위 유지"}
+                  </p>
+                )}
+              </div>
+              <span className="shrink-0 pl-3 text-lg font-black text-cyan-300">
+                {typeof result.leaderboardRank === "number" ? `#${result.leaderboardRank}` : "—"}
+              </span>
+            </div>
+          )}
 
           {result.starMilestoneTicketGranted && (
             <motion.div
@@ -248,15 +372,16 @@ export function ResultView({
               className="clay-card-dark mx-auto mt-3 flex w-full max-w-xs items-center justify-between px-4 py-3"
             >
               <div className="text-left">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-amber-300">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
                   별 {result.starMilestoneThreshold ?? ""}개 보상
                 </p>
-                <p className="text-sm font-extrabold text-white">랭킹전 티켓 +1</p>
+                <p className="text-sm font-extrabold text-white">추가 플레이 +1</p>
+                <p className="mt-0.5 text-[11px] font-semibold text-slate-400">연습 기록용</p>
               </div>
               <div className="text-right">
                 <p className="text-2xl">🎟️</p>
                 {typeof result.remainingTickets === "number" && (
-                  <p className="text-[10px] font-bold text-[#858594]">보유 {result.remainingTickets}장</p>
+                  <p className="text-[11px] font-bold text-[#858594]">보유 {result.remainingTickets}장</p>
                 )}
               </div>
             </motion.div>
@@ -297,34 +422,52 @@ export function ResultView({
       </div>
 
       {/* 3D Card Flip Overlay popup */}
-      <AnimatePresence>
-        {showCardPopup && unlockedTitle && (
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {showCardPopup && unlockedTitle && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/90 backdrop-blur-md px-6 select-none"
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="title-unlock-heading"
+            aria-describedby="title-unlock-description"
+            className="title-unlock-dialog fixed inset-0 z-[100] flex min-h-dvh flex-col items-center overflow-y-auto overscroll-contain bg-black/90 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] backdrop-blur-md select-none"
           >
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={closeTitlePopup}
+              aria-label="칭호 해금 창 닫기"
+              className="sticky top-0 z-20 ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-slate-900/90 text-xl font-bold text-white shadow-lg transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+            >
+              ×
+            </button>
+
             {/* Ambient Background Glow matching the unlocked title badge color */}
             <div
               className="absolute w-64 h-64 rounded-full filter blur-[90px] opacity-25 pointer-events-none"
               style={{ backgroundColor: unlockedTitle.badgeColor }}
             />
 
-            <h2 className="text-2xl font-black mb-1 bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
+            <h2 id="title-unlock-heading" className="mt-1 text-center text-2xl font-black mb-1 bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
               ✨ 새로운 칭호 해금!
             </h2>
-            <p className="text-xs text-slate-400 mb-8 font-medium">
+            <p id="title-unlock-description" className="mb-5 text-center text-xs font-medium text-slate-300">
               {!isFlipped ? "카드를 탭하여 해금된 칭호를 확인하세요" : "획득한 칭호 정보"}
             </p>
 
             {/* 3D Card Container (Elastic entry: stiffness: 400, damping: 15) */}
-            <motion.div
+            <motion.button
+              type="button"
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: "100%", opacity: 0 }}
               transition={{ type: "spring", stiffness: 400, damping: 15 }}
-              className="card-container cursor-pointer"
+              aria-label={isFlipped ? `해금된 칭호 ${unlockedTitle.titleName}` : "칭호 카드를 뒤집어 확인하기"}
+              className="card-container shrink-0 cursor-pointer rounded-[2rem] border-0 bg-transparent p-0 text-inherit focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300"
               onClick={() => {
                 if (!isFlipped) {
                   playSoundRef.current?.("cardFlip");
@@ -345,14 +488,14 @@ export function ResultView({
                       <span className="text-2xl">⏱️</span>
                       <div className="absolute inset-0 rounded-full border-t-4 border-cyan-400 animate-spin" style={{ animationDuration: "2.8s" }} />
                     </div>
-                    <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-widest">TIMING MASTER</span>
+                    <span className="text-[11px] font-bold text-cyan-400 uppercase tracking-widest">TIMING MASTER</span>
                   </div>
 
                   <div className="text-center w-full pb-4">
                     <p className="text-sm font-extrabold text-white animate-bounce">
                       TAP TO FLIP
                     </p>
-                    <p className="text-[9px] text-slate-500 mt-1 font-semibold">
+                    <p className="text-xs text-slate-400 mt-1 font-semibold">
                       터치하여 카드 뒤집기
                     </p>
                   </div>
@@ -368,7 +511,7 @@ export function ResultView({
                 >
                   <div className="w-full flex justify-between items-center border-b border-white/5 pb-2">
                     <span
-                      className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full border"
+                      className="text-[11px] font-black uppercase px-2 py-0.5 rounded-full border"
                       style={{
                         color: unlockedTitle.badgeColor,
                         borderColor: unlockedTitle.badgeColor + "30",
@@ -410,7 +553,7 @@ export function ResultView({
                   </div>
 
                   <div
-                    className="w-full text-center py-2.5 rounded-xl border text-[9px] font-bold tracking-wider"
+                    className="w-full text-center py-2.5 rounded-xl border text-xs font-bold tracking-wide"
                     style={{
                       color: unlockedTitle.badgeColor,
                       borderColor: unlockedTitle.badgeColor + "20",
@@ -421,10 +564,10 @@ export function ResultView({
                   </div>
                 </div>
               </motion.div>
-            </motion.div>
+            </motion.button>
 
             {/* Action buttons (revealed after flip) */}
-            <div className="h-16 mt-8 w-full max-w-[17rem]">
+            <div className="title-card-actions min-h-16 mt-5 w-full max-w-[17rem]">
               <AnimatePresence>
                 {isFlipped && (
                   <motion.div
@@ -450,8 +593,7 @@ export function ResultView({
                     </button>
                     <button
                       onClick={() => {
-                        playSoundRef.current?.("tap");
-                        setShowCardPopup(false);
+                        closeTitlePopup();
                       }}
                       className="px-4 h-11 bg-white/10 border border-white/10 text-slate-300 font-extrabold rounded-xl text-xs active:scale-95 transition-all cursor-pointer"
                     >
@@ -461,9 +603,12 @@ export function ResultView({
                 )}
               </AnimatePresence>
             </div>
+            <span className="sr-only" aria-live="polite">{isEquipped ? "칭호 장착 완료" : ""}</span>
           </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
     </>
   );
 }

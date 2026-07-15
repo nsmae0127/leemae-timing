@@ -18,7 +18,7 @@ public sealed class PostgresContentSeeder(
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        if (!storageOptions.Value.UsesPostgres())
+        if (!ShouldSeedContent(storageOptions.Value))
         {
             return;
         }
@@ -55,6 +55,9 @@ public sealed class PostgresContentSeeder(
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    internal static bool ShouldSeedContent(StorageOptions options) =>
+        options.IsContentPostgresMode();
 
     private async Task UpsertContentVersionAsync(
         NpgsqlConnection connection,

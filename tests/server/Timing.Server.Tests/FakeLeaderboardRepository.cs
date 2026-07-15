@@ -6,6 +6,7 @@ public sealed class FakeLeaderboardRepository : ILeaderboardRepository
 {
     private readonly object _lock = new();
     private readonly Dictionary<(string SeasonId, string UserId), StoredScore> _scores = new();
+    private readonly HashSet<(string SeasonId, string OperationId)> _pointOperations = new();
     private long _nextTimestamp = 1_710_000_000_000;
 
     public Task<LeaderboardSubmission> SubmitScoreAsync(
@@ -117,6 +118,35 @@ public sealed class FakeLeaderboardRepository : ILeaderboardRepository
         return Task.CompletedTask;
     }
 
+    public Task<bool> IncrementPointsOnceAsync(
+        string seasonId,
+        string userId,
+        double points,
+        string operationId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_lock)
+        {
+            if (!_pointOperations.Add((seasonId, operationId)))
+            {
+                return Task.FromResult(false);
+            }
+
+            var key = (seasonId, userId);
+            if (_scores.TryGetValue(key, out var existing))
+            {
+                _scores[key] = new StoredScore(existing.ScoreMs + points, existing.AchievedAtUnixMs);
+            }
+            else
+            {
+                _scores[key] = new StoredScore(points, _nextTimestamp++);
+            }
+
+            return Task.FromResult(true);
+        }
+    }
+
     private List<(string UserId, StoredScore Score)> GetOrderedScores(string seasonId)
     {
         var isPoints = seasonId.Contains("points", StringComparison.OrdinalIgnoreCase);
@@ -169,6 +199,14 @@ public sealed class UnavailableLeaderboardRepository : ILeaderboardRepository
         string seasonId,
         string userId,
         double points,
+        CancellationToken cancellationToken) =>
+        throw new LeaderboardUnavailableException("Unavailable in test.");
+
+    public Task<bool> IncrementPointsOnceAsync(
+        string seasonId,
+        string userId,
+        double points,
+        string operationId,
         CancellationToken cancellationToken) =>
         throw new LeaderboardUnavailableException("Unavailable in test.");
 

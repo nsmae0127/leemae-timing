@@ -5,6 +5,11 @@ public interface IPointLedgerRepository
     Task<bool> TryRecordDailyRankingAwardAsync(
         PointLedgerEntry entry,
         CancellationToken cancellationToken);
+
+    Task<PointLedgerEntry?> GetDailyRankingAwardAsync(
+        string dayId,
+        string userId,
+        CancellationToken cancellationToken);
 }
 
 public sealed record PointLedgerEntry(

@@ -21,5 +21,9 @@ export default defineConfig({
   outdir: "dist",
   webViewProps: {
     type: "game",
+    bounces: false,
+    pullToRefreshEnabled: false,
+    overScrollMode: "never",
+    allowsBackForwardNavigationGestures: false,
   },
 });

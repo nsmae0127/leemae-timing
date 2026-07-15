@@ -1,0 +1,222 @@
+# AWS Timing deployment
+
+The current pre-release environment runs on `13.124.169.109` with Caddy, Redis,
+and two intentionally separated service slots.
+
+- QA: `13.124.169.109.sslip.io` -> `127.0.0.1:5092`
+- Production: `prod.13.124.169.109.sslip.io` -> explicit `503` until mTLS activation
+- Versioned releases: `/opt/timing/releases/<release-id>`
+- Active QA link: `/opt/timing/current-qa`
+- Previous QA link: `/opt/timing/previous-qa`
+- Root-only connection strings: `/etc/timing/qa-secrets.env`
+- Root-only backups: `/var/backups/timing`
+
+The host firewall permits inbound TCP `22`, `80`, and `443` only. The AWS
+security group and UFW enforce the same public surface. SSH is key-only; X11,
+agent forwarding, root login, and tunnels are disabled, while TCP forwarding is
+kept enabled solely for the loopback candidate smoke tunnel used by the deploy
+helper. The source settings are in `deploy/aws/sshd-hardening.conf`.
+
+On a replacement host, install and validate that file before reloading SSH, then
+enable the matching firewall rules:
+
+```bash
+sudo install -m 0644 deploy/aws/sshd-hardening.conf \
+  /etc/ssh/sshd_config.d/99-timing-hardening.conf
+sudo sshd -t
+sudo systemctl reload ssh
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow 22/tcp
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw --force enable
+```
+
+## QA deployment
+
+Run from the repository root:
+
+```bash
+./scripts/deploy-aws-qa.sh
+```
+
+The helper performs these gates in order:
+
+1. `git diff --check` and Release tests.
+2. Self-contained `linux-x64` publish and artifact SHA-256 manifest.
+3. PostgreSQL custom-format dump and Redis persistence backup, followed by an
+   off-host copy and SHA-256 verification under `~/timing-backups/<backup-id>`.
+4. Root-owned versioned release installation.
+5. Isolated candidate startup on `127.0.0.1:5093` with release-specific Redis
+   prefixes and Redis point-ledger mode; the candidate never migrates or writes
+   the QA/production Postgres ledger.
+6. Candidate WebSocket smoke through a temporary local SSH tunnel: `hello ->
+   authenticate -> getBootstrap -> startRound -> stopRound -> roundResult`.
+   Port `5093` is never opened publicly.
+7. Atomic `current-qa` symlink cutover.
+8. Internal readiness plus the same authentication/bootstrap smoke through the
+   public Caddy `wss` route, both tied to the exact release ID.
+9. Automatic rollback to `previous-qa` if a cutover check fails.
+
+Override connection settings only when intentionally targeting another host:
+
+```bash
+TIMING_AWS_HOST=<ip> \
+TIMING_AWS_USER=<user> \
+TIMING_AWS_KEY=/path/to/private-key \
+TIMING_QA_READY_URL=https://<qa-host>/health/ready \
+TIMING_QA_WS_URL=wss://<qa-host>/ws \
+TIMING_PROD_READY_URL=https://<prod-host>/health/ready \
+TIMING_PROD_WS_URL=https://<prod-host>/ws \
+TIMING_LOCAL_BACKUP_ROOT=/secure/off-host/directory \
+  ./scripts/deploy-aws-qa.sh
+```
+
+`TIMING_SKIP_TESTS=true` and `TIMING_SKIP_BACKUP=true` exist for controlled
+recovery only. They must not be used for a routine release.
+
+Routine deployment rejects a dirty Git worktree so every artifact is
+reproducible. `TIMING_ALLOW_DIRTY_DEPLOY=true` is an explicit emergency/review
+override; such a release is marked `sourceDirty: true` in its manifest and must
+not be promoted to production.
+
+Every deployment embeds a source snapshot limited to the server build inputs
+and stores the complete publish artifact, manifest, and SHA-256 file off-host at
+`<backup-root>/releases/<release-id>/`. This makes an emergency dirty artifact
+recoverable without archiving unrelated workspace files or secrets.
+
+The deploy helper holds a token-owned remote lock, retains the active/previous
+releases plus five older versioned releases by default, and keeps the ten newest
+remote backup pairs. It never guesses that an old-looking deployment lock is
+stale; inspect the owner and running processes before manually removing an
+orphaned lock. Override the bounded retention values with
+`TIMING_RELEASE_RETENTION` and `TIMING_BACKUP_RETENTION` only when storage
+capacity has been reviewed.
+
+The backup helper treats the root-only systemd environment file as data rather
+than shell code. PostgreSQL and Redis snapshots are written to temporary files,
+validated, atomically renamed, copied off-host, and compared by SHA-256 before
+cutover.
+
+The QA unit does not load ad-hoc environment override files. Its checked-in
+`qa.env` is the only non-secret runtime configuration, and readiness must report
+`redis+postgres`; the Postgres readiness probe also requires migration
+`20260711_003_point_ledger_namespace`. Before and after every QA cutover, both
+production HTTP and WebSocket routes must still return exactly `503`.
+
+Database migrations must follow an expand/contract strategy and remain backward
+compatible with the previous release. The candidate deliberately does not run
+Postgres migrations because a failed candidate cannot safely roll back a
+forward-incompatible schema change. The real QA cutover verifies
+`redis+postgres` readiness and rolls the binary symlink back, but it does not
+reverse database DDL.
+
+## Production activation
+
+The server can and should be deployed to QA before the mini-app is released.
+Only the public production route and production authentication service stay
+disabled until all of these are available:
+
+- Apps in Toss console-issued client certificate and private key.
+- `Authentication__Mode=AppsInTossLogin`.
+- Exact public and QR-test Toss WebView origins.
+- Distinct `timing:prod:*` Redis and Postgres ledger namespaces.
+- Candidate health check and a real Toss Sandbox login exchange.
+
+Never activate the legacy `AppsInTossGameUserKey` authenticator. The production
+Caddy route must continue returning `503` until the complete activation gate
+passes.
+
+### 1. Issue and validate the mTLS pair
+
+Issue the certificate and private key from the selected mini-app's **mTLS
+certificate** page in the Apps in Toss console. Store both outside this
+repository. The key must be an unencrypted PEM because the production process
+has no interactive password channel.
+
+Run the local material and transport preflight:
+
+```bash
+./scripts/verify-apps-in-toss-mtls.sh \
+  --cert /secure/path/client-cert.pem \
+  --key /secure/path/client-key.pem
+```
+
+The check verifies PEM parsing, key matching, client-auth purpose, the validity
+window with at least 30 days remaining, and one deliberately invalid
+`generate-token` request. An expected `invalid_grant` response (or the common
+invalid-parameter envelope) proves the mTLS transport without consuming or
+logging a real authorization code. Internal-error envelopes fail the gate. This
+does not replace the final real Sandbox login test.
+
+### 2. Install the pair on AWS without opening production
+
+The install helper repeats the network check from the AWS host, installs files
+as `root:timing-prod` with mode `0440` under a certificate-fingerprint
+directory, verifies that the service account can read them, and atomically
+updates `/etc/timing/secrets/apps-in-toss/current`. It refuses to touch an
+already active production service and never changes Caddy.
+
+```bash
+./scripts/install-aws-prod-mtls.sh \
+  --cert /secure/path/client-cert.pem \
+  --key /secure/path/client-key.pem
+```
+
+If SSH times out, first allow the operator's current public IP to reach TCP 22
+in the AWS security group. Do not broaden SSH to the entire internet. Login
+also needs outbound TCP 443 to `apps-in-toss-api.toss.im`; when egress is
+allowlisted, re-check the official guide and permit its current login IPs. No
+new inbound Toss IP rule is needed for Login because this flow has no Toss
+callback.
+
+The production environment paths are:
+
+```text
+/etc/timing/secrets/apps-in-toss/current/client-cert.pem
+/etc/timing/secrets/apps-in-toss/current/client-key.pem
+```
+
+### 3. Promote and prove the complete login flow
+
+Only promote a clean, hashed release containing `prod.env`; do not promote the
+existing dirty QA artifact. Start the production service on loopback first and
+require `/health/ready` to report the expected release ID and
+`redis+postgres+mtls`; the endpoint also fails if the mTLS certificate loaded by the
+running process has expired. The public route may then be changed from the
+pre-release `503` response to `127.0.0.1:5091` for the unreleased Sandbox test
+window.
+
+The release gate is a real Apps in Toss Sandbox sequence:
+
+```text
+appLogin -> generate-token (mTLS) -> login-me (Bearer) -> WebSocket authenticated
+```
+
+Restore the `503` route immediately if that sequence fails. Keep the new route
+only after both configured Toss WebView origins work and an untrusted origin is
+still rejected. The current repository does not yet contain a production
+promotion/cutover helper, so this step remains an explicit launch blocker and
+must not be approximated by mutating the QA release in place.
+
+### Request budget and certificate rotation
+
+Apps in Toss limits the entire mini-app to 3,000 API requests per minute. A
+fresh Timing login uses two requests, and production defaults to a sliding
+2,800-request budget (at most 1,400 fresh logins per minute on the current
+single instance). Reserve the remaining capacity for operational headroom and
+future Toss APIs. Divide the local budget across instances before horizontal
+scaling, or move it to a shared Redis limiter.
+
+For rotation, issue the replacement while the old console certificate remains
+valid, validate and stage it, then use a candidate/rolling production process
+before revoking the old certificate. Merely replacing files does not update an
+already running `SocketsHttpHandler`, and restarting the only instance would
+drop existing WebSocket sessions. The console's multiple-certificate support
+provides overlap, not application-side hot reload.
+
+Official references:
+
+- [Apps in Toss mTLS integration](https://developers-apps-in-toss.toss.im/development/integration-process.html)
+- [Toss Login server exchange](https://developers-apps-in-toss.toss.im/login/develop.html)

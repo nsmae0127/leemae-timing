@@ -17,6 +17,45 @@ public sealed class StageCatalog
 
     public int TotalPossibleStars => _stages.Count * 3;
 
+    public IReadOnlyList<int> OrderedStageIds => _stages.Keys.Order().ToArray();
+
+    public int FirstStageId => OrderedStageIds[0];
+
+    public bool IsUnlocked(int stageId, Progression.StageProgressProfile progress)
+    {
+        var orderedStageIds = OrderedStageIds;
+        var stageIndex = Array.IndexOf(orderedStageIds.ToArray(), stageId);
+        if (stageIndex < 0)
+        {
+            return false;
+        }
+
+        if (stageIndex == 0)
+        {
+            return true;
+        }
+
+        var prerequisiteStageId = orderedStageIds[stageIndex - 1];
+        return progress.Stages.Any(stage =>
+            stage.StageId == prerequisiteStageId && stage.MaxStars > 0);
+    }
+
+    public int GetHighestUnlockedStageId(Progression.StageProgressProfile progress)
+    {
+        var highestUnlocked = FirstStageId;
+        foreach (var stageId in OrderedStageIds)
+        {
+            if (!IsUnlocked(stageId, progress))
+            {
+                break;
+            }
+
+            highestUnlocked = stageId;
+        }
+
+        return highestUnlocked;
+    }
+
     private static IReadOnlyDictionary<int, StageTimingDefinition> LoadStages(
         string contentRootPath,
         ILogger logger)

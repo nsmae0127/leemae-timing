@@ -11,7 +11,7 @@
           "blindStartMs": 5000,
           "toleranceStar1Ms": 500,
           "toleranceStar2Ms": 250,
-          "toleranceStar3Ms": 50,
+          "toleranceStar3Ms": 100,
           "gimmickType": "None",
           "guideText": "하단 버튼을 누르면 시작해요! 정확히 5초가 되었을 때 [정지]를 눌러보세요."
         },
@@ -22,7 +22,7 @@
           "blindStartMs": 8000,
           "toleranceStar1Ms": 450,
           "toleranceStar2Ms": 220,
-          "toleranceStar3Ms": 40,
+          "toleranceStar3Ms": 80,
           "gimmickType": "None",
           "guideText": "기믹 없이 8초를 온전히 보며 맞추는 튜토리얼입니다. 끝까지 호흡을 유지해 보세요."
         },
@@ -33,7 +33,7 @@
           "blindStartMs": 10000,
           "toleranceStar1Ms": 400,
           "toleranceStar2Ms": 200,
-          "toleranceStar3Ms": 30,
+          "toleranceStar3Ms": 70,
           "gimmickType": "None",
           "guideText": "10초 감각을 익히는 기본 관문입니다. 숫자를 끝까지 보면서 정확한 정지 타이밍을 익혀보세요."
         },
@@ -44,7 +44,7 @@
           "blindStartMs": 3000,
           "toleranceStar1Ms": 300,
           "toleranceStar2Ms": 150,
-          "toleranceStar3Ms": 20,
+          "toleranceStar3Ms": 60,
           "gimmickType": "None",
           "guideText": "짧은 목표 시간입니다. 숫자를 끝까지 보면서 3초 순발력을 익혀보세요."
         },
@@ -54,8 +54,8 @@
           "targetDurationMs": 7000,
           "blindStartMs": 3500,
           "toleranceStar1Ms": 150,
-          "toleranceStar2Ms": 70,
-          "toleranceStar3Ms": 12,
+          "toleranceStar2Ms": 100,
+          "toleranceStar3Ms": 45,
           "gimmickType": "Blind",
           "guideText": "첫 블라인드 보스입니다. 절반은 숫자를 보고, 남은 시간은 내면의 박자로 7초를 맞춰보세요."
         },
@@ -66,7 +66,7 @@
           "blindStartMs": 2000,
           "toleranceStar1Ms": 600,
           "toleranceStar2Ms": 300,
-          "toleranceStar3Ms": 80,
+          "toleranceStar3Ms": 120,
           "gimmickType": "None",
           "guideText": "보스를 넘긴 뒤 쉬어가는 스테이지입니다. 짧은 2초를 널널한 판정으로 가볍게 넘겨보세요."
         },
@@ -77,7 +77,7 @@
           "blindStartMs": 6000,
           "toleranceStar1Ms": 280,
           "toleranceStar2Ms": 140,
-          "toleranceStar3Ms": 18,
+          "toleranceStar3Ms": 45,
           "gimmickType": "Shake",
           "guideText": "6초 이후 숫자가 흔들립니다. 화면 움직임보다 처음 잡은 호흡을 믿고 9초를 이어가세요."
         },
@@ -88,7 +88,7 @@
           "blindStartMs": 4000,
           "toleranceStar1Ms": 250,
           "toleranceStar2Ms": 120,
-          "toleranceStar3Ms": 16,
+          "toleranceStar3Ms": 50,
           "gimmickType": "None",
           "guideText": "기믹 없이 4초를 다시 맞춥니다. 짧은 회복 구간에서 손끝 감각을 정리하세요."
         },
@@ -99,7 +99,7 @@
           "blindStartMs": 12000,
           "toleranceStar1Ms": 220,
           "toleranceStar2Ms": 110,
-          "toleranceStar3Ms": 15,
+          "toleranceStar3Ms": 45,
           "gimmickType": "None",
           "guideText": "긴 호흡을 버티는 순수 타이밍 관문입니다. 숫자를 보며 조급해지지 않는 것이 핵심입니다."
         },
@@ -109,8 +109,8 @@
           "targetDurationMs": 10000,
           "blindStartMs": 4500,
           "toleranceStar1Ms": 120,
-          "toleranceStar2Ms": 55,
-          "toleranceStar3Ms": 10,
+          "toleranceStar2Ms": 80,
+          "toleranceStar3Ms": 40,
           "gimmickType": "Blind",
           "guideText": "월드 1 최종 보스입니다. 4.5초 동안 본 리듬만으로 10초를 정밀하게 멈춰보세요."
         }
@@ -127,7 +127,7 @@
           "blindStartMs": 3000,
           "toleranceStar1Ms": 700,
           "toleranceStar2Ms": 350,
-          "toleranceStar3Ms": 100,
+          "toleranceStar3Ms": 150,
           "gimmickType": "None",
           "guideText": "새 월드의 시작은 쉬어가는 관문입니다. 완전히 보이는 3초로 리듬을 다시 잡으세요."
         },
@@ -138,7 +138,7 @@
           "blindStartMs": 2500,
           "toleranceStar1Ms": 320,
           "toleranceStar2Ms": 160,
-          "toleranceStar3Ms": 22,
+          "toleranceStar3Ms": 50,
           "gimmickType": "Blind",
           "guideText": "블라인드 입문입니다. 2.5초만 보고 남은 시간은 감각으로 이어갑니다."
         },
@@ -149,7 +149,7 @@
           "blindStartMs": 8000,
           "toleranceStar1Ms": 290,
           "toleranceStar2Ms": 145,
-          "toleranceStar3Ms": 18,
+          "toleranceStar3Ms": 45,
           "gimmickType": "None",
           "guideText": "기믹 없이 8초를 맞추는 회복 구간입니다. 앞선 블라인드의 긴장을 풀고 박자를 재정비하세요."
         },
@@ -160,7 +160,7 @@
           "blindStartMs": 5000,
           "toleranceStar1Ms": 260,
           "toleranceStar2Ms": 130,
-          "toleranceStar3Ms": 16,
+          "toleranceStar3Ms": 45,
           "gimmickType": "BlurGlitch",
           "guideText": "5초 이후 숫자가 흐릿하게 깨집니다. 마지막 2초의 시각 교란에 휘둘리지 마세요."
         },
@@ -170,8 +170,8 @@
           "targetDurationMs": 8000,
           "blindStartMs": 0,
           "toleranceStar1Ms": 130,
-          "toleranceStar2Ms": 60,
-          "toleranceStar3Ms": 10,
+          "toleranceStar2Ms": 75,
+          "toleranceStar3Ms": 40,
           "gimmickType": "TotalDarkness",
           "guideText": "첫 완전 암전 보스입니다. 숫자 없이 8초를 마음속 메트로놈으로 세어 보세요."
         },
@@ -182,7 +182,7 @@
           "blindStartMs": 4000,
           "toleranceStar1Ms": 650,
           "toleranceStar2Ms": 320,
-          "toleranceStar3Ms": 80,
+          "toleranceStar3Ms": 120,
           "gimmickType": "None",
           "guideText": "완전 암전 뒤의 회복 구간입니다. 4초를 편하게 보며 감각을 정리하세요."
         },
@@ -193,7 +193,7 @@
           "blindStartMs": 6500,
           "toleranceStar1Ms": 230,
           "toleranceStar2Ms": 115,
-          "toleranceStar3Ms": 14,
+          "toleranceStar3Ms": 40,
           "gimmickType": "GhostTrail",
           "guideText": "6.5초 이후 숫자에 잔상이 남습니다. 겹쳐 보이는 흔적보다 현재 흐름을 따라가세요."
         },
@@ -204,7 +204,7 @@
           "blindStartMs": 9000,
           "toleranceStar1Ms": 200,
           "toleranceStar2Ms": 100,
-          "toleranceStar3Ms": 12,
+          "toleranceStar3Ms": 40,
           "gimmickType": "None",
           "guideText": "기믹 없이 9초를 맞추는 정리 구간입니다. 길어진 호흡을 안정적으로 유지하세요."
         },
@@ -215,7 +215,7 @@
           "blindStartMs": 5000,
           "toleranceStar1Ms": 180,
           "toleranceStar2Ms": 90,
-          "toleranceStar3Ms": 11,
+          "toleranceStar3Ms": 40,
           "gimmickType": "Blind",
           "guideText": "긴 목표 시간과 블라인드가 만납니다. 5초까지 잡은 박자를 남은 시간까지 유지하세요."
         },
@@ -225,8 +225,8 @@
           "targetDurationMs": 10000,
           "blindStartMs": 0,
           "toleranceStar1Ms": 100,
-          "toleranceStar2Ms": 45,
-          "toleranceStar3Ms": 8,
+          "toleranceStar2Ms": 70,
+          "toleranceStar3Ms": 35,
           "gimmickType": "TotalDarkness",
           "guideText": "월드 2 최종 보스입니다. 처음부터 끝까지 보이지 않는 10초를 정복하세요."
         }
@@ -243,7 +243,7 @@
           "blindStartMs": 3000,
           "toleranceStar1Ms": 800,
           "toleranceStar2Ms": 400,
-          "toleranceStar3Ms": 120,
+          "toleranceStar3Ms": 160,
           "gimmickType": "None",
           "guideText": "마지막 월드에 들어가기 전 숨을 고르는 보너스 스테이지입니다."
         },
@@ -254,7 +254,7 @@
           "blindStartMs": 4500,
           "toleranceStar1Ms": 300,
           "toleranceStar2Ms": 150,
-          "toleranceStar3Ms": 18,
+          "toleranceStar3Ms": 45,
           "gimmickType": "Shake",
           "guideText": "4.5초 이후 숫자가 흔들립니다. 흔들리는 화면보다 손끝의 박자를 믿어보세요."
         },
@@ -265,7 +265,7 @@
           "blindStartMs": 9000,
           "toleranceStar1Ms": 270,
           "toleranceStar2Ms": 135,
-          "toleranceStar3Ms": 16,
+          "toleranceStar3Ms": 40,
           "gimmickType": "None",
           "guideText": "기믹 없이 9초를 맞춥니다. 앞선 흔들림을 지나 다시 기준 박자를 회복하세요."
         },
@@ -276,7 +276,7 @@
           "blindStartMs": 4000,
           "toleranceStar1Ms": 240,
           "toleranceStar2Ms": 120,
-          "toleranceStar3Ms": 14,
+          "toleranceStar3Ms": 40,
           "gimmickType": "BlurGlitch",
           "guideText": "4초 이후 시각 왜곡이 시작됩니다. 흐릿해지는 숫자 속에서도 6초 감각을 붙잡으세요."
         },
@@ -286,8 +286,8 @@
           "targetDurationMs": 10000,
           "blindStartMs": 0,
           "toleranceStar1Ms": 110,
-          "toleranceStar2Ms": 50,
-          "toleranceStar3Ms": 8,
+          "toleranceStar2Ms": 65,
+          "toleranceStar3Ms": 35,
           "gimmickType": "TotalDarkness",
           "guideText": "중간 보스입니다. 완전 암전 속에서 10초를 다시 증명하세요."
         },
@@ -298,7 +298,7 @@
           "blindStartMs": 2000,
           "toleranceStar1Ms": 900,
           "toleranceStar2Ms": 450,
-          "toleranceStar3Ms": 150,
+          "toleranceStar3Ms": 180,
           "gimmickType": "None",
           "guideText": "최종권 직전의 보너스입니다. 손끝을 풀고 마지막 관문을 준비하세요."
         },
@@ -308,8 +308,8 @@
           "targetDurationMs": 9000,
           "blindStartMs": 6000,
           "toleranceStar1Ms": 150,
-          "toleranceStar2Ms": 75,
-          "toleranceStar3Ms": 8,
+          "toleranceStar2Ms": 70,
+          "toleranceStar3Ms": 35,
           "gimmickType": "GhostTrail",
           "guideText": "6초 이후 숫자 잔상이 남습니다. 뒤따라오는 흔적을 무시하고 현재 박자를 유지하세요."
         },
@@ -319,8 +319,8 @@
           "targetDurationMs": 11000,
           "blindStartMs": 11000,
           "toleranceStar1Ms": 120,
-          "toleranceStar2Ms": 60,
-          "toleranceStar3Ms": 6,
+          "toleranceStar2Ms": 65,
+          "toleranceStar3Ms": 35,
           "gimmickType": "None",
           "guideText": "기믹 없이 11초를 맞추는 고난도 회복 구간입니다. 긴장 대신 일정한 호흡에 집중하세요."
         },
@@ -330,8 +330,8 @@
           "targetDurationMs": 12000,
           "blindStartMs": 7000,
           "toleranceStar1Ms": 90,
-          "toleranceStar2Ms": 45,
-          "toleranceStar3Ms": 5,
+          "toleranceStar2Ms": 60,
+          "toleranceStar3Ms": 35,
           "gimmickType": "Pulse",
           "guideText": "7초 이후 숫자가 맥동합니다. 커졌다 작아지는 리듬에 끌려가지 말고 12초를 차분히 통과하세요."
         },
@@ -341,8 +341,8 @@
           "targetDurationMs": 10000,
           "blindStartMs": 4000,
           "toleranceStar1Ms": 60,
-          "toleranceStar2Ms": 25,
-          "toleranceStar3Ms": 3,
+          "toleranceStar2Ms": 50,
+          "toleranceStar3Ms": 30,
           "gimmickType": "ComplexGlitch",
           "guideText": "최종 보스입니다. 4초 이후 흔들림, 흐림, 잔상이 함께 몰려옵니다. 10.000초에 가장 가까운 순간을 붙잡으세요."
         }

@@ -1,0 +1,31 @@
+[Unit]
+Description=Timing QA release candidate smoke server
+After=network-online.target redis-server.service
+Wants=network-online.target redis-server.service
+
+[Service]
+Type=simple
+User=timing
+Group=timing
+WorkingDirectory=/opt/timing/candidate-qa/app
+EnvironmentFile=/etc/timing/qa-secrets.env
+EnvironmentFile=/opt/timing/candidate-qa/candidate.env
+ExecStartPre=/usr/bin/test -x /opt/timing/candidate-qa/app/Timing.Server
+ExecStart=/opt/timing/candidate-qa/app/Timing.Server --urls http://127.0.0.1:5093
+Restart=no
+TimeoutStartSec=30
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+UMask=0027
+LimitNOFILE=65536

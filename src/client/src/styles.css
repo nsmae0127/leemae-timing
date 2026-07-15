@@ -15,6 +15,7 @@
 html, body, #root {
   min-height: 100%;
   margin: 0;
+  overscroll-behavior: none;
   background: #090a10;
   --distance: 1.25rem;
   --radius: 1px;
@@ -37,6 +38,19 @@ button {
 button:disabled { 
   cursor: not-allowed; 
   opacity: 0.45; 
+}
+
+:where(button, [href], [tabindex]):focus-visible {
+  outline: 2px solid #5ee7ff;
+  outline-offset: 3px;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Claymorphic 3D Card Themes */
@@ -404,6 +418,14 @@ button:disabled {
   z-index: 5;
 }
 
+.result-stopwatch-lcd {
+  padding: 1.25rem 0.5rem;
+}
+
+.result-lcd-digits {
+  font-size: clamp(1.5rem, 7.5vw, 2.125rem);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { 
     scroll-behavior: auto !important; 
@@ -474,4 +496,91 @@ button:disabled {
   background: linear-gradient(135deg, #181a26 0%, #0a0b12 100%);
   border-width: 3px;
   border-style: solid;
+}
+
+@media (max-width: 359px) {
+  .clay-stopwatch-outer {
+    width: 14.25rem;
+    height: 14.25rem;
+  }
+
+  .card-container {
+    width: min(15rem, calc(100vw - 2.5rem));
+  }
+}
+
+@media (max-height: 650px) {
+  .clay-stopwatch-outer {
+    width: 12.75rem;
+    height: 12.75rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .clay-stopwatch-body {
+    border-radius: 4.25rem;
+    border-width: 5px;
+    padding: 0.85rem;
+  }
+
+  .stopwatch-face {
+    top: 0.8rem;
+    transform: scale(0.8);
+  }
+
+  .stopwatch-lcd {
+    margin-top: 1.75rem;
+    border-width: 4px;
+    border-radius: 1.15rem;
+  }
+
+  .result-stopwatch-lcd {
+    width: 96%;
+    padding: 0.6rem 0.25rem;
+  }
+
+  .result-lcd-digits {
+    font-size: 1.5rem;
+  }
+
+  .result-scroll {
+    padding-top: 0.5rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .result-stars {
+    height: 1.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .result-stats {
+    margin-top: 0.75rem;
+  }
+
+  .card-container {
+    width: min(13.5rem, calc(100vw - 3rem));
+    height: 19rem;
+  }
+
+  .card-face {
+    border-radius: 1.5rem;
+    padding: 1rem;
+  }
+
+  .title-unlock-dialog {
+    justify-content: flex-start;
+  }
+
+  .title-unlock-dialog h2 {
+    margin-top: -1.5rem;
+    font-size: 1.25rem;
+  }
+
+  .title-unlock-dialog #title-unlock-description {
+    margin-bottom: 0.65rem;
+  }
+
+  .title-card-actions {
+    min-height: 3rem;
+    margin-top: 0.75rem;
+  }
 }

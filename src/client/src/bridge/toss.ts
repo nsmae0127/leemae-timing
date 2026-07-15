@@ -1,16 +1,20 @@
-import { getOperationalEnvironment, getUserKeyForGame, share } from "@apps-in-toss/web-framework";
+import { appLogin, share } from "@apps-in-toss/web-framework";
 
 const developmentUserKey = "timing.developmentUserId";
 const randomAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
-export type AppsInTossRuntime = "toss" | "sandbox" | "browser";
-
-type AppsInTossGameUserKeyToken = {
-  scheme: "appsInTossGameUserKey";
-  hash: string;
-  runtime: AppsInTossRuntime;
-  issuedAtUnixMs: number;
+type AppsInTossLoginToken = {
+  scheme: "appsInTossLogin";
+  authorizationCode: string;
+  referrer: "DEFAULT" | "SANDBOX";
 };
+
+export class TossLoginError extends Error {
+  constructor(message: string, readonly retryable: boolean) {
+    super(message);
+    this.name = "TossLoginError";
+  }
+}
 
 type AppsInTossWindow = Window &
   typeof globalThis & {
@@ -24,64 +28,81 @@ export function isAppsInTossWebView(): boolean {
   return typeof (window as AppsInTossWindow).ReactNativeWebView?.postMessage === "function";
 }
 
-export function getAppsInTossRuntime(): AppsInTossRuntime {
-  if (!isAppsInTossWebView()) return "browser";
-
-  try {
-    return getOperationalEnvironment();
-  } catch {
-    return "browser";
-  }
-}
-
 export async function createAuthenticationToken(): Promise<string> {
-  if (import.meta.env.VITE_DEV_AUTH_TOKEN) {
-    return import.meta.env.VITE_DEV_AUTH_TOKEN;
-  }
-
   if (import.meta.env.VITE_AUTH_MODE === "toss") {
-    return createAppsInTossGameUserKeyToken();
+    if (import.meta.env.VITE_DEV_AUTH_TOKEN?.trim()) {
+      throw new TossLoginError("운영 빌드에서는 개발 인증 토큰을 사용할 수 없습니다.", false);
+    }
+    return createAppsInTossLoginToken();
   }
 
-  let userId = localStorage.getItem(developmentUserKey);
+  const developmentToken = import.meta.env.VITE_DEV_AUTH_TOKEN?.trim();
+  if (developmentToken) {
+    return developmentToken;
+  }
+
+  let userId = readLocalStorage(developmentUserKey);
   if (!userId) {
     userId = `web-${createRandomId(12)}`;
-    localStorage.setItem(developmentUserKey, userId);
+    writeLocalStorage(developmentUserKey, userId);
   }
 
   return `dev:${userId}`;
 }
 
-async function createAppsInTossGameUserKeyToken(): Promise<string> {
+async function createAppsInTossLoginToken(): Promise<string> {
   if (!isAppsInTossWebView()) {
-    throw new Error("토스 사용자 인증은 앱인토스 WebView 안에서만 사용할 수 있습니다.");
+    throw new TossLoginError("토스 로그인은 앱인토스 WebView 안에서만 사용할 수 있습니다.", false);
   }
 
-  const result = await getUserKeyForGame();
-  if (!result) {
-    throw new Error("토스 앱 버전이 낮아 사용자 식별키를 받을 수 없습니다. 토스 앱 업데이트가 필요합니다.");
+  let result: Awaited<ReturnType<typeof appLogin>>;
+  try {
+    result = await appLogin();
+  } catch (error) {
+    if (isLoginCancellation(error)) {
+      throw new TossLoginError("토스 로그인이 취소되었습니다. 다시 시도해 주세요.", false);
+    }
+    throw new TossLoginError("토스 로그인에 실패했습니다. 네트워크 상태를 확인하고 다시 시도해 주세요.", true);
   }
 
-  if (result === "INVALID_CATEGORY") {
-    throw new Error("앱인토스 콘솔에서 게임 카테고리 설정을 확인해 주세요.");
+  const authorizationCode = result.authorizationCode?.trim();
+  if (!authorizationCode || authorizationCode.length > 2_048) {
+    throw new TossLoginError("토스 로그인 응답이 올바르지 않습니다. 다시 로그인해 주세요.", false);
   }
 
-  if (result === "ERROR") {
-    throw new Error("토스 사용자 식별키를 가져오지 못했습니다.");
+  if (result.referrer !== "DEFAULT" && result.referrer !== "SANDBOX") {
+    throw new TossLoginError("토스 로그인 환경 정보를 확인하지 못했습니다.", false);
   }
 
-  if (result.type !== "HASH" || result.hash.trim().length === 0) {
-    throw new Error("토스 사용자 식별키 응답이 올바르지 않습니다.");
-  }
-
-  const token: AppsInTossGameUserKeyToken = {
-    scheme: "appsInTossGameUserKey",
-    hash: result.hash,
-    runtime: getAppsInTossRuntime(),
-    issuedAtUnixMs: Date.now(),
+  const token: AppsInTossLoginToken = {
+    scheme: "appsInTossLogin",
+    authorizationCode,
+    referrer: result.referrer,
   };
 
   return JSON.stringify(token);
+}
+
+function isLoginCancellation(error: unknown): boolean {
+  const candidate = error as { code?: unknown; message?: unknown } | null;
+  const value = `${candidate?.code ?? ""} ${candidate?.message ?? ""}`.toLowerCase();
+  return value.includes("cancel") || value.includes("취소") || value.includes("user_abort");
+}
+
+function readLocalStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalStorage(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Embedded/private contexts can disable storage; the generated ID remains valid for this session.
+  }
 }
 
 export async function shareResult(scoreMs: number, rank?: number): Promise<void> {
@@ -89,8 +110,12 @@ export async function shareResult(scoreMs: number, rank?: number): Promise<void>
   await shareMessage(withShareUrl(`타이밍에서 ${scoreMs.toFixed(3)}ms 오차를 기록했어요.${rankText}`));
 }
 
+export function isShareTicketRewardEnabled(): boolean {
+  return import.meta.env.VITE_AUTH_MODE === "development";
+}
+
 export async function shareForTicketReward(): Promise<string> {
-  if (import.meta.env.VITE_AUTH_MODE === "toss") {
+  if (!isShareTicketRewardEnabled()) {
     throw new Error("운영 공유 보상은 서버 검증 콜백 연동 후 활성화해야 합니다.");
   }
 
@@ -99,7 +124,7 @@ export async function shareForTicketReward(): Promise<string> {
 }
 
 export function createDevelopmentShareReceipt(): string {
-  if (import.meta.env.VITE_AUTH_MODE === "toss") {
+  if (!isShareTicketRewardEnabled()) {
     throw new Error("운영 공유 보상은 서버 검증 콜백 연동 후 활성화해야 합니다.");
   }
 

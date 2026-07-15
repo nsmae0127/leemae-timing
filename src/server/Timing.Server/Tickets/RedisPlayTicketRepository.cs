@@ -14,19 +14,35 @@ public sealed class RedisPlayTicketRepository(
 
     private const string ConsumeScript = """
         local current = redis.call('GET', KEYS[1])
+        local ranked = redis.call('GET', KEYS[2])
         if not current then
             current = tonumber(ARGV[1])
+            if not ranked then
+                ranked = current
+            end
         else
             current = tonumber(current)
+            -- Existing deployments did not track ranked quota. Fail closed for the
+            -- remainder of that business day rather than granting extra ranked attempts.
+            if not ranked then
+                ranked = 0
+            end
         end
+        ranked = tonumber(ranked)
 
         if current <= 0 then
-            return {0, 0}
+            return {0, 0, ranked, 0}
         end
 
         local remaining = current - 1
+        local isRanked = 0
+        if ranked > 0 then
+            ranked = ranked - 1
+            isRanked = 1
+        end
         redis.call('SET', KEYS[1], remaining, 'EX', ARGV[2])
-        return {1, remaining}
+        redis.call('SET', KEYS[2], ranked, 'EX', ARGV[2])
+        return {1, remaining, ranked, isRanked}
         """;
 
     private const string GrantShareScript = """
@@ -58,27 +74,28 @@ public sealed class RedisPlayTicketRepository(
 
     private const string GrantStageStarMilestoneScript = """
         local current = redis.call('GET', KEYS[1])
+        local ranked = redis.call('GET', KEYS[3])
         if not current then
             current = tonumber(ARGV[1])
+            if not ranked then
+                ranked = current
+                redis.call('SET', KEYS[3], ranked, 'EX', ARGV[3])
+            end
         else
             current = tonumber(current)
+            if not ranked then
+                ranked = 0
+                redis.call('SET', KEYS[3], ranked, 'EX', ARGV[3])
+            end
         end
 
         local bonusCount = tonumber(redis.call('GET', KEYS[2]) or '0')
-        local previousStageStars = tonumber(redis.call('GET', KEYS[3]) or '0')
-        local stageStars = tonumber(ARGV[2])
-        local totalStars = tonumber(redis.call('GET', KEYS[4]) or '0')
-
-        if stageStars > previousStageStars then
-            local delta = stageStars - previousStageStars
-            redis.call('SET', KEYS[3], stageStars)
-            totalStars = tonumber(redis.call('INCRBY', KEYS[4], delta))
-        end
+        local totalStars = tonumber(ARGV[2])
 
         local thresholdCount = tonumber(ARGV[4])
         for i = 1, thresholdCount do
             local threshold = tonumber(ARGV[4 + i])
-            local milestoneKey = KEYS[4 + i]
+            local milestoneKey = KEYS[3 + i]
             if totalStars < threshold then
                 return {2, current, bonusCount, totalStars, 0}
             end
@@ -102,12 +119,26 @@ public sealed class RedisPlayTicketRepository(
         {
             var database = await GetDatabaseAsync(cancellationToken);
             var values = await database.StringGetAsync(
-                    [RemainingKey(userId, dayId), BonusKey(userId, dayId)])
+                    [
+                        RemainingKey(userId, dayId),
+                        BonusKey(userId, dayId),
+                        RankedRemainingKey(userId, dayId),
+                    ])
                 .WaitAsync(OperationTimeout, cancellationToken);
 
+            var remaining = values[0].HasValue
+                ? (int)values[0]
+                : options.Value.DailyBaseTickets;
+            var rankedRemaining = values[2].HasValue
+                ? (int)values[2]
+                : values[0].HasValue
+                    ? 0
+                    : options.Value.DailyBaseTickets;
+
             return new PlayTicketState(
-                RemainingTickets: values[0].HasValue ? (int)values[0] : options.Value.DailyBaseTickets,
-                ShareBonusTicketsGrantedToday: values[1].HasValue ? (int)values[1] : 0);
+                RemainingTickets: remaining,
+                ShareBonusTicketsGrantedToday: values[1].HasValue ? (int)values[1] : 0,
+                RankedAttemptsRemaining: rankedRemaining);
         }
         catch (Exception exception) when (IsDependencyFailure(exception, cancellationToken))
         {
@@ -125,7 +156,7 @@ public sealed class RedisPlayTicketRepository(
             var database = await GetDatabaseAsync(cancellationToken);
             var result = await database.ScriptEvaluateAsync(
                     ConsumeScript,
-                    [RemainingKey(userId, dayId)],
+                    [RemainingKey(userId, dayId), RankedRemainingKey(userId, dayId)],
                     [options.Value.DailyBaseTickets, RetentionSeconds])
                 .WaitAsync(OperationTimeout, cancellationToken);
             var values = (RedisResult[]?)result ??
@@ -133,7 +164,8 @@ public sealed class RedisPlayTicketRepository(
 
             return new PlayTicketConsumption(
                 Consumed: (long)values[0] == 1,
-                RemainingTickets: checked((int)(long)values[1]));
+                RemainingTickets: checked((int)(long)values[1]),
+                IsRankedAttempt: (long)values[3] == 1);
         }
         catch (Exception exception) when (IsDependencyFailure(exception, cancellationToken))
         {
@@ -180,8 +212,7 @@ public sealed class RedisPlayTicketRepository(
     public async Task<StageStarMilestoneTicketGrant> GrantStageStarMilestoneBonusAsync(
         string userId,
         string dayId,
-        int stageId,
-        int stageStars,
+        int totalStars,
         IReadOnlyList<int> thresholds,
         CancellationToken cancellationToken)
     {
@@ -193,8 +224,7 @@ public sealed class RedisPlayTicketRepository(
             {
                 RemainingKey(userId, dayId),
                 BonusKey(userId, dayId),
-                StageStarsKey(userId, stageId),
-                TotalStarsKey(userId),
+                RankedRemainingKey(userId, dayId),
             };
             keys.AddRange(orderedThresholds.Select(
                 threshold => (RedisKey)StarMilestoneRewardKey(userId, threshold)));
@@ -202,7 +232,7 @@ public sealed class RedisPlayTicketRepository(
             var values = new List<RedisValue>
             {
                 options.Value.DailyBaseTickets,
-                stageStars,
+                totalStars,
                 RetentionSeconds,
                 orderedThresholds.Length,
             };
@@ -238,17 +268,14 @@ public sealed class RedisPlayTicketRepository(
     private string BonusKey(string userId, string dayId) =>
         $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:{dayId}:share-count";
 
+    private string RankedRemainingKey(string userId, string dayId) =>
+        $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:{dayId}:ranked-remaining";
+
     private string ReceiptKey(string userId, string dayId, string receiptId)
     {
         var receiptHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(receiptId)));
         return $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:{dayId}:share-receipt:{receiptHash}";
     }
-
-    private string StageStarsKey(string userId, int stageId) =>
-        $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:stage-stars:{stageId}";
-
-    private string TotalStarsKey(string userId) =>
-        $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:star-total";
 
     private string StarMilestoneRewardKey(string userId, int threshold) =>
         $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:star-milestone:{threshold}";

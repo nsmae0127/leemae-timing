@@ -36,6 +36,8 @@ export function TimingGame() {
   const previousGimmickActiveRef = useRef(false);
   const previousBlindRef = useRef(false);
   const previousTicketsRef = useRef<number | undefined>(undefined);
+  const stopTriggeredRef = useRef(false);
+  const lastConnectionErrorToastRef = useRef<string | null>(null);
 
   const showToast = (message: string) => {
     setToastMessage(message);
@@ -82,10 +84,19 @@ export function TimingGame() {
 
   useEffect(() => {
     if (game.error) {
+      lastConnectionErrorToastRef.current = game.error;
       showToast(game.error);
       playSound("error");
     }
   }, [game.error, playSound]);
+
+  useEffect(() => {
+    if (!game.connected || !game.clockSynchronized || game.error) return;
+    setToastMessage(current =>
+      current === lastConnectionErrorToastRef.current ? null : current,
+    );
+    lastConnectionErrorToastRef.current = null;
+  }, [game.clockSynchronized, game.connected, game.error]);
 
   const currentStage = useMemo(() => {
     for (const w of game.worlds) {
@@ -139,11 +150,13 @@ export function TimingGame() {
     game.startRound();
   };
 
-  const handleStopRound = () => {
+  const handleStopRound = useCallback(() => {
+    if (stopTriggeredRef.current || game.gameState !== "PLAYING") return;
+    stopTriggeredRef.current = true;
     activateAudio();
     playSound("stop");
     game.stopRound();
-  };
+  }, [activateAudio, game, playSound]);
 
   const handleSelectMode = useCallback((mode: "ranking" | "story") => {
     activateAudio();
@@ -158,17 +171,44 @@ export function TimingGame() {
   const currentProgressStageNumber = totalStageCount > 0
     ? Math.min(Math.max(game.currentStageId - 100, 1), totalStageCount)
     : Math.max(game.currentStageId - 100, 1);
+  const remainingTickets = game.bootstrap?.playerState.remainingTickets ?? 0;
+  const rankedAttemptsRemaining = game.bootstrap?.playerState.rankedAttemptsRemaining ?? remainingTickets;
+  const isServerReady = game.connected && game.clockSynchronized;
+  const isPracticeAttempt = game.gameMode === "ranking" &&
+    rankedAttemptsRemaining <= 0 && remainingTickets > 0;
+
+  const rankingSummary = useMemo(() => {
+    const player = game.bootstrap?.playerState;
+    if (!player) return { value: "기록 없음", rank: undefined as number | null | undefined };
+
+    switch (activeRankTab) {
+      case "daily":
+        return {
+          value: typeof player.personalBestScoreMs === "number"
+            ? `${Math.round(player.personalBestScoreMs)}ms`
+            : "기록 없음",
+          rank: player.leaderboardRank,
+        };
+      case "weekly":
+        return { value: `${Math.round(player.weeklyPoints)}pt`, rank: player.weeklyPointRank };
+      case "monthly":
+        return { value: `${Math.round(player.monthlyPoints)}pt`, rank: player.monthlyPointRank };
+      case "alltime":
+        return { value: `${Math.round(player.alltimePoints)}pt`, rank: player.alltimePointRank };
+    }
+  }, [activeRankTab, game.bootstrap?.playerState]);
 
   const onBack = 
     game.gameState === "STORY_SELECT" ? game.goHome :
     game.gameState === "READY" ? (game.gameMode === "story" ? game.goStorySelect : game.goHome) :
-    game.gameState === "RANKING" ? game.goHome :
+    game.gameState === "RANKING" ? game.closeRanking :
     game.gameState === "RESULT" ? game.goHome :
     undefined;
 
   useEffect(() => {
     if (previousGameStateRef.current !== game.gameState) {
       if (game.gameState === "PLAYING") {
+        stopTriggeredRef.current = false;
         playSound("roundStart");
       }
       previousGameStateRef.current = game.gameState;
@@ -207,8 +247,8 @@ export function TimingGame() {
     <div className="mx-auto flex min-h-dvh w-full max-w-md select-none flex-col overflow-hidden bg-transparent text-white relative">
       
       {/* AUTHORITATIVE HEADER (TDS Style) */}
-      <header className="flex items-center justify-between px-5 pb-3 pt-[max(1rem,env(safe-area-inset-top))] text-sm z-30 border-b border-white/5">
-        <div className="flex items-center gap-2 font-bold text-slate-200">
+      <header className="app-header z-30 flex items-center justify-between gap-2 border-b border-white/5 px-3 pb-3 pt-[max(1rem,env(safe-area-inset-top))] text-sm min-[360px]:px-5">
+        <div className="flex min-w-0 items-center gap-1.5 font-bold text-slate-200 min-[360px]:gap-2">
           {onBack ? (
             <button 
               onClick={() => {
@@ -216,12 +256,16 @@ export function TimingGame() {
                 onBack();
               }}
               aria-label="뒤로 가기" 
-              className="mr-1 h-11 w-11 rounded-full bg-white/5 border border-white/8 flex items-center justify-center font-bold text-lg hover:bg-white/10 active:scale-90 transition-all cursor-pointer"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/8 bg-white/5 text-lg font-bold transition-all hover:bg-white/10 active:scale-90 min-[360px]:mr-1 cursor-pointer"
             >
               ←
             </button>
           ) : (
-            <span className={`h-2 w-2 rounded-full ${game.connected ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]" : "animate-pulse bg-amber-400"}`} />
+            <span
+              role="status"
+              aria-label={isServerReady ? "서버 연결됨" : "서버 연결 중"}
+              className={`h-2 w-2 shrink-0 rounded-full ${isServerReady ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]" : "animate-pulse bg-amber-400"}`}
+            />
           )}
           
           <button
@@ -233,14 +277,15 @@ export function TimingGame() {
               }
             }}
             disabled={game.gameState === "PLAYING" || game.gameState === "STARTING" || game.gameState === "CALCULATING"}
-            className="flex min-h-11 items-center gap-1.5 rounded-full bg-white/5 px-3.5 py-2 border border-white/8 hover:bg-white/10 active:scale-95 transition-all text-xs font-black cursor-pointer"
+            aria-label={`칭호 도감 열기, 현재 칭호 ${game.equippedTitle}`}
+            className="flex min-h-11 min-w-11 max-w-[9.5rem] items-center justify-center gap-1.5 rounded-full border border-white/8 bg-white/5 px-0 py-2 text-xs font-black transition-all hover:bg-white/10 active:scale-95 min-[360px]:justify-start min-[360px]:px-3.5 cursor-pointer"
             style={{ color: game.getTitleColor(game.equippedTitle) }}
           >
             <span>✨</span>
-            <span className="max-w-[100px] truncate">{game.equippedTitle}</span>
+            <span className="sr-only min-[360px]:not-sr-only min-[360px]:max-w-[100px] min-[360px]:truncate">{game.equippedTitle}</span>
           </button>
         </div>
-        <div className="flex gap-2">
+        <div className="flex shrink-0 gap-1 min-[360px]:gap-2">
           <button
             onClick={toggleSound}
             aria-label={soundEnabled ? "사운드 끄기" : "사운드 켜기"}
@@ -252,9 +297,10 @@ export function TimingGame() {
             <button
               onClick={() => {
                 playSound("tap");
-                showToast("랭킹전 티켓");
+                showToast(`플레이 ${remainingTickets}장 · 랭킹 반영 ${rankedAttemptsRemaining}회`);
               }}
-              className="clay-card-dark flex min-h-11 items-center gap-1 rounded-full px-3.5 py-2 font-semibold text-xs border border-white/8 shadow-sm hover:bg-white/5 active:scale-95 transition-all cursor-pointer"
+              aria-label={`플레이 티켓 ${remainingTickets}장, 랭킹 반영 기회 ${rankedAttemptsRemaining}회`}
+              className="clay-card-dark flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border border-white/8 px-2 py-2 text-xs font-semibold shadow-sm transition-all hover:bg-white/5 active:scale-95 min-[360px]:px-3.5 cursor-pointer"
             >
               <span>🎟️</span>
               <span>{game.bootstrap?.playerState.remainingTickets ?? 0}</span>
@@ -265,7 +311,9 @@ export function TimingGame() {
                   initial={{ opacity: 0, y: 4, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 4, scale: 0.95 }}
-                  className="absolute right-0 top-full mt-2 z-50 bg-slate-900/95 border border-white/10 px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold text-[#5ee7ff] shadow-xl backdrop-blur-sm whitespace-nowrap pointer-events-none"
+                  role="status"
+                  aria-live="polite"
+                  className="absolute right-0 top-full z-50 mt-2 w-max max-w-[min(18rem,calc(100vw-1.5rem))] rounded-xl border border-white/10 bg-slate-900/95 px-3 py-2 text-right text-xs font-extrabold leading-relaxed text-[#5ee7ff] shadow-xl backdrop-blur-sm pointer-events-none"
                 >
                   <div className="absolute right-4 -top-1 w-2 h-2 bg-slate-900 border-t border-l border-white/10 rotate-45" />
                   {toastMessage}
@@ -281,7 +329,8 @@ export function TimingGame() {
               game.loadLeaderboard("daily");
               game.openRanking();
             }}
-            className="clay-card-dark flex min-h-11 items-center gap-1 rounded-full px-3.5 py-2 font-semibold text-xs border border-white/8 shadow-sm hover:bg-white/5 transition-all cursor-pointer"
+            aria-label={`랭킹 열기, 현재 일일 순위 ${game.bootstrap?.playerState.leaderboardRank ?? "없음"}`}
+            className="clay-card-dark flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border border-white/8 px-2 py-2 text-xs font-semibold shadow-sm transition-all hover:bg-white/5 min-[360px]:px-3.5 cursor-pointer"
           >
             <span className="text-[#ffd166]">#</span>
             <span>{game.bootstrap?.playerState.leaderboardRank ?? "-"}</span>
@@ -289,14 +338,49 @@ export function TimingGame() {
         </div>
       </header>
 
-      <section className="relative flex min-h-0 flex-1 flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      {!isServerReady && (
+        <div
+          className="mx-3 mt-2 flex items-center gap-3 rounded-2xl border border-amber-300/20 bg-amber-300/[0.08] px-3 py-2.5 min-[360px]:mx-5"
+          role={game.connectionState === "offline" ? "alert" : "status"}
+          aria-live="polite"
+        >
+          <span className="text-lg" aria-hidden="true">
+            {game.connectionState === "offline" ? "📡" : "⏳"}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-extrabold text-white">
+              {game.connectionState === "reconnecting"
+                ? "서버에 다시 연결하고 있어요"
+                : game.connectionState === "offline"
+                ? "서버 연결이 끊겼어요"
+                : "게임 시작 준비 중이에요"}
+            </p>
+            <p className="mt-0.5 text-xs leading-relaxed text-amber-100/70">
+              {game.connectionState === "offline"
+                ? "네트워크를 확인한 뒤 다시 시도해 주세요."
+                : "연결과 서버 시간 동기화가 끝나면 바로 시작할 수 있어요."}
+            </p>
+          </div>
+          {(game.connectionState === "offline" || game.connectionState === "reconnecting") && (
+            <button
+              type="button"
+              onClick={game.retryConnection}
+              className="min-h-11 shrink-0 rounded-xl border border-white/15 bg-white/10 px-3 text-xs font-extrabold text-white transition active:scale-95"
+            >
+              재시도
+            </button>
+          )}
+        </div>
+      )}
+
+      <section className="relative flex min-h-0 flex-1 flex-col px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] min-[360px]:px-5">
         <AnimatePresence mode="wait">
           
           {/* HOME STATE VIEWPORT */}
           {game.gameState === "HOME" && (
             <HomeScreen
               key="home"
-              rank={game.bootstrap?.playerState.leaderboardRank}
+              rank={game.bootstrap?.playerState.leaderboardRank ?? undefined}
               currentStageNumber={currentProgressStageNumber}
               onSelectMode={handleSelectMode}
             />
@@ -324,14 +408,14 @@ export function TimingGame() {
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
-              className="flex flex-1 flex-col justify-between py-6 h-full"
+              className="flex h-full min-h-0 flex-1 flex-col justify-between overflow-y-auto overscroll-contain py-4 min-[380px]:py-6"
             >
               {/* LCD target display & Info Card */}
               <div className="text-center flex-1 flex flex-col justify-center items-center py-4">
                 <StopwatchLCD
                   targetText="목표"
                   timerText={targetText}
-                  subText="준비!"
+                  subText={game.gameState === "STARTING" ? "시작 신호 대기" : isServerReady ? "준비!" : "연결 확인 중"}
                   isGlow
                   glowColorClass="timer-glow text-white"
                 />
@@ -345,7 +429,7 @@ export function TimingGame() {
                       {currentStage.guideText}
                     </p>
                     {currentStageHasGimmick && currentStage && (
-                      <span className="inline-block mt-3 text-[9px] font-extrabold uppercase bg-red-500/10 text-red-300 border border-red-500/20 px-2.5 py-0.5 rounded-full tracking-wider animate-pulse">
+                      <span className="inline-block mt-3 rounded-full border border-red-500/20 bg-red-500/10 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-red-300">
                         ⚠️ {currentStageGimmickName} : {isBlindGimmick(currentStage.gimmickType)
                           ? `${currentStageGimmickStartText} 후 숫자 가려짐`
                           : `${currentStageGimmickStartText}부터 발동`}
@@ -361,16 +445,24 @@ export function TimingGame() {
                       오늘의 목표는 {targetText}입니다.<br />
                       {dailyChallenge?.description ?? "마지막 3초 구간에서 숫자가 가려집니다."}
                     </p>
-                    <span className={`inline-block mt-3 text-[9px] font-extrabold uppercase px-2.5 py-0.5 rounded-full animate-pulse ${getDailyGimmickBadgeClass(dailyChallenge?.gimmickType)}`}>
+                    <span className={`inline-block mt-3 text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full ${getDailyGimmickBadgeClass(dailyChallenge?.gimmickType)}`}>
                       {dailyChallenge?.title ?? "블라인드"} : {(dailyGimmickStartMs / 1000).toFixed(1)}초부터 발동
                     </span>
+                    <p className="mt-3 text-xs font-bold text-slate-300">
+                      랭킹 반영 {rankedAttemptsRemaining}회 · 전체 플레이 {remainingTickets}장
+                    </p>
+                    {isPracticeAttempt && (
+                      <p className="mx-auto mt-2 max-w-[17rem] rounded-xl border border-sky-300/20 bg-sky-300/[0.08] px-3 py-2 text-xs leading-relaxed text-sky-100">
+                        남은 티켓은 연습용이에요. 기록과 업적은 남지만 오늘 순위에는 반영되지 않아요.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
 
               {/* Main Action trigger button */}
               <div className="space-y-4">
-                {game.gameMode === "ranking" && (game.bootstrap?.playerState.remainingTickets ?? 0) <= 0 ? (
+                {game.gameMode === "ranking" && (game.bootstrap?.playerState.remainingTickets ?? 0) <= 0 && game.canClaimShareTicket ? (
                   <motion.button
                     whileTap={{ scale: 0.96 }}
                     transition={spring}
@@ -387,14 +479,27 @@ export function TimingGame() {
                       <span>+1</span>
                     </span>
                   </motion.button>
+                ) : game.gameMode === "ranking" && (game.bootstrap?.playerState.remainingTickets ?? 0) <= 0 ? (
+                  <motion.button
+                    disabled
+                    className="clay-button-blue cursor-not-allowed opacity-60 disabled:pointer-events-none"
+                  >
+                    오늘 티켓 소진
+                  </motion.button>
                 ) : (
                   <motion.button
                     whileTap={{ scale: 0.96 }}
                     onClick={handlePointerDown}
-                    disabled={game.gameState === "STARTING"}
+                    disabled={game.gameState === "STARTING" || !isServerReady}
                     className="clay-button-blue cursor-pointer disabled:pointer-events-none"
                   >
-                    게임 시작하기
+                    {game.gameState === "STARTING"
+                      ? "시작 신호 기다리는 중…"
+                      : !isServerReady
+                      ? "서버 연결 후 시작"
+                      : isPracticeAttempt
+                      ? "연습 시작하기"
+                      : "게임 시작하기"}
                   </motion.button>
                 )}
               </div>
@@ -430,7 +535,12 @@ export function TimingGame() {
               <div>
                 <motion.button
                   whileTap={{ scale: 0.94 }}
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    handleStopRound();
+                  }}
                   onClick={handleStopRound}
+                  aria-label="타이머 정지"
                   className="clay-stop-button w-full min-h-[4.5rem] text-white font-extrabold text-lg shadow-xl cursor-pointer"
                 >
                   정 지
@@ -487,30 +597,47 @@ export function TimingGame() {
               exit={{ x: 50, opacity: 0 }}
               className="flex min-h-0 flex-1 flex-col py-4"
             >
-              <div className="mb-4 flex items-center justify-between">
+              <div className="mb-3 flex items-center justify-between">
                 <div>
-                  <p className="text-[10px] font-bold tracking-widest text-[#858594] uppercase">Leaderboard</p>
+                  <p className="text-[11px] font-bold tracking-widest text-[#858594] uppercase">Leaderboard</p>
                   <h2 className="text-2xl font-black">실시간 전광판</h2>
                 </div>
-                <button
-                  onClick={() => {
-                    playSound("tap");
-                    game.closeRanking();
-                  }}
-                  aria-label="랭킹 닫기"
-                  className="h-11 w-11 rounded-full bg-white/5 hover:bg-white/10 text-xl font-bold flex items-center justify-center transition-all cursor-pointer"
-                >
-                  ×
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("tap");
+                      game.loadLeaderboard(activeRankTab);
+                    }}
+                    aria-label="랭킹 새로고침"
+                    disabled={game.leaderboardLoading || !isServerReady}
+                    className="flex h-11 w-11 items-center justify-center rounded-full bg-white/5 text-base font-bold transition-all hover:bg-white/10 active:scale-95 cursor-pointer"
+                  >
+                    ↻
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("tap");
+                      game.closeRanking();
+                    }}
+                    aria-label="랭킹 닫기"
+                    className="flex h-11 w-11 items-center justify-center rounded-full bg-white/5 text-xl font-bold transition-all hover:bg-white/10 cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
 
               {/* Leaderboard sub-tabs */}
-              <div className="grid grid-cols-4 gap-1 rounded-2xl bg-black/45 p-1 mb-4 border border-white/5">
+              <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl border border-white/5 bg-black/45 p-1" role="tablist" aria-label="랭킹 기간">
                 {(["daily", "weekly", "monthly", "alltime"] as const).map((tab) => {
                   const labels = { daily: "일일", weekly: "주간", monthly: "월간", alltime: "통산" };
                   return (
                     <button
                       key={tab}
+                      role="tab"
+                      aria-selected={activeRankTab === tab}
                       onClick={() => {
                         playSound("tap");
                         setActiveRankTab(tab);
@@ -528,39 +655,73 @@ export function TimingGame() {
                 })}
               </div>
 
+              <div className="mb-3 flex items-center justify-between rounded-2xl border border-white/8 bg-white/[0.025] px-4 py-3">
+                <div>
+                  <p className="text-xs font-bold text-[#a4a4af]">내 {activeRankTab === "daily" ? "최고 오차" : "누적 점수"}</p>
+                  <p className="mt-0.5 font-mono text-lg font-black tabular-nums text-white">{rankingSummary.value}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs font-bold text-[#a4a4af]">현재 순위</p>
+                  <p className="mt-0.5 text-lg font-black text-cyan-300">
+                    {typeof rankingSummary.rank === "number" ? `#${rankingSummary.rank}` : "—"}
+                  </p>
+                </div>
+              </div>
+
               {/* Leaderboard Entries List */}
-              <ol className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 pb-4">
-                {game.bootstrap?.leaderboard.entries.map((entry) => {
+              <ol className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 pb-4" aria-busy={game.leaderboardLoading}>
+                {game.leaderboardLoading && (
+                  <li className="flex min-h-48 flex-col items-center justify-center gap-3 text-center" role="status">
+                    <span className="h-9 w-9 animate-spin rounded-full border-2 border-white/10 border-t-cyan-300" aria-hidden="true" />
+                    <p className="text-sm font-bold text-slate-300">랭킹을 불러오는 중이에요</p>
+                  </li>
+                )}
+                {!game.leaderboardLoading && game.bootstrap?.leaderboard.entries.length === 0 && (
+                  <li className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.015] px-6 text-center" role="status">
+                    <span className="text-3xl" aria-hidden="true">🏁</span>
+                    <p className="mt-3 text-base font-extrabold text-white">아직 등록된 기록이 없어요</p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-400">첫 기록을 남기면 이곳에 바로 표시돼요.</p>
+                  </li>
+                )}
+                {!game.leaderboardLoading && game.bootstrap?.leaderboard.entries.map((entry) => {
                   const isTopRank = entry.rank <= 3;
-                  const rankColors = entry.rank === 1 ? "text-amber-300" : entry.rank === 2 ? "text-slate-300" : entry.rank === 3 ? "text-orange-300" : "text-[#777784]";
-                  const boxStyle = isTopRank
+                  const rankColors = entry.rank === 1 ? "text-amber-300" : entry.rank === 2 ? "text-slate-300" : entry.rank === 3 ? "text-orange-300" : "text-[#858594]";
+                  const boxStyle = entry.isCurrentUser
+                    ? "border-cyan-300/35 bg-cyan-300/[0.08] shadow-[0_0_16px_rgba(94,231,255,0.08)]"
+                    : isTopRank
                     ? "border-white/10 bg-gradient-to-r from-white/[0.04] to-transparent"
                     : "border-white/5 bg-white/[0.01]";
 
                   return (
-                    <li key={`${entry.rank}-${entry.userId}`} className={`flex items-center gap-3 rounded-2xl px-4 py-3.5 border ${boxStyle}`}>
+                    <li
+                      key={entry.userId}
+                      aria-current={entry.isCurrentUser ? "true" : undefined}
+                      className={`flex items-center gap-3 rounded-2xl border px-4 py-3.5 ${boxStyle}`}
+                    >
                       <span className={`w-6 text-center text-lg font-black ${rankColors}`}>{entry.rank}</span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-bold text-white text-sm">{entry.userId}</p>
+                        <p className="truncate text-sm font-bold text-white">
+                          {entry.displayName || "익명 플레이어"}{entry.isCurrentUser ? " (나)" : ""}
+                        </p>
                         {entry.equippedTitle && (
-                          <p 
-                            className="truncate text-[10px] mt-0.5 font-bold" 
+                          <p
+                            className="mt-0.5 truncate text-[11px] font-bold"
                             style={{ color: game.getTitleColor(entry.equippedTitle) }}
                           >
                             {entry.equippedTitle}
                           </p>
                         )}
                       </div>
-                      <span className="font-mono font-bold text-sm tabular-nums text-white">
+                      <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-white">
                         {activeRankTab === "daily" ? (
                           <>
-                            {(entry.scoreMs / 1000).toFixed(3)}
-                            <small className="ml-0.5 text-[#777784] text-xs">초</small>
+                            {Math.round(entry.scoreMs)}
+                            <small className="ml-1 text-xs text-[#a4a4af]">ms</small>
                           </>
                         ) : (
                           <>
                             {Math.round(entry.scoreMs)}
-                            <small className="ml-0.5 text-[#777784] text-xs">pt</small>
+                            <small className="ml-1 text-xs text-[#a4a4af]">pt</small>
                           </>
                         )}
                       </span>

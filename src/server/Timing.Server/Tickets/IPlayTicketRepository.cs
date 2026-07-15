@@ -21,19 +21,20 @@ public interface IPlayTicketRepository
     Task<StageStarMilestoneTicketGrant> GrantStageStarMilestoneBonusAsync(
         string userId,
         string dayId,
-        int stageId,
-        int stageStars,
+        int totalStars,
         IReadOnlyList<int> thresholds,
         CancellationToken cancellationToken);
 }
 
 public sealed record PlayTicketState(
     int RemainingTickets,
-    int ShareBonusTicketsGrantedToday);
+    int ShareBonusTicketsGrantedToday,
+    int RankedAttemptsRemaining = 0);
 
 public sealed record PlayTicketConsumption(
     bool Consumed,
-    int RemainingTickets);
+    int RemainingTickets,
+    bool IsRankedAttempt = true);
 
 public enum ShareTicketGrantStatus
 {

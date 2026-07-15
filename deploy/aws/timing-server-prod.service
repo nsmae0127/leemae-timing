@@ -1,0 +1,37 @@
+[Unit]
+Description=Timing Apps in Toss production session server
+After=network-online.target redis-server.service
+Wants=network-online.target redis-server.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=timing-prod
+Group=timing-prod
+WorkingDirectory=/opt/timing/current-prod/app
+EnvironmentFile=/etc/timing/prod-secrets.env
+EnvironmentFile=/opt/timing/current-prod/prod.env
+ExecStartPre=/usr/bin/test -x /opt/timing/current-prod/app/Timing.Server
+ExecStart=/opt/timing/current-prod/app/Timing.Server
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=30
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+UMask=0027
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

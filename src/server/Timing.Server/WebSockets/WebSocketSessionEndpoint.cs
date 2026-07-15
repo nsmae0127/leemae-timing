@@ -34,6 +34,8 @@ public sealed class WebSocketSessionEndpoint(
     AchievementCatalog achievementCatalog,
     AchievementProtocolMapper achievementProtocolMapper,
     StageCatalog stageCatalog,
+    IStageProgressRepository stageProgressRepository,
+    StageProgressProtocolMapper stageProgressProtocolMapper,
     RoundCompletionRecorder roundCompletionRecorder,
     TimingServerMetrics metrics,
     OperationalLogThrottler logThrottler,
@@ -239,11 +241,19 @@ public sealed class WebSocketSessionEndpoint(
 
         if (!result.Succeeded || result.UserId is null)
         {
-            metrics.Failure("authentication", "invalidCredentials");
+            var closeStatus = result.Retryable
+                ? ProtocolCloseStatus.TryAgainLater
+                : ProtocolCloseStatus.Unauthorized;
+            var closeReason = result.Retryable
+                ? "Authentication service is temporarily unavailable"
+                : "Authentication failed";
+            metrics.Failure(
+                "authentication",
+                result.Retryable ? "dependencyUnavailable" : "invalidCredentials");
             await CloseIfNeededAsync(
                 socket,
-                (WebSocketCloseStatus)ProtocolCloseStatus.Unauthorized,
-                "Authentication failed");
+                (WebSocketCloseStatus)closeStatus,
+                closeReason);
             return null;
         }
 
@@ -461,6 +471,19 @@ public sealed class WebSocketSessionEndpoint(
                     continue;
                 }
 
+                var gameMode = request.Payload.GameMode;
+                if (!string.Equals(gameMode, "story", StringComparison.Ordinal) &&
+                    !string.Equals(gameMode, "daily", StringComparison.Ordinal))
+                {
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.InvalidMessage,
+                        "Game mode must be either 'story' or 'daily'.",
+                        cancellationToken);
+                    continue;
+                }
+
                 bool leaseAcquired;
                 try
                 {
@@ -494,7 +517,6 @@ public sealed class WebSocketSessionEndpoint(
                 }
 
                 var calendar = gameCalendar.GetCurrent();
-                var gameMode = request.Payload.GameMode ?? "weekly";
                 var stageId = request.Payload.StageId;
 
                 int targetDurationMs = timingGameOptions.Value.TargetDurationMs;
@@ -516,6 +538,39 @@ public sealed class WebSocketSessionEndpoint(
                         continue;
                     }
 
+                    StageProgressProfile stageProgress;
+                    try
+                    {
+                        stageProgress = await stageProgressRepository.GetAsync(
+                            userId,
+                            cancellationToken);
+                    }
+                    catch (StageProgressStoreUnavailableException exception)
+                    {
+                        await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
+                        await SendDependencyErrorAsync(
+                            socket,
+                            metadata.RequestId,
+                            ProtocolErrorCodes.ProgressionUnavailable,
+                            "Story progress is temporarily unavailable.",
+                            exception,
+                            "Story progress query failed",
+                            cancellationToken);
+                        continue;
+                    }
+
+                    if (!stageCatalog.IsUnlocked(stageId.Value, stageProgress))
+                    {
+                        await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
+                        await SendErrorAsync(
+                            socket,
+                            metadata.RequestId,
+                            ProtocolErrorCodes.StageLocked,
+                            "Clear the preceding story stage before starting this stage.",
+                            cancellationToken);
+                        continue;
+                    }
+
                     targetDurationMs = stageDefinition.TargetDurationMs;
                     blindStartMs = stageDefinition.BlindStartMs;
                     gimmickType = stageDefinition.GimmickType;
@@ -532,10 +587,32 @@ public sealed class WebSocketSessionEndpoint(
                 PlayTicketConsumption ticketConsumption;
                 if (gameMode == "story")
                 {
-                    var ticketState = await ticketRepository.GetStateAsync(userId, calendar.DayId, cancellationToken);
+                    PlayTicketState ticketState;
+                    try
+                    {
+                        ticketState = await ticketRepository.GetStateAsync(
+                            userId,
+                            calendar.DayId,
+                            cancellationToken);
+                    }
+                    catch (PlayTicketStoreUnavailableException exception)
+                    {
+                        await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
+                        await SendDependencyErrorAsync(
+                            socket,
+                            metadata.RequestId,
+                            ProtocolErrorCodes.TicketsUnavailable,
+                            "Play tickets are temporarily unavailable.",
+                            exception,
+                            "Story ticket state query failed",
+                            cancellationToken);
+                        continue;
+                    }
+
                     ticketConsumption = new PlayTicketConsumption(
                         Consumed: true,
-                        RemainingTickets: ticketState.RemainingTickets);
+                        RemainingTickets: ticketState.RemainingTickets,
+                        IsRankedAttempt: false);
                 }
                 else
                 {
@@ -580,7 +657,9 @@ public sealed class WebSocketSessionEndpoint(
                     targetDurationMs,
                     blindStartMs,
                     gimmickType,
-                    gimmickStartMs);
+                    gimmickStartMs,
+                    calendar,
+                    ticketConsumption.IsRankedAttempt);
                 if (!operation.Succeeded)
                 {
                     await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
@@ -657,7 +736,11 @@ public sealed class WebSocketSessionEndpoint(
                     resultPayload.ScoreMs,
                     resultPayload.NetworkRoundTripMs);
                 metrics.RoundCompleted(resultPayload.ScoreMs, resultPayload.NetworkRoundTripMs);
-                var calendar = gameCalendar.GetCurrent();
+                var calendar = gameSession.TryTakeCompletedCalendarSnapshot(
+                    resultPayload.RoundId,
+                    out var roundCalendar)
+                    ? roundCalendar
+                    : gameCalendar.GetCurrent();
                 await roundCompletionRecorder.RecordAsync(
                     resultPayload,
                     userId,
@@ -722,6 +805,7 @@ public sealed class WebSocketSessionEndpoint(
                     calendar,
                     cancellationToken);
                 var achievementTask = achievementRepository.GetProfileAsync(userId, cancellationToken);
+                var stageProgressTask = stageProgressRepository.GetAsync(userId, cancellationToken);
                 var entriesTask = leaderboardRepository.GetTopAsync(
                     leaderboardId,
                     limit,
@@ -733,6 +817,7 @@ public sealed class WebSocketSessionEndpoint(
                         standingTask,
                         pointStandingsTask,
                         achievementTask,
+                        stageProgressTask,
                         entriesTask);
                 }
                 catch (Exception) when (!cancellationToken.IsCancellationRequested)
@@ -782,6 +867,19 @@ public sealed class WebSocketSessionEndpoint(
                     continue;
                 }
 
+                if (!stageProgressTask.IsCompletedSuccessfully)
+                {
+                    await SendDependencyErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.ProgressionUnavailable,
+                        "Story progress is temporarily unavailable.",
+                        stageProgressTask.Exception,
+                        "Bootstrap story progress query failed",
+                        cancellationToken);
+                    continue;
+                }
+
                 var ticketState = ticketTask.Result;
                 var standing = standingTask.Result;
                 var pointStandings = pointStandingsTask.Result;
@@ -790,6 +888,7 @@ public sealed class WebSocketSessionEndpoint(
                     leaderboardId,
                     calendar.SeasonEndsAtUnixMs,
                     entriesTask.Result,
+                    userId,
                     cancellationToken);
                 await SendAsync(socket, new ProtocolEnvelope<BootstrapPayload>
                 {
@@ -804,6 +903,7 @@ public sealed class WebSocketSessionEndpoint(
                             RemainingTickets = ticketState.RemainingTickets,
                             DailyBaseTickets = ticketOptions.Value.DailyBaseTickets,
                             ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
+                            RankedAttemptsRemaining = ticketState.RankedAttemptsRemaining,
                             SeasonId = calendar.SeasonId,
                             SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
                             PersonalBestScoreMs = standing?.ScoreMs,
@@ -816,6 +916,7 @@ public sealed class WebSocketSessionEndpoint(
                             AlltimePointRank = pointStandings.Alltime?.Rank,
                             Tier = tierEvaluator.Evaluate(standing?.ScoreMs),
                             EquippedTitle = achievementProtocolMapper.ResolveTitle(achievementProfile.EquippedAchievementId),
+                            DisplayName = PlayerDisplayName.Create(userId).DisplayName,
                         },
                         Leaderboard = leaderboardPayload,
                         AchievementProfile = new AchievementProfilePayload
@@ -828,6 +929,7 @@ public sealed class WebSocketSessionEndpoint(
                             TotalRoundsPlayed = achievementProfile.TotalRoundsPlayed,
                         },
                         DailyChallenge = ToDailyChallengePayload(calendar.DailyChallenge),
+                        StageProgress = stageProgressProtocolMapper.ToPayload(stageProgressTask.Result),
                     },
                 }, cancellationToken);
                 continue;
@@ -878,6 +980,7 @@ public sealed class WebSocketSessionEndpoint(
                         leaderboardId,
                         calendar.SeasonEndsAtUnixMs,
                         entries,
+                        userId,
                         cancellationToken);
 
                     await SendAsync(socket, new ProtocolEnvelope<LeaderboardPayload>
@@ -929,7 +1032,7 @@ public sealed class WebSocketSessionEndpoint(
                     calendar.DayId,
                     cancellationToken);
                 var standingTask = GetPlayerStandingWithFallbackAsync(
-                    $"weekly_points:{calendar.SeasonId}",
+                    $"daily:{calendar.DayId}",
                     userId,
                     calendar,
                     cancellationToken);
@@ -1015,6 +1118,7 @@ public sealed class WebSocketSessionEndpoint(
                         RemainingTickets = ticketState.RemainingTickets,
                         DailyBaseTickets = ticketOptions.Value.DailyBaseTickets,
                         ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
+                        RankedAttemptsRemaining = ticketState.RankedAttemptsRemaining,
                         SeasonId = calendar.SeasonId,
                         SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
                         PersonalBestScoreMs = standing?.ScoreMs,
@@ -1027,6 +1131,7 @@ public sealed class WebSocketSessionEndpoint(
                         AlltimePointRank = pointStandings.Alltime?.Rank,
                         Tier = tierEvaluator.Evaluate(standing?.ScoreMs),
                         EquippedTitle = achievementProtocolMapper.ResolveTitle(achievementProfile.EquippedAchievementId),
+                        DisplayName = PlayerDisplayName.Create(userId).DisplayName,
                     },
                 }, cancellationToken);
                 continue;

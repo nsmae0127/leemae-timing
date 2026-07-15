@@ -34,6 +34,7 @@ export function createFallbackBootstrap({
       remainingTickets: tickets,
       dailyBaseTickets: 5,
       shareBonusTicketsGrantedToday: 0,
+      rankedAttemptsRemaining: tickets,
       seasonId: "season-1",
       seasonEndsAtUnixMs: Date.now() + 86400000 * 7,
       personalBestScoreMs: fallbackEnabled ? 15.0 : undefined,
@@ -46,6 +47,7 @@ export function createFallbackBootstrap({
       alltimePointRank: fallbackEnabled ? 4 : undefined,
       tier: fallbackEnabled ? "gold" : "unranked",
       equippedTitle,
+      displayName: "연습 플레이어",
     },
     leaderboard,
     achievementProfile: {
@@ -60,6 +62,11 @@ export function createFallbackBootstrap({
       totalRoundsPlayed: fallbackEnabled ? 12 : 0,
     },
     dailyChallenge,
+    stageProgress: {
+      totalStars: 0,
+      highestUnlockedStageId: 101,
+      stages: [],
+    },
   };
 }
 
@@ -93,7 +100,7 @@ export function createFallbackWorlds(): World[] {
           blindStartMs: 5000,
           toleranceStar1Ms: 500,
           toleranceStar2Ms: 250,
-          toleranceStar3Ms: 50,
+          toleranceStar3Ms: 100,
           gimmickType: "None",
           guideText: "하단 버튼을 누르면 시작해요! 정확히 5초가 되었을 때 [정지]를 눌러보세요.",
         },
@@ -104,7 +111,7 @@ export function createFallbackWorlds(): World[] {
           blindStartMs: 8000,
           toleranceStar1Ms: 450,
           toleranceStar2Ms: 220,
-          toleranceStar3Ms: 40,
+          toleranceStar3Ms: 80,
           gimmickType: "None",
           guideText: "기믹 없이 8초를 온전히 보며 맞추는 튜토리얼입니다. 끝까지 호흡을 유지해 보세요.",
         },
@@ -115,7 +122,7 @@ export function createFallbackWorlds(): World[] {
           blindStartMs: 10000,
           toleranceStar1Ms: 400,
           toleranceStar2Ms: 200,
-          toleranceStar3Ms: 30,
+          toleranceStar3Ms: 70,
           gimmickType: "None",
           guideText: "10초 감각을 익히는 기본 관문입니다. 숫자를 끝까지 보면서 정확한 정지 타이밍을 익혀보세요.",
         },
@@ -126,7 +133,7 @@ export function createFallbackWorlds(): World[] {
           blindStartMs: 3000,
           toleranceStar1Ms: 300,
           toleranceStar2Ms: 150,
-          toleranceStar3Ms: 20,
+          toleranceStar3Ms: 60,
           gimmickType: "None",
           guideText: "짧은 목표 시간입니다. 숫자를 끝까지 보면서 3초 순발력을 익혀보세요.",
         },
@@ -136,8 +143,8 @@ export function createFallbackWorlds(): World[] {
           targetDurationMs: 7000,
           blindStartMs: 3500,
           toleranceStar1Ms: 150,
-          toleranceStar2Ms: 70,
-          toleranceStar3Ms: 12,
+          toleranceStar2Ms: 100,
+          toleranceStar3Ms: 45,
           gimmickType: "Blind",
           guideText: "첫 블라인드 보스입니다. 절반은 숫자를 보고, 남은 시간은 내면의 박자로 7초를 맞춰보세요.",
         },
@@ -153,12 +160,12 @@ function createFallbackLeaderboardEntries(
 ): LeaderboardEntryPayload[] {
   if (leaderboardId === "daily") {
     return [
-      { rank: 1, userId: "초정밀타이머", scoreMs: 1.25, achievedAtUnixMs: Date.now(), tier: "timeMaster", equippedTitle: "신의 경지" },
-      { rank: 2, userId: "시계토끼", scoreMs: 8.5, achievedAtUnixMs: Date.now(), tier: "timeMaster", equippedTitle: "무오차의 순간" },
-      { rank: 3, userId: "토스매니아", scoreMs: 15.0, achievedAtUnixMs: Date.now(), tier: "gold", equippedTitle: "황금빛 조율자" },
-      { rank: 4, userId: "오차제로", scoreMs: 35.1, achievedAtUnixMs: Date.now(), tier: "gold" },
-      { rank: 5, userId: "도전자A", scoreMs: 60.4, achievedAtUnixMs: Date.now(), tier: "silver" },
-      { rank: 6, userId: "나의최고기록", scoreMs: 120.0, achievedAtUnixMs: Date.now(), tier: "silver", equippedTitle },
+      { rank: 1, userId: "fallback-1", displayName: "초정밀타이머", isCurrentUser: false, scoreMs: 1.25, achievedAtUnixMs: Date.now(), tier: "timeMaster", equippedTitle: "신의 경지" },
+      { rank: 2, userId: "fallback-2", displayName: "시계토끼", isCurrentUser: false, scoreMs: 8.5, achievedAtUnixMs: Date.now(), tier: "timeMaster", equippedTitle: "무오차의 순간" },
+      { rank: 3, userId: "fallback-3", displayName: "토스매니아", isCurrentUser: false, scoreMs: 15.0, achievedAtUnixMs: Date.now(), tier: "gold", equippedTitle: "황금빛 조율자" },
+      { rank: 4, userId: "fallback-4", displayName: "오차제로", isCurrentUser: false, scoreMs: 35.1, achievedAtUnixMs: Date.now(), tier: "gold" },
+      { rank: 5, userId: "fallback-5", displayName: "도전자A", isCurrentUser: false, scoreMs: 60.4, achievedAtUnixMs: Date.now(), tier: "silver" },
+      { rank: 6, userId: "fallback-me", displayName: "나의최고기록", isCurrentUser: true, scoreMs: 120.0, achievedAtUnixMs: Date.now(), tier: "silver", equippedTitle },
     ];
   }
 
@@ -175,6 +182,8 @@ function createFallbackLeaderboardEntries(
   return entries.map((entry, index) => ({
     rank: index + 1,
     userId: entry.userId,
+    displayName: entry.userId,
+    isCurrentUser: entry.userId === "나 (플레이어)",
     scoreMs: entry.points,
     achievedAtUnixMs: Date.now(),
     tier: entry.tier,

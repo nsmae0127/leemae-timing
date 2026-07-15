@@ -69,14 +69,16 @@ public sealed class RedisAchievementRepository(
             end
         end
 
-        if ARGV[17] == '1' then
+        if ARGV[17] == '1' and ARGV[22] ~= '' and
+            redis.call('SADD', KEYS[3], ARGV[22]) == 1 then
             local storyClears = redis.call('HINCRBY', KEYS[2], 'storyClears', 1)
             if storyClears >= 10 then
                 unlock(ARGV[9])
             end
         end
 
-        if ARGV[18] == '1' then
+        if ARGV[18] == '1' and ARGV[22] ~= '' and
+            redis.call('SADD', KEYS[4], ARGV[22]) == 1 then
             local storyThreeStars = redis.call('HINCRBY', KEYS[2], 'storyThreeStars', 1)
             if storyThreeStars >= 10 then
                 unlock(ARGV[10])
@@ -104,7 +106,7 @@ public sealed class RedisAchievementRepository(
             end
         end
 
-        for index = 22, #ARGV do
+        for index = 23, #ARGV do
             unlock(ARGV[index])
         end
 
@@ -132,7 +134,7 @@ public sealed class RedisAchievementRepository(
         try
         {
             var database = await GetDatabaseAsync(cancellationToken);
-            var arguments = new RedisValue[candidateAchievementIds.Count + 21];
+            var arguments = new RedisValue[candidateAchievementIds.Count + 22];
             arguments[0] = AchievementCatalog.TenRoundsId;
             arguments[1] = AchievementCatalog.FiftyRoundsId;
             arguments[2] = AchievementCatalog.HundredRoundsId;
@@ -154,18 +156,25 @@ public sealed class RedisAchievementRepository(
             arguments[17] = string.Equals(metrics.GameMode, "story", StringComparison.Ordinal) &&
                 metrics.StageStars >= 3 ? "1" : "0";
             arguments[18] = string.Equals(metrics.GameMode, "daily", StringComparison.Ordinal) &&
-                metrics.ScoreMs <= 50 ? "1" : "0";
+                metrics.IsRankedAttempt && metrics.ScoreMs <= 50 ? "1" : "0";
             arguments[19] = string.Equals(metrics.GimmickType, "Blind", StringComparison.Ordinal) &&
                 metrics.ScoreMs <= 50 ? "1" : "0";
             arguments[20] = metrics.ScoreMs >= 1000 ? "1" : "0";
+            arguments[21] = metrics.StageId?.ToString(
+                System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
             for (var index = 0; index < candidateAchievementIds.Count; index++)
             {
-                arguments[index + 21] = candidateAchievementIds[index];
+                arguments[index + 22] = candidateAchievementIds[index];
             }
 
             var result = await database.ScriptEvaluateAsync(
                     RecordRoundScript,
-                    [UnlockedKey(userId), StatsKey(userId)],
+                    [
+                        UnlockedKey(userId),
+                        StatsKey(userId),
+                        ClearedStoryStagesKey(userId),
+                        ThreeStarStoryStagesKey(userId),
+                    ],
                     arguments)
                 .WaitAsync(OperationTimeout, cancellationToken);
             var values = (RedisResult[]?)result ??
@@ -278,6 +287,12 @@ public sealed class RedisAchievementRepository(
     private string StatsKey(string userId) => $"{options.Value.KeyPrefix}:{{{userId}}}:stats";
 
     private string TitleKey(string userId) => $"{options.Value.KeyPrefix}:{{{userId}}}:title";
+
+    private string ClearedStoryStagesKey(string userId) =>
+        $"{options.Value.KeyPrefix}:{{{userId}}}:story-cleared-stages";
+
+    private string ThreeStarStoryStagesKey(string userId) =>
+        $"{options.Value.KeyPrefix}:{{{userId}}}:story-three-star-stages";
 
     private async Task<IDatabase> GetDatabaseAsync(CancellationToken cancellationToken)
     {

@@ -16,6 +16,19 @@ public sealed class LeaderboardPayloadFactory(
         long seasonEndsAtUnixMs,
         IReadOnlyList<LeaderboardEntry> entries,
         CancellationToken cancellationToken)
+        => await CreateAsync(
+            leaderboardId,
+            seasonEndsAtUnixMs,
+            entries,
+            currentUserId: null,
+            cancellationToken);
+
+    public async Task<LeaderboardPayload> CreateAsync(
+        string leaderboardId,
+        long seasonEndsAtUnixMs,
+        IReadOnlyList<LeaderboardEntry> entries,
+        string? currentUserId,
+        CancellationToken cancellationToken)
     {
         var equippedIds = await GetEquippedAchievementIdsBestEffortAsync(entries, cancellationToken);
 
@@ -24,7 +37,12 @@ public sealed class LeaderboardPayloadFactory(
             Entries = entries.Select(entry => new LeaderboardEntryPayload
             {
                 Rank = entry.Rank,
-                UserId = entry.UserId,
+                UserId = PlayerDisplayName.Create(entry.UserId).PublicId,
+                DisplayName = PlayerDisplayName.Create(entry.UserId).DisplayName,
+                IsCurrentUser = string.Equals(
+                    entry.UserId,
+                    currentUserId,
+                    StringComparison.Ordinal),
                 ScoreMs = entry.ScoreMs,
                 AchievedAtUnixMs = entry.AchievedAtUnixMs,
                 Tier = tierEvaluator.Evaluate(entry.ScoreMs),

@@ -8,7 +8,6 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
     private readonly object _lock = new();
     private readonly Dictionary<(string UserId, string DayId), TicketRecord> _tickets = new();
     private readonly HashSet<(string DayId, string ReceiptId)> _receipts = new();
-    private readonly Dictionary<(string UserId, int StageId), int> _stageStars = new();
     private readonly HashSet<(string UserId, int Threshold)> _starMilestoneRewards = new();
 
     public Task<PlayTicketState> GetStateAsync(
@@ -20,7 +19,10 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
         lock (_lock)
         {
             var record = GetOrCreate(userId, dayId);
-            return Task.FromResult(new PlayTicketState(record.Remaining, record.ShareBonusCount));
+            return Task.FromResult(new PlayTicketState(
+                record.Remaining,
+                record.ShareBonusCount,
+                record.RankedRemaining));
         }
     }
 
@@ -35,11 +37,20 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
             var record = GetOrCreate(userId, dayId);
             if (record.Remaining <= 0)
             {
-                return Task.FromResult(new PlayTicketConsumption(false, 0));
+                return Task.FromResult(new PlayTicketConsumption(false, 0, false));
             }
 
+            var isRankedAttempt = record.RankedRemaining > 0;
             record.Remaining--;
-            return Task.FromResult(new PlayTicketConsumption(true, record.Remaining));
+            if (isRankedAttempt)
+            {
+                record.RankedRemaining--;
+            }
+
+            return Task.FromResult(new PlayTicketConsumption(
+                true,
+                record.Remaining,
+                isRankedAttempt));
         }
     }
 
@@ -78,8 +89,7 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
     public Task<StageStarMilestoneTicketGrant> GrantStageStarMilestoneBonusAsync(
         string userId,
         string dayId,
-        int stageId,
-        int stageStars,
+        int totalStars,
         IReadOnlyList<int> thresholds,
         CancellationToken cancellationToken)
     {
@@ -87,17 +97,6 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
         lock (_lock)
         {
             var record = GetOrCreate(userId, dayId);
-            var stageKey = (userId, stageId);
-            var previousStageStars = _stageStars.GetValueOrDefault(stageKey);
-            if (stageStars > previousStageStars)
-            {
-                _stageStars[stageKey] = stageStars;
-            }
-
-            var totalStars = _stageStars
-                .Where(pair => string.Equals(pair.Key.UserId, userId, StringComparison.Ordinal))
-                .Sum(pair => pair.Value);
-
             foreach (var threshold in thresholds.OrderBy(threshold => threshold))
             {
                 if (totalStars < threshold)
@@ -132,7 +131,11 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
     {
         if (!_tickets.TryGetValue((userId, dayId), out var record))
         {
-            record = new TicketRecord { Remaining = dailyBaseTickets };
+            record = new TicketRecord
+            {
+                Remaining = dailyBaseTickets,
+                RankedRemaining = dailyBaseTickets,
+            };
             _tickets[(userId, dayId)] = record;
         }
 
@@ -154,5 +157,7 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
         public int Remaining { get; set; }
 
         public int ShareBonusCount { get; set; }
+
+        public int RankedRemaining { get; set; }
     }
 }

@@ -1,4 +1,5 @@
 using Timing.Contracts;
+using Timing.Server.Progression;
 
 namespace Timing.Server.Game;
 
@@ -7,6 +8,7 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
     private readonly object _stateLock = new();
     private ActiveRound? _activeRound;
     private string? _expiredRoundId;
+    private CompletedCalendarSnapshot? _lastCompletedCalendarSnapshot;
 
     public bool HasActiveRound
     {
@@ -27,7 +29,9 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
         int targetDurationMs = 10000,
         int blindStartMs = 3000,
         string gimmickType = "None",
-        int? gimmickStartMs = null)
+        int? gimmickStartMs = null,
+        GameCalendarSnapshot? calendarSnapshot = null,
+        bool isRankedAttempt = true)
     {
         lock (_stateLock)
         {
@@ -53,7 +57,9 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
                 stageId,
                 blindStartMs,
                 gimmickType,
-                gimmickStartMs ?? blindStartMs);
+                gimmickStartMs ?? blindStartMs,
+                calendarSnapshot,
+                isRankedAttempt);
 
             return TimingGameOperation<RoundStartedPayload>.Success(new RoundStartedPayload
             {
@@ -67,6 +73,7 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
                 BlindStartMs = blindStartMs,
                 GimmickType = gimmickType,
                 GimmickStartMs = gimmickStartMs ?? blindStartMs,
+                IsRankedAttempt = isRankedAttempt,
             });
         }
     }
@@ -140,10 +147,38 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
                 GameMode = _activeRound.GameMode,
                 StageId = _activeRound.StageId,
                 GimmickType = _activeRound.GimmickType,
+                IsRankedAttempt = _activeRound.IsRankedAttempt,
             };
 
+            _lastCompletedCalendarSnapshot = _activeRound.CalendarSnapshot is null
+                ? null
+                : new CompletedCalendarSnapshot(
+                    _activeRound.RoundId,
+                    _activeRound.CalendarSnapshot);
             _activeRound = null;
             return TimingGameOperation<RoundResultPayload>.Success(result);
+        }
+    }
+
+    public bool TryTakeCompletedCalendarSnapshot(
+        string roundId,
+        out GameCalendarSnapshot snapshot)
+    {
+        lock (_stateLock)
+        {
+            if (_lastCompletedCalendarSnapshot is not null &&
+                string.Equals(
+                    _lastCompletedCalendarSnapshot.RoundId,
+                    roundId,
+                    StringComparison.Ordinal))
+            {
+                snapshot = _lastCompletedCalendarSnapshot.Snapshot;
+                _lastCompletedCalendarSnapshot = null;
+                return true;
+            }
+
+            snapshot = null!;
+            return false;
         }
     }
 
@@ -194,5 +229,11 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
         int? StageId,
         int BlindStartMs,
         string GimmickType,
-        int GimmickStartMs);
+        int GimmickStartMs,
+        GameCalendarSnapshot? CalendarSnapshot,
+        bool IsRankedAttempt);
+
+    private sealed record CompletedCalendarSnapshot(
+        string RoundId,
+        GameCalendarSnapshot Snapshot);
 }

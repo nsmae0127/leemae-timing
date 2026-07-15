@@ -1,0 +1,264 @@
+# Timing WebSocket protocol v2
+
+## Transport
+
+- Endpoint: `/ws`
+- Encoding: UTF-8 JSON text frames
+- Maximum message size: 16 KiB by default
+- JSON property names: `camelCase`
+- Timestamps: signed 64-bit Unix milliseconds
+
+Every application message uses this envelope:
+
+```json
+{
+  "type": "messageType",
+  "requestId": "optional-client-id",
+  "sentAtUnixMs": 1710000000123,
+  "payload": {}
+}
+```
+
+`requestId` is optional and is echoed by direct responses. The server rejects malformed envelopes and binary frames.
+
+## Session sequence
+
+1. The server sends `hello`, including `protocolVersion` and `serverTimeUnixMs`.
+2. The client must send `authenticate` within the configured authentication window (eight seconds by default).
+3. The server sends `authenticated`, including the authenticated `userId` and a session ID.
+4. The server sends several `latencyProbe` messages; the client immediately echoes each probe ID with `latencyProbeAck`.
+5. The client samples `ping`/`pong` to estimate the server clock offset.
+6. The authenticated client sends `startRound`; the server atomically consumes a daily ticket and responds with a future scheduled start in `roundStarted`.
+7. The client sends `stopRound` with the issued round ID; the server responds with `roundResult`.
+8. The client may send `getLeaderboard`; the server responds with daily score rankings or weekly/monthly/all-time point rankings depending on `leaderboardId`.
+9. The client normally sends `getBootstrap` to fetch player state, leaderboard, and achievements in one response. Individual queries remain available.
+10. The client may send `getAchievementProfile` and `equipTitle` for persistent achievements and a representative title.
+11. An exhausted client may send `claimShareReward` with a verified receipt.
+12. The authenticated client may also send `ping`; the server responds with `pong`.
+
+Development authentication payload:
+
+```json
+{
+  "type": "authenticate",
+  "requestId": "auth-1",
+  "sentAtUnixMs": 1710000000123,
+  "payload": { "token": "dev:player-1" }
+}
+```
+
+Apps in Toss production authentication wraps the one-time result of `appLogin()` as the token string:
+
+```json
+{
+  "type": "authenticate",
+  "requestId": "auth-1",
+  "sentAtUnixMs": 1710000000123,
+  "payload": {
+    "token": "{\"scheme\":\"appsInTossLogin\",\"authorizationCode\":\"one-time-code\",\"referrer\":\"DEFAULT\"}"
+  }
+}
+```
+
+`referrer` is exactly `DEFAULT` or `SANDBOX`. The server exchanges the code with the Apps in Toss API over mTLS and authenticates only the `userKey` returned by `login-me`. Invalid, expired, and replayed codes all receive the ordinary authentication rejection without exposing upstream details.
+
+Ping payload:
+
+```json
+{
+  "type": "ping",
+  "requestId": "ping-1",
+  "sentAtUnixMs": 1710000000123,
+  "payload": { "clientTimeUnixMs": 1710000000123 }
+}
+```
+
+Start a server-authoritative timing round:
+
+```json
+{
+  "type": "startRound",
+  "requestId": "start-1",
+  "sentAtUnixMs": 1710000000123,
+  "payload": { "gameMode": "daily" }
+}
+```
+
+`gameMode` is required and accepts only `daily` or `story`. Story requests must also include `stageId`; missing, legacy `weekly`, and unknown values return `invalidMessage` without consuming a ticket or acquiring a round lease.
+
+The response includes the server-issued `roundId`, `targetDurationMs`, `startedAtUnixMs`, `seasonId`, post-consumption `remainingTickets`, `isRankedAttempt`, `gameMode`, `stageId`, `blindStartMs`, `gimmickType`, and `gimmickStartMs`. The default `TimingGame:StartLeadTimeMs` is `1500`, so clients must schedule their monotonic visual timer and start cue at the future `startedAtUnixMs`. Stop that round with:
+
+```json
+{
+  "type": "stopRound",
+  "requestId": "stop-1",
+  "sentAtUnixMs": 1710000010123,
+  "payload": { "roundId": "server-issued-round-id" }
+}
+```
+
+`roundResult` contains `rawElapsedMs`, the applied `latencyCompensationMs`, the corrected `elapsedMs`, `networkRoundTripMs`, `scoreMs`, and `isPerfect`. `scoreMs` is the absolute difference between corrected elapsed time and the target, so lower values rank better. Values are rounded to 0.001 ms for result audit and stage stars/achievements. Daily leaderboard storage and daily tier evaluation quantize that value to the nearest visible 1 ms (`AwayFromZero`) so hidden sub-millisecond digits cannot decide rank. Equal leaderboard scores are ordered by the earlier server achievement time. A result is perfect when the corrected score is within the configured tolerance, inclusive.
+
+The server measures probe RTT with its own monotonic clock and uses half of the minimum accepted sample as estimated inbound latency. Compensation is capped by `TimingGame:MaximumLatencyCompensationMs` and never accepts a client-provided timing value. Missing, invalid, or excessively slow probe samples result in zero compensation.
+
+It also reports:
+
+- `leaderboardRecorded`: Redis accepted or retained the user's score
+- `isPersonalBest`: this result replaced the user's previous best
+- `leaderboardRank`: rank immediately after submission, or `null` when Redis was unavailable
+- `previousLeaderboardRank` and `leaderboardRankDelta`: prior rank and positive upward movement; both are `null` on first entry
+- `isRankedAttempt`: false for story and bonus-ticket practice attempts
+- story results also include `stageStars`, `stageMaxStars`, and refreshed `stageProgress`
+
+Gameplay results are still returned when Redis is unavailable.
+
+The server measures elapsed time with its monotonic clock. Envelope timestamps are metadata and cannot influence the score. Each connection may have only one active round.
+
+The server also permits only one active round per authenticated user across concurrent WebSocket connections and server replicas by acquiring a Redis lease. A round open longer than the configured maximum duration expires with `roundExpired`. If Redis cannot coordinate the lease, start is rejected with `roundCoordinationUnavailable`.
+
+Request the leaderboard with an optional limit. The configured default is 10 and the maximum is 100:
+
+```json
+{
+  "type": "getLeaderboard",
+  "requestId": "leaderboard-1",
+  "sentAtUnixMs": 1710000010123,
+  "payload": { "limit": 10 }
+}
+```
+
+`leaderboardId` accepts the convenience aliases `daily`, `weekly`, `monthly`, and `alltime`. They resolve to `daily:<yyyyMMdd>`, `weekly_points:<weekStartYyyyMMdd>`, `monthly_points:<yyyyMM>`, and `alltime_points`. Omit `leaderboardId` for the current daily leaderboard.
+
+Each `leaderboard` entry contains `rank`, a non-reversible public `userId`, deterministic `displayName`, `isCurrentUser`, `scoreMs`, `achievedAtUnixMs`, `tier`, and optional `equippedTitle`. Raw authentication identifiers are never returned. For point leaderboards, `scoreMs` carries the accumulated point total for backward compatibility with the shared leaderboard DTO. The response also carries `seasonId` and `seasonEndsAtUnixMs`. Each user has one personal-best entry per leaderboard. Daily timing scores are sorted ascending; point leaderboards are sorted descending.
+
+Request the authenticated player's main-screen state:
+
+```json
+{
+  "type": "getPlayerState",
+  "requestId": "state-1",
+  "sentAtUnixMs": 1710000010123,
+  "payload": {}
+}
+```
+
+`playerState` contains the Korean business-day ID, total remaining tickets, `rankedAttemptsRemaining`, base tickets, today's share bonus count, current season end, personal best, daily rank/tier, equipped title, and weekly/monthly/all-time point totals with ranks. The first five daily attempts are ranked; star/share bonus tickets are practice-only and cannot update the daily leaderboard or `rankingAce` progress.
+
+For initial screen loading, request all required data with one message:
+
+```json
+{"type":"getBootstrap","requestId":"bootstrap-1","sentAtUnixMs":1710000010123,"payload":{"leaderboardLimit":10}}
+```
+
+The `bootstrap` response contains `playerState`, `leaderboard`, `achievementProfile`, `dailyChallenge`, and server-authoritative `stageProgress`. Stage progress includes `totalStars`, `highestUnlockedStageId`, and each played stage's `maxStars` and `bestScoreMs`. Their independent Redis reads execute concurrently where applicable.
+
+`dailyChallenge` is generated by the server from the Korean day ID and is stable for the entire day, including across server restarts. The default soft-launch range is 3,000-10,000 ms in 250 ms steps. Daily ranking rounds must use this payload instead of a client-side random target:
+
+```json
+{
+  "dayId": "20260626",
+  "targetDurationMs": 7750,
+  "blindStartMs": 7750,
+  "gimmickStartMs": 4750,
+  "gimmickType": "DailyPulse",
+  "title": "맥동",
+  "description": "마지막 3초 구간에서 초 표시가 강하게 맥동합니다."
+}
+```
+
+Daily gimmick types are `None`, `DailyBlind`, `DailyShake`, `DailyGlitch`, and `DailyPulse`. A deterministic seven-day shuffle bag includes every type and prevents three identical days in a row. `None` supplies a recovery day. `DailyBlind` is never paired with less than two seconds of initially visible timing; `gimmickStartMs` is otherwise normally three seconds before the target. For non-blind gimmicks, `blindStartMs` equals `targetDurationMs` so older clients do not accidentally hide the timer.
+
+In Development only, claim a share ticket after reaching zero remaining tickets:
+
+```json
+{
+  "type": "claimShareReward",
+  "requestId": "share-1",
+  "sentAtUnixMs": 1710000010123,
+  "payload": { "receiptToken": "dev-share:unique-receipt-0001" }
+}
+```
+
+The receipt is hashed before it is used as a Redis idempotency key. Production must replace the development verifier with an Apps in Toss verified share callback or receipt.
+
+Tier defaults are `timeMaster` (≤10 ms), `gold` (≤50 ms), `silver` (≤100 ms), `bronze` (≤250 ms), and `participant`.
+
+`pong` echoes `clientTimeUnixMs` and includes `serverReceivedAtUnixMs` and `serverSentAtUnixMs`. Clients may estimate RTT for display synchronization, but neither client timestamps nor client-reported latency modify the authoritative score.
+
+Latency probes use the following server message and immediate client acknowledgement:
+
+```json
+{"type":"latencyProbe","sentAtUnixMs":1710000000123,"payload":{"probeId":"server-id","serverSentAtUnixMs":1710000000123}}
+```
+
+```json
+{"type":"latencyProbeAck","sentAtUnixMs":1710000000124,"payload":{"probeId":"server-id"}}
+```
+
+## Achievements and titles
+
+Round results include `achievementsRecorded`, `totalRoundsPlayed`, and `newAchievements`. The current persistent achievement/title catalog is:
+
+| ID | Title | Unlock rule |
+| --- | --- | --- |
+| `perfectZero` | 무오차의 순간 | First score within 0.5 ms |
+| `firstRound` | 첫 발걸음 | Complete one round |
+| `tenRounds` | 시간 여행자 | Complete ten rounds |
+| `fiftyRounds` | 초침 수련자 | Complete fifty rounds |
+| `hundredRounds` | 시간 탐구자 | Complete one hundred rounds |
+| `silverTier` | 은빛 초침 | First score within 100 ms |
+| `nearMiss` | 황금빛 조율자 | First score within 50 ms |
+| `humanStopwatch` | 신의 경지 | First score within 10 ms |
+| `miracle001` | 0.001초의 기적 | First score within 1 ms |
+| `precisionApprentice` | 정밀 입문자 | Accumulate ten scores within 100 ms |
+| `precisionMaster` | 정밀의 달인 | Accumulate ten scores within 50 ms |
+| `stopwatchAvatar` | 초시계의 화신 | Accumulate five scores within 10 ms |
+| `steadyStreak` | 흔들림 없는 손 | Hit five consecutive scores within 100 ms |
+| `goldenStreak` | 금빛 연속 박자 | Hit three consecutive scores within 50 ms |
+| `metronome100` | 인간 메트로놈 | Clear the first boss story stage |
+| `darkness110` | 어둠의 지배자 | Clear stage 110 |
+| `ghost120` | 유령 박자 | Clear stage 120 |
+| `grandmaster130` | 시간의 지배자 | Clear stage 130 |
+| `storyRunner` | 스테이지 러너 | Clear ten story stages |
+| `starCollector` | 별 수집가 | Clear ten story stages with three stars |
+| `rankingAce` | 랭킹전 에이스 | Accumulate three daily ranking scores within 50 ms |
+| `blindStarter` | 블라인드 입문자 | Score within 100 ms during a blind gimmick |
+| `blindMaster` | 암전의 감각 | Accumulate three blind-gimmick scores within 50 ms |
+| `shakeMaster` | 흔들림 파훼자 | Score within 80 ms during a shake gimmick |
+| `glitchReader` | 글리치 해독가 | Score within 80 ms during a glitch gimmick |
+| `ghostConductor` | 잔상의 지휘자 | Score within 80 ms during a ghost-trail gimmick |
+| `pulseKeeper` | 맥동 조율사 | Score within 80 ms during a pulse gimmick |
+| `complexBreaker` | 복합 기믹 브레이커 | Score within 100 ms during a complex-glitch gimmick |
+| `pigeon` | 삐끗한 타이머 | Accumulate ten scores with at least 1000 ms error |
+| `lucky777` | 럭키 세븐 | Finish with an elapsed time ending in x.777 seconds |
+
+Request `getAchievementProfile` with an empty payload to receive all unlocked achievements, the total round count, and the equipped title. Equip an unlocked title with:
+
+```json
+{
+  "type": "equipTitle",
+  "requestId": "title-1",
+  "sentAtUnixMs": 1710000010123,
+  "payload": { "achievementId": "humanStopwatch" }
+}
+```
+
+Unlocking, round-count increments, cumulative/streak metrics, story-stage gates, gimmick-specific checks, and precision milestones are atomic Redis operations. Equipped titles are included in player state and leaderboard entries.
+
+Unknown authenticated message types receive an `error` response without closing the connection.
+
+## Private close codes
+
+| Code | Meaning |
+| ---: | --- |
+| 4400 | Invalid message or JSON |
+| 4401 | Authentication required or rejected |
+| 4403 | Unsupported binary data |
+| 4408 | Authentication timeout |
+| 4409 | Message exceeds configured limit |
+| 4410 | Authenticated session idle timeout |
+| 4421 | Too many active sessions for the authenticated user |
+| 4429 | Message rate limit exceeded |
+
+Global and per-IP connection capacity is checked before WebSocket upgrade and returns HTTP `503` rather than a private close frame.
+Production upgrades also require an exact configured HTTPS `Origin`; missing or unlisted origins return HTTP `403`. Trusted forwarded headers are applied before per-IP admission so clients behind Caddy are counted independently.

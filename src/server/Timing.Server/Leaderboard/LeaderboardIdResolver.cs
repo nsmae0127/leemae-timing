@@ -26,6 +26,6 @@ public static class LeaderboardIdResolver
             return "alltime_points";
         }
 
-        return requestedId ?? calendar.SeasonId;
+        return requestedId ?? $"daily:{calendar.DayId}";
     }
 }

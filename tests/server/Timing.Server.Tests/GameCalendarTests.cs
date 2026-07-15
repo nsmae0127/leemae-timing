@@ -71,6 +71,7 @@ public sealed class GameCalendarTests
                 DailyGimmickTypes.Shake,
                 DailyGimmickTypes.Glitch,
                 DailyGimmickTypes.Pulse,
+                DailyGimmickTypes.None,
             });
         Assert.False(string.IsNullOrWhiteSpace(challenge.Title));
         Assert.False(string.IsNullOrWhiteSpace(challenge.Description));
@@ -78,10 +79,50 @@ public sealed class GameCalendarTests
         if (challenge.GimmickType == DailyGimmickTypes.Blind)
         {
             Assert.Equal(challenge.GimmickStartMs, challenge.BlindStartMs);
+            Assert.True(challenge.GimmickStartMs >= options.MinimumVisibleBeforeBlindMs);
         }
         else
         {
             Assert.Equal(challenge.TargetDurationMs, challenge.BlindStartMs);
+        }
+    }
+
+    [Fact]
+    public void WeeklyShuffleBagIncludesRestDayAndPreventsThreeDayGimmickStreaks()
+    {
+        var clock = new ManualTimeProvider(
+            new DateTimeOffset(2026, 6, 21, 15, 0, 0, TimeSpan.Zero));
+        var calendar = new GameCalendar(
+            clock,
+            Options.Create(new GameCalendarOptions { TimeZoneId = "Asia/Seoul" }));
+        var gimmicks = new List<string>();
+
+        for (var index = 0; index < 14; index++)
+        {
+            var challenge = calendar.GetCurrent().DailyChallenge;
+            gimmicks.Add(challenge.GimmickType);
+            if (challenge.GimmickType == DailyGimmickTypes.Blind)
+            {
+                Assert.True(challenge.GimmickStartMs >= 2_000);
+            }
+
+            clock.Advance(TimeSpan.FromDays(1));
+        }
+
+        foreach (var week in gimmicks.Chunk(7))
+        {
+            Assert.Contains(DailyGimmickTypes.None, week);
+            Assert.Contains(DailyGimmickTypes.Blind, week);
+            Assert.Contains(DailyGimmickTypes.Shake, week);
+            Assert.Contains(DailyGimmickTypes.Glitch, week);
+            Assert.Contains(DailyGimmickTypes.Pulse, week);
+        }
+
+        for (var index = 2; index < gimmicks.Count; index++)
+        {
+            Assert.False(
+                gimmicks[index] == gimmicks[index - 1] &&
+                gimmicks[index] == gimmicks[index - 2]);
         }
     }
 }
