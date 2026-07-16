@@ -27,6 +27,16 @@ remains `root:root 0600`. Production is still inactive/disabled and publicly
 returns exactly `503`; certificate installation did not start the service or
 modify Caddy.
 
+The clean production release
+`20260716T010001Z-756a0782f450-clean` is staged at
+`/opt/timing/current-prod`. During staging it passed the full Release test suite
+and loopback readiness with `redis+postgres+mtls`, then the helper stopped and
+disabled the service again. Its off-host-verified data backup ID is
+`20260716T010044Z`, and the archived release artifact SHA-256 is
+`da555d86705c002cdab0d22b505b8c1e73734c2d36877594634d37ff148234b2`.
+Independent post-stage checks confirmed that port `5091` is closed and both the
+public readiness and WebSocket routes still return `503`.
+
 The active QA release after the 2026-07-11 deployment is
 `20260711T110617Z-291f8b8b1597-dirty`. `/health/live` and `/health/ready`
 expose this release ID, and the deployed `Timing.Server.dll` SHA-256 is
@@ -65,8 +75,8 @@ the already installed versioned release.
 
 1. Confirm in the Apps in Toss console which reviewed AIT `deploymentId` will be released. The production candidate is `019f50b6-b2df-77ae-8c75-9f21eb378e35`; the QA-only bundle `019f51b7-f26d-7441-8960-25643e0c5f81` uses development authentication and must never be launched.
 2. Limit the Toss Login consent scope to the per-app user identifier used by the game, and verify that the registered terms/privacy links are exact. The current server has no unlink callback endpoint; broader scopes can make that callback mandatory.
-3. Commit the reviewed source and run `./scripts/deploy-aws-prod.sh deploy`. This must stage a clean, hashed production release behind the existing `503`; the deployed `*-dirty` QA release must not be promoted in place.
-4. Run the guarded `activate <release-id>` window and complete a real Toss Sandbox `appLogin -> generate-token -> login-me -> authenticated WebSocket` flow. Only the exact release-ID confirmation may leave production active; otherwise automatic rollback must restore `503`.
+3. Use the already staged clean release `20260716T010001Z-756a0782f450-clean`; do not promote the deployed `*-dirty` QA release in place. Restage only if the server runtime or balance data changes.
+4. Run the guarded `activate 20260716T010001Z-756a0782f450-clean` window and complete a real Toss Sandbox `appLogin -> generate-token -> login-me -> authenticated WebSocket` flow. Only the exact release-ID confirmation may leave production active; otherwise automatic rollback must restore `503`.
 5. The share-ticket reward remains disabled in Toss builds until a production share receipt verifier or callback is implemented.
    - The server uses `DisabledShareReceiptVerifier` outside Development.
    - The client hides the share-ticket reward button when `VITE_AUTH_MODE=toss`.
