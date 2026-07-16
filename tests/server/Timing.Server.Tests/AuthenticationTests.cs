@@ -143,7 +143,7 @@ public sealed class AuthenticationTests
     }
 
     [Fact]
-    public void AppsInTossLoginAuthenticationAcceptsCurrentMatchingMtlsMaterial()
+    public void AppsInTossLoginAuthenticationAcceptsMatchingMtlsMaterialWithoutEkuRestriction()
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest(
@@ -173,6 +173,89 @@ public sealed class AuthenticationTests
                 });
 
             Assert.False(result.Failed);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData("1.3.6.1.5.5.7.3.2")]
+    [InlineData("2.5.29.37.0")]
+    public void AppsInTossLoginAuthenticationAcceptsClientOrUnrestrictedEku(string ekuOid)
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(
+            "CN=timing-client-auth-test",
+            rsa,
+            HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        var usages = new OidCollection { new Oid(ekuOid) };
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(usages, critical: true));
+        using var certificate = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddMinutes(-1),
+            DateTimeOffset.UtcNow.AddDays(1));
+        var directory = Directory.CreateTempSubdirectory("timing-client-auth-test-");
+        var certificatePath = Path.Combine(directory.FullName, "client.pem");
+        var keyPath = Path.Combine(directory.FullName, "client.key");
+        File.WriteAllText(certificatePath, certificate.ExportCertificatePem());
+        File.WriteAllText(keyPath, rsa.ExportPkcs8PrivateKeyPem());
+
+        try
+        {
+            var validator = new AuthenticationOptionsValidator(new TestHostEnvironment("Production"));
+            var result = validator.Validate(
+                null,
+                new AuthenticationOptions
+                {
+                    Mode = AuthenticationOptions.AppsInTossLoginMode,
+                    MtlsCertificatePath = certificatePath,
+                    MtlsPrivateKeyPath = keyPath,
+                });
+
+            Assert.False(result.Failed);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void AppsInTossLoginAuthenticationRejectsServerAuthenticationOnlyEku()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(
+            "CN=timing-server-auth-only-test",
+            rsa,
+            HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        var usages = new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") };
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(usages, critical: true));
+        using var certificate = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddMinutes(-1),
+            DateTimeOffset.UtcNow.AddDays(1));
+        var directory = Directory.CreateTempSubdirectory("timing-server-auth-only-test-");
+        var certificatePath = Path.Combine(directory.FullName, "client.pem");
+        var keyPath = Path.Combine(directory.FullName, "client.key");
+        File.WriteAllText(certificatePath, certificate.ExportCertificatePem());
+        File.WriteAllText(keyPath, rsa.ExportPkcs8PrivateKeyPem());
+
+        try
+        {
+            var validator = new AuthenticationOptionsValidator(new TestHostEnvironment("Production"));
+            var result = validator.Validate(
+                null,
+                new AuthenticationOptions
+                {
+                    Mode = AuthenticationOptions.AppsInTossLoginMode,
+                    MtlsCertificatePath = certificatePath,
+                    MtlsPrivateKeyPath = keyPath,
+                });
+
+            Assert.True(result.Failed);
+            Assert.Contains("TLS Web Client Authentication", result.FailureMessage);
         }
         finally
         {

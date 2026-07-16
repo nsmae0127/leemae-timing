@@ -137,10 +137,23 @@ public sealed class AppsInTossLoginApi(
             payload.ValueKind == JsonValueKind.Object;
     }
 
-    private static bool IsInvalidGrant(JsonElement? root) =>
-        root is { ValueKind: JsonValueKind.Object } &&
-        TryGetString(root.Value, "error", out var error) &&
-        string.Equals(error, "invalid_grant", StringComparison.Ordinal);
+    private static bool IsInvalidGrant(JsonElement? root)
+    {
+        if (root is not { ValueKind: JsonValueKind.Object })
+        {
+            return false;
+        }
+
+        if (TryGetString(root.Value, "error", out var error))
+        {
+            return string.Equals(error, "invalid_grant", StringComparison.Ordinal);
+        }
+
+        return root.Value.TryGetProperty("error", out var errorPayload) &&
+            errorPayload.ValueKind == JsonValueKind.Object &&
+            TryGetString(errorPayload, "errorCode", out var errorCode) &&
+            errorCode is "INVALID_GRANT" or "INVALID_PARAMETER" or "OAUTH_ISSUE_TOKEN_ERROR";
+    }
 
     private static bool TryGetString(JsonElement root, string propertyName, out string value)
     {

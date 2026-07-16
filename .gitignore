@@ -37,6 +37,7 @@ tmp/
 # Secret/key material.
 .ssh/
 **/secrets/
+mTLS_*/
 *.pem
 *.key
 *.p8

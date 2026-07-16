@@ -72,6 +72,25 @@ public sealed class AppsInTossLoginApiTests
         Assert.Equal(1, handler.RequestCount);
     }
 
+    [Theory]
+    [InlineData("OAUTH_ISSUE_TOKEN_ERROR")]
+    [InlineData("INVALID_PARAMETER")]
+    public async Task TreatsWrappedInvalidAuthorizationCodeErrorsAsRejected(string errorCode)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => JsonResponse(
+            $$"""{"resultType":"FAIL","error":{"errorCode":"{{errorCode}}","reason":"invalid authorization code"},"success":null}"""));
+        using var api = CreateApi(handler);
+
+        var result = await api.ResolveUserKeyAsync(
+            "invalid-code",
+            "SANDBOX",
+            CancellationToken.None);
+
+        Assert.Equal(AppsInTossLoginStatus.Rejected, result.Status);
+        Assert.Null(result.UserKey);
+        Assert.Equal(1, handler.RequestCount);
+    }
+
     [Fact]
     public async Task TreatsCommonInternalErrorAsTemporarilyUnavailable()
     {

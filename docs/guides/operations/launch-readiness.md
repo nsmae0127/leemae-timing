@@ -9,19 +9,23 @@ The browser QA endpoint and the Apps in Toss production endpoint are intentional
 | Purpose | URL | Auth mode |
 | --- | --- | --- |
 | Browser/GRAC QA | `wss://13.124.169.109.sslip.io/ws` | `Development` |
-| Apps in Toss production | `wss://prod.13.124.169.109.sslip.io/ws` | Pre-release `503`; disabled until mTLS is installed |
+| Apps in Toss production | `wss://prod.13.124.169.109.sslip.io/ws` | mTLS installed; pre-release `503`; service inactive/disabled |
 
 Current server services:
 
 - `timing-server-dev.service`: active/enabled, versioned release under `/opt/timing/current-qa`, `ASPNETCORE_ENVIRONMENT=Development`, `Authentication__Mode=Development`, trusted loopback proxy, `127.0.0.1:5092`, Redis/Postgres namespaces under `timing:qa:*`
-- `timing-server-prod.service`: inactive/disabled. Caddy returns an explicit `503` for every production HTTP and WebSocket request until Apps in Toss mTLS is installed and the real login flow passes.
+- `timing-server-prod.service`: inactive/disabled. Caddy returns an explicit `503` for every production HTTP and WebSocket request until a clean release is staged and the real login flow passes.
 
-On 2026-07-15, SSH access was restored and outbound TLS to
-`apps-in-toss-api.toss.im:443` reached the expected `certificate required`
-handshake. `/etc/timing/prod-secrets.env` is now present as `root:root 0600`
-with the shared Redis/Postgres connection strings. The mTLS pair and
-`/opt/timing/current-prod` are still absent, so production remains safely
-inactive and publicly returns `503`.
+On 2026-07-16, the console-issued mTLS pair passed local key matching,
+Client Authentication purpose, validity, and the Apps in Toss transport probe.
+It expires on 2027-08-10. The same pair was installed in the versioned AWS
+secret directory, selected through the `current` symlink, and proved readable
+by the `timing-prod` service account. A request without the client certificate
+cannot complete the TLS exchange, while the installed pair reaches the
+expected invalid-authorization-code response. `/etc/timing/prod-secrets.env`
+remains `root:root 0600`. Production is still inactive/disabled and publicly
+returns exactly `503`; certificate installation did not start the service or
+modify Caddy.
 
 The active QA release after the 2026-07-11 deployment is
 `20260711T110617Z-291f8b8b1597-dirty`. `/health/live` and `/health/ready`
@@ -59,16 +63,18 @@ the already installed versioned release.
 
 ## Current production blockers
 
-1. Issue an Apps in Toss partner mTLS certificate/key in the console, validate it with `scripts/verify-apps-in-toss-mtls.sh`, and stage it with `scripts/install-aws-prod-mtls.sh`. The production route must remain `503` until a Toss Sandbox `appLogin -> generate-token -> login-me` flow succeeds.
-2. Build a clean, hashed production release and add a reviewed production promotion/Caddy rollback path. The currently deployed `*-dirty` QA release must not be promoted in place.
-3. The share-ticket reward remains disabled in Toss builds until a production share receipt verifier or callback is implemented.
+1. Confirm in the Apps in Toss console which reviewed AIT `deploymentId` will be released. The production candidate is `019f50b6-b2df-77ae-8c75-9f21eb378e35`; the QA-only bundle `019f51b7-f26d-7441-8960-25643e0c5f81` uses development authentication and must never be launched.
+2. Limit the Toss Login consent scope to the per-app user identifier used by the game, and verify that the registered terms/privacy links are exact. The current server has no unlink callback endpoint; broader scopes can make that callback mandatory.
+3. Commit the reviewed source and run `./scripts/deploy-aws-prod.sh deploy`. This must stage a clean, hashed production release behind the existing `503`; the deployed `*-dirty` QA release must not be promoted in place.
+4. Run the guarded `activate <release-id>` window and complete a real Toss Sandbox `appLogin -> generate-token -> login-me -> authenticated WebSocket` flow. Only the exact release-ID confirmation may leave production active; otherwise automatic rollback must restore `503`.
+5. The share-ticket reward remains disabled in Toss builds until a production share receipt verifier or callback is implemented.
    - The server uses `DisabledShareReceiptVerifier` outside Development.
    - The client hides the share-ticket reward button when `VITE_AUTH_MODE=toss`.
 4. Keep only the two app-name-derived WebView origins in `WebSocketSecurity__AllowedOrigins`; do not add wildcard origins:
    - `https://leemae-timing.apps.tossmini.com`
    - `https://leemae-timing.private-apps.tossmini.com`
 
-The latest official `@apps-in-toss/web-framework` (`2.10.5`) still brings 29 unresolved audit findings through its Granite/React Native build-tool tree (1 critical, 12 high, 4 moderate, 12 low). None of those Fastify/Granite services are included as application runtime routes in the Vite bundle. Keep the build runner isolated, never expose Granite development tooling, and re-audit when Toss publishes a patched SDK; do not force incompatible transitive major-version overrides into the release.
+The repository-pinned `@apps-in-toss/web-framework` (`2.10.5`) still brings 29 unresolved audit findings through its Granite/React Native build-tool tree (1 critical, 12 high, 4 moderate, 12 low). The registry's `2.10.6` release still uses the same Granite `1.0.20` toolchain, so it does not resolve that audit chain. None of those Fastify/Granite services are included as application runtime routes in the Vite bundle. Keep the build runner isolated, never expose Granite development tooling, and re-audit when Toss publishes a patched SDK; do not force incompatible transitive major-version overrides into the release.
 
 ## Pre-release verification
 
@@ -88,7 +94,12 @@ deployment checks. Its SHA-256 is
 `3a3cb29fb7320aa8718f3b5d1b332bf0143fc0f0db68fd3b5378f6891ee5168c`
 and its build deployment ID is `019f50b6-b2df-77ae-8c75-9f21eb378e35`. Do not
 upload or release this bundle while the production server intentionally returns
-`503`.
+`503`. Static inspection also found that this already-built artifact still
+contains the older legal pages that say Toss Login is not required and name
+Vercel/Oracle as the operating infrastructure. The source pages were corrected
+on 2026-07-16, but rebuilding or uploading a corrected AIT can require another
+review. Confirm the console's reviewed deployment and legal-link configuration
+before choosing between the reviewed artifact and a corrected resubmission.
 
 For Toss gameplay QA before mTLS activation, upload
 `src/client/leemae-timing.qa.ait` instead. Its SHA-256 is

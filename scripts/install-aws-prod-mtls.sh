@@ -97,7 +97,7 @@ if [[ ! "$remote_stage" =~ ^/tmp/timing-mtls\.[A-Za-z0-9]+$ ]]; then
   exit 70
 fi
 
-tar -C "$local_stage" -cf - . |
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$local_stage" -cf - . |
   ssh "${ssh_options[@]}" "$ssh_target" "tar -C '$remote_stage' -xf -"
 
 ssh "${ssh_options[@]}" "$ssh_target" \
@@ -172,6 +172,11 @@ fi
 
 version_directory="$secret_root/$fingerprint"
 sudo -n install -d -o root -g root -m 0755 /etc/timing/secrets
+# The host keeps /etc/timing non-listable to unprivileged accounts. Grant only
+# directory traversal so the timing-prod account can reach its group-protected
+# certificate directory; the secret files and their parent remain inaccessible
+# to every other service account.
+sudo -n chmod o+x /etc/timing
 sudo -n install -d -o root -g timing-prod -m 0750 "$secret_root"
 sudo -n install -d -o root -g timing-prod -m 0750 "$version_directory"
 sudo -n install -o root -g timing-prod -m 0440 \

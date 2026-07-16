@@ -1,0 +1,32 @@
+(timing_security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+13.124.169.109.sslip.io {
+	import timing_security_headers
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:5092 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+		header_down -Server
+	}
+}
+
+prod.13.124.169.109.sslip.io {
+	import timing_security_headers
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:5091 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+		header_down -Server
+	}
+}

@@ -57,7 +57,7 @@ AWS 보안 그룹과 호스트 방화벽에서 `apps-in-toss-api.toss.im:443`으
 
 설치 후 다음 순서로 검증합니다.
 
-1. 원격 호스트에서 preflight가 예상된 `invalid_grant` 또는 `INVALID_PARAMETER` 응답을 받는지 확인합니다.
+1. 원격 호스트에서 preflight가 예상된 `invalid_grant`, `INVALID_PARAMETER` 또는 `OAUTH_ISSUE_TOKEN_ERROR` 응답을 받는지 확인합니다.
 2. Toss Sandbox에서 실제 `appLogin -> generate-token -> login-me` 흐름을 실행합니다.
 3. production 서비스를 시작하되 Caddy 전환 전 loopback readiness와 WebSocket 인증을 확인합니다.
 4. `GET /health/ready`가 `200`과 `redis+postgres+mtls`를 반환하는지 확인합니다.

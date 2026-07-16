@@ -103,6 +103,13 @@ public sealed class AuthenticationOptionsValidator(IHostEnvironment environment)
                     "The configured Apps in Toss mTLS certificate does not contain its private key.");
             }
 
+            if (!AppsInTossMtlsCertificatePurpose.AllowsClientAuthentication(certificate))
+            {
+                return ValidateOptionsResult.Fail(
+                    "The configured Apps in Toss mTLS certificate is not valid for " +
+                    "TLS Web Client Authentication.");
+            }
+
             if (certificate.NotBefore.ToUniversalTime() > now.UtcDateTime ||
                 certificate.NotAfter.ToUniversalTime() <= now.UtcDateTime)
             {

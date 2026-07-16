@@ -145,10 +145,10 @@ Run the local material and transport preflight:
 
 The check verifies PEM parsing, key matching, client-auth purpose, the validity
 window with at least 30 days remaining, and one deliberately invalid
-`generate-token` request. An expected `invalid_grant` response (or the common
-invalid-parameter envelope) proves the mTLS transport without consuming or
-logging a real authorization code. Internal-error envelopes fail the gate. This
-does not replace the final real Sandbox login test.
+`generate-token` request. An expected `invalid_grant`, invalid-parameter, or
+`OAUTH_ISSUE_TOKEN_ERROR` envelope proves the mTLS transport without consuming
+or logging a real authorization code. Internal-error envelopes fail the gate.
+This does not replace the final real Sandbox login test.
 
 ### 2. Install the pair on AWS without opening production
 
@@ -167,9 +167,11 @@ already active production service and never changes Caddy.
 If SSH times out, first allow the operator's current public IP to reach TCP 22
 in the AWS security group. Do not broaden SSH to the entire internet. Login
 also needs outbound TCP 443 to `apps-in-toss-api.toss.im`; when egress is
-allowlisted, re-check the official guide and permit its current login IPs. No
-new inbound Toss IP rule is needed for Login because this flow has no Toss
-callback.
+allowlisted, re-check the official guide and permit its current login IPs. The
+token exchange itself is outbound. If a broader login scope makes an unlink
+callback mandatory, implement and authenticate that callback separately; the
+current server has no unlink HTTP endpoint, so keep the console scope limited
+to the user identifier required by the game.
 
 The production environment paths are:
 
@@ -181,12 +183,31 @@ The production environment paths are:
 ### 3. Promote and prove the complete login flow
 
 Only promote a clean, hashed release containing `prod.env`; do not promote the
-existing dirty QA artifact. Start the production service on loopback first and
-require `/health/ready` to report the expected release ID and
-`redis+postgres+mtls`; the endpoint also fails if the mTLS certificate loaded by the
-running process has expired. The public route may then be changed from the
-pre-release `503` response to `127.0.0.1:5091` for the unreleased Sandbox test
-window.
+existing dirty QA artifact. Commit and push the reviewed source, then stage it
+without opening production:
+
+```bash
+./scripts/deploy-aws-prod.sh deploy
+```
+
+`deploy` requires a completely clean worktree, runs Release tests and a
+self-contained Linux publish, rejects secret-like files in the artifact, backs
+up PostgreSQL and Redis with an off-host SHA-256 comparison, installs a
+versioned release, and starts it only long enough to prove loopback readiness.
+It then leaves the service stopped and disabled while Caddy continues returning
+`503`. Record the printed release ID.
+
+When the exact AIT deployment and console login scope are confirmed, open the
+guarded Sandbox window:
+
+```bash
+./scripts/deploy-aws-prod.sh activate <release-id>
+```
+
+Activation requires `/health/ready` to report the same release ID and
+`redis+postgres+mtls`; the endpoint also fails if the mTLS certificate loaded by
+the running process has expired. Only then does it atomically change the public
+route from `503` to `127.0.0.1:5091` for the unreleased Sandbox test window.
 
 The release gate is a real Apps in Toss Sandbox sequence:
 
@@ -194,11 +215,17 @@ The release gate is a real Apps in Toss Sandbox sequence:
 appLogin -> generate-token (mTLS) -> login-me (Bearer) -> WebSocket authenticated
 ```
 
-Restore the `503` route immediately if that sequence fails. Keep the new route
-only after both configured Toss WebView origins work and an untrusted origin is
-still rejected. The current repository does not yet contain a production
-promotion/cutover helper, so this step remains an explicit launch blocker and
-must not be approximated by mutating the QA release in place.
+Type the exact release ID into the waiting command only after that real flow
+succeeds. A timeout, interruption, failed public check, or lost local connection
+causes the AWS rollback timer to restore `503`, stop and disable the service,
+and restore the previous release link. Both configured Toss WebView origins
+must return a WebSocket upgrade while an untrusted origin remains rejected.
+An explicit rollback uses the same fail-closed path and refuses a mismatched
+release ID:
+
+```bash
+./scripts/deploy-aws-prod.sh rollback <release-id>
+```
 
 ### Request budget and certificate rotation
 

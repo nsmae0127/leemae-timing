@@ -185,7 +185,7 @@ invalid_grant=false
 if grep -Eq '"error"[[:space:]]*:[[:space:]]*"invalid_grant"' "$response_file"; then
   invalid_grant=true
 elif grep -Eq '"resultType"[[:space:]]*:[[:space:]]*"FAIL"' "$response_file" &&
-     grep -Eq '"errorCode"[[:space:]]*:[[:space:]]*"(INVALID_GRANT|INVALID_PARAMETER)"' "$response_file"; then
+     grep -Eq '"errorCode"[[:space:]]*:[[:space:]]*"(INVALID_GRANT|INVALID_PARAMETER|OAUTH_ISSUE_TOKEN_ERROR)"' "$response_file"; then
   invalid_grant=true
 fi
 
