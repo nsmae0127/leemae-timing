@@ -739,14 +739,41 @@ export interface ServerWebSocketResolutionInput {
 }
 
 export function resolveServerWebSocketUrl(): string {
+  const configuredUrl = import.meta.env.VITE_SERVER_WS_URL?.trim();
+  if (!import.meta.env.DEV) {
+    return validateProductionWebSocketUrl(configuredUrl);
+  }
+
   return resolveServerWebSocketUrlFrom({
-    configuredUrl: import.meta.env.VITE_SERVER_WS_URL,
+    configuredUrl,
     pageProtocol: window.location.protocol,
     pageHostname: window.location.hostname,
     pageHost: window.location.host,
     search: window.location.search,
-    isDevelopment: import.meta.env.DEV,
+    isDevelopment: true,
   });
+}
+
+export function validateProductionWebSocketUrl(value: string | undefined): string {
+  if (!value) {
+    throw new TimingSocketError("운영 서버 주소가 설정되지 않았습니다.", "invalidServerUrl", false);
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new TimingSocketError("운영 서버 주소가 올바르지 않습니다.", "invalidServerUrl", false);
+  }
+
+  if (parsed.protocol !== "wss:") {
+    throw new TimingSocketError("운영 서버는 보안 WebSocket을 사용해야 합니다.", "invalidServerUrl", false);
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== "/ws") {
+    throw new TimingSocketError("운영 서버 주소 형식이 올바르지 않습니다.", "invalidServerUrl", false);
+  }
+
+  return parsed.toString();
 }
 
 export function resolveServerWebSocketUrlFrom(input: ServerWebSocketResolutionInput): string {

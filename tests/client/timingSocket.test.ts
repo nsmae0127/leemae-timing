@@ -3,6 +3,7 @@ import {
   computeReconnectDelayMs,
   resolveServerWebSocketUrlFrom,
   TimingSocketError,
+  validateProductionWebSocketUrl,
 } from "../../src/client/src/network/TimingSocket";
 
 const baseInput = {
@@ -15,6 +16,21 @@ const baseInput = {
 };
 
 describe("WebSocket endpoint resolution", () => {
+  it("requires one explicit secure endpoint in release builds", () => {
+    expect(validateProductionWebSocketUrl("wss://prod.example.com/ws"))
+      .toBe("wss://prod.example.com/ws");
+
+    for (const endpoint of [
+      undefined,
+      "ws://prod.example.com/ws",
+      "wss://prod.example.com/other",
+      "wss://user:secret@prod.example.com/ws",
+      "wss://prod.example.com/ws?debug=true",
+    ]) {
+      expect(() => validateProductionWebSocketUrl(endpoint)).toThrow(TimingSocketError);
+    }
+  });
+
   it("ignores query-string endpoint overrides in production", () => {
     expect(resolveServerWebSocketUrlFrom({
       ...baseInput,
