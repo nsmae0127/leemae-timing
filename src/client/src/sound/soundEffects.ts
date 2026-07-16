@@ -47,6 +47,20 @@ export async function unlockAudio() {
   }
 }
 
+export async function suspendAudioForBackground() {
+  const context = audioContext;
+  if (!context || context.state !== "running") return;
+
+  await context.suspend();
+}
+
+export async function resumeAudioAfterForeground(enabled = readSoundEnabled()) {
+  const context = audioContext;
+  if (!enabled || !context || context.state !== "suspended") return;
+
+  await context.resume();
+}
+
 export function playSoundEffect(effect: SoundEffectName, enabled = readSoundEnabled()) {
   if (!enabled) return;
 

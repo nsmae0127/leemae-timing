@@ -8,6 +8,12 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   touch-action: manipulation;
+  --ait-safe-top: 0px;
+  --ait-safe-right: 0px;
+  --ait-safe-bottom: 0px;
+  --ait-safe-left: 0px;
+  --ait-native-navigation-clearance: 0px;
+  --header-pad-x: clamp(12px, 3.5vw, 20px);
 }
 
 * { box-sizing: border-box; }
@@ -51,6 +57,56 @@ button:disabled {
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+.app-header,
+.ait-native-header {
+  padding-top: max(
+    1rem,
+    calc(env(safe-area-inset-top, 0px) + var(--ait-native-navigation-clearance)),
+    calc(var(--ait-safe-top) + var(--ait-native-navigation-clearance))
+  );
+}
+
+.app-header {
+  padding-inline-start: max(var(--header-pad-x), env(safe-area-inset-left, 0px), var(--ait-safe-left));
+  padding-inline-end: max(var(--header-pad-x), env(safe-area-inset-right, 0px), var(--ait-safe-right));
+}
+
+.app-content {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px), var(--ait-safe-bottom));
+}
+
+.ait-safe-bottom-lg {
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 0px), var(--ait-safe-bottom));
+}
+
+.ait-native-overlay {
+  padding-top: max(
+    1.25rem,
+    calc(env(safe-area-inset-top, 0px) + var(--ait-native-navigation-clearance)),
+    calc(var(--ait-safe-top) + var(--ait-native-navigation-clearance))
+  );
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px), var(--ait-safe-bottom));
+}
+
+.ait-error-safe {
+  padding-top: max(
+    1.5rem,
+    calc(env(safe-area-inset-top, 0px) + var(--ait-native-navigation-clearance)),
+    calc(var(--ait-safe-top) + var(--ait-native-navigation-clearance))
+  );
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 0px), var(--ait-safe-bottom));
+}
+
+.ticket-toast {
+  max-width: min(
+    18rem,
+    calc(
+      100vw - var(--header-pad-x) - var(--header-pad-x) -
+      var(--ait-safe-left) - var(--ait-safe-right)
+    )
+  );
 }
 
 /* Claymorphic 3D Card Themes */

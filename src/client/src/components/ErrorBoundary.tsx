@@ -32,7 +32,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (!this.state.hasError) return this.props.children;
 
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] text-center text-white">
+      <main className="ait-error-safe mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center px-6 text-center text-white">
         <div className="clay-card-dark w-full rounded-[2rem] px-6 py-8" role="alert">
           <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-3xl bg-rose-500/15 text-3xl" aria-hidden="true">
             ⏱️

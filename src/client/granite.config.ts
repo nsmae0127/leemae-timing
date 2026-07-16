@@ -19,6 +19,13 @@ export default defineConfig({
   },
   permissions: [],
   outdir: "dist",
+  navigationBar: {
+    withBackButton: false,
+    withHomeButton: false,
+    withTitle: false,
+    transparentBackground: true,
+    theme: "dark",
+  },
   webViewProps: {
     type: "game",
     bounces: false,

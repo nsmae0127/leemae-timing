@@ -434,7 +434,7 @@ export function ResultView({
             aria-modal="true"
             aria-labelledby="title-unlock-heading"
             aria-describedby="title-unlock-description"
-            className="title-unlock-dialog fixed inset-0 z-[100] flex min-h-dvh flex-col items-center overflow-y-auto overscroll-contain bg-black/90 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] backdrop-blur-md select-none"
+            className="title-unlock-dialog ait-native-overlay fixed inset-0 z-[100] flex min-h-dvh flex-col items-center overflow-y-auto overscroll-contain bg-black/90 px-5 backdrop-blur-md select-none"
           >
             <button
               ref={closeButtonRef}

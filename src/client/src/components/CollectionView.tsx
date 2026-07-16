@@ -124,7 +124,7 @@ export function CollectionView({
       className="absolute inset-0 z-40 flex flex-col bg-[#090a10]/95 backdrop-blur-lg text-white"
     >
       {/* Header */}
-      <header className="flex items-center justify-between px-5 pb-3 pt-[max(1rem,env(safe-area-inset-top))] border-b border-white/5 z-10">
+      <header className="ait-native-header flex items-center justify-between px-5 pb-3 border-b border-white/5 z-10">
         <div>
           <p className="text-[10px] font-extrabold tracking-widest text-[#858594] uppercase">Title Collection</p>
           <h2 id="collection-heading" className="text-2xl font-black text-white">칭호 도감</h2>
@@ -192,7 +192,7 @@ export function CollectionView({
       </div>
 
       {/* Title Grid List */}
-      <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">
+      <div className="ait-safe-bottom-lg flex-1 overflow-y-auto overscroll-contain px-5 pt-2">
         {loadState === "loading" && (
           <div className="flex min-h-48 flex-col items-center justify-center gap-3 text-center" role="status">
             <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/10 border-t-cyan-300" aria-hidden="true" />

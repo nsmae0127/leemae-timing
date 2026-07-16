@@ -247,8 +247,8 @@ export function TimingGame() {
     <div className="mx-auto flex min-h-dvh w-full max-w-md select-none flex-col overflow-hidden bg-transparent text-white relative">
       
       {/* AUTHORITATIVE HEADER (TDS Style) */}
-      <header className="app-header z-30 flex items-center justify-between gap-2 border-b border-white/5 px-3 pb-3 pt-[max(1rem,env(safe-area-inset-top))] text-sm min-[360px]:px-5">
-        <div className="flex min-w-0 items-center gap-1.5 font-bold text-slate-200 min-[360px]:gap-2">
+      <header className="app-header z-30 grid grid-cols-1 gap-2 border-b border-white/5 pb-3 text-sm min-[390px]:grid-cols-[minmax(0,1fr)_auto] min-[390px]:items-center min-[390px]:gap-0">
+        <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-1.5 font-bold text-slate-200 min-[390px]:gap-2 min-[390px]:pr-2.5">
           {onBack ? (
             <button 
               onClick={() => {
@@ -256,7 +256,7 @@ export function TimingGame() {
                 onBack();
               }}
               aria-label="뒤로 가기" 
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/8 bg-white/5 text-lg font-bold transition-all hover:bg-white/10 active:scale-90 min-[360px]:mr-1 cursor-pointer"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/8 bg-white/5 text-lg font-bold transition-all hover:bg-white/10 active:scale-90 min-[390px]:mr-1 cursor-pointer"
             >
               ←
             </button>
@@ -278,18 +278,18 @@ export function TimingGame() {
             }}
             disabled={game.gameState === "PLAYING" || game.gameState === "STARTING" || game.gameState === "CALCULATING"}
             aria-label={`칭호 도감 열기, 현재 칭호 ${game.equippedTitle}`}
-            className="flex min-h-11 min-w-11 max-w-[9.5rem] items-center justify-center gap-1.5 rounded-full border border-white/8 bg-white/5 px-0 py-2 text-xs font-black transition-all hover:bg-white/10 active:scale-95 min-[360px]:justify-start min-[360px]:px-3.5 cursor-pointer"
+            className="flex min-h-11 min-w-11 max-w-[9.5rem] items-center justify-center gap-1.5 rounded-full border border-white/8 bg-white/5 px-0 py-2 text-xs font-black transition-all hover:bg-white/10 active:scale-95 min-[390px]:justify-start min-[390px]:px-3.5 cursor-pointer"
             style={{ color: game.getTitleColor(game.equippedTitle) }}
           >
             <span>✨</span>
-            <span className="sr-only min-[360px]:not-sr-only min-[360px]:max-w-[100px] min-[360px]:truncate">{game.equippedTitle}</span>
+            <span className="sr-only min-[390px]:not-sr-only min-[390px]:max-w-[100px] min-[390px]:truncate">{game.equippedTitle}</span>
           </button>
         </div>
-        <div className="flex shrink-0 gap-1 min-[360px]:gap-2">
+        <div className="grid min-w-0 grid-cols-3 gap-1 min-[390px]:flex min-[390px]:shrink-0 min-[390px]:gap-2">
           <button
             onClick={toggleSound}
             aria-label={soundEnabled ? "사운드 끄기" : "사운드 켜기"}
-            className="clay-card-dark flex min-h-11 w-11 items-center justify-center rounded-full border border-white/8 text-sm shadow-sm transition-all hover:bg-white/5 active:scale-95 cursor-pointer"
+            className="clay-card-dark flex min-h-11 w-full min-w-0 items-center justify-center rounded-full border border-white/8 text-sm shadow-sm transition-all hover:bg-white/5 active:scale-95 min-[390px]:w-11 cursor-pointer"
           >
             <span>{soundEnabled ? "🔊" : "🔇"}</span>
           </button>
@@ -300,7 +300,7 @@ export function TimingGame() {
                 showToast(`플레이 ${remainingTickets}장 · 랭킹 반영 ${rankedAttemptsRemaining}회`);
               }}
               aria-label={`플레이 티켓 ${remainingTickets}장, 랭킹 반영 기회 ${rankedAttemptsRemaining}회`}
-              className="clay-card-dark flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border border-white/8 px-2 py-2 text-xs font-semibold shadow-sm transition-all hover:bg-white/5 active:scale-95 min-[360px]:px-3.5 cursor-pointer"
+              className="clay-card-dark flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-full border border-white/8 px-2 py-2 text-xs font-semibold shadow-sm transition-all hover:bg-white/5 active:scale-95 min-[390px]:w-auto min-[390px]:min-w-11 min-[390px]:px-3.5 cursor-pointer"
             >
               <span>🎟️</span>
               <span>{game.bootstrap?.playerState.remainingTickets ?? 0}</span>
@@ -313,7 +313,7 @@ export function TimingGame() {
                   exit={{ opacity: 0, y: 4, scale: 0.95 }}
                   role="status"
                   aria-live="polite"
-                  className="absolute right-0 top-full z-50 mt-2 w-max max-w-[min(18rem,calc(100vw-1.5rem))] rounded-xl border border-white/10 bg-slate-900/95 px-3 py-2 text-right text-xs font-extrabold leading-relaxed text-[#5ee7ff] shadow-xl backdrop-blur-sm pointer-events-none"
+                  className="ticket-toast absolute right-0 top-full z-50 mt-2 w-max rounded-xl border border-white/10 bg-slate-900/95 px-3 py-2 text-right text-xs font-extrabold leading-relaxed text-[#5ee7ff] shadow-xl backdrop-blur-sm pointer-events-none"
                 >
                   <div className="absolute right-4 -top-1 w-2 h-2 bg-slate-900 border-t border-l border-white/10 rotate-45" />
                   {toastMessage}
@@ -330,7 +330,7 @@ export function TimingGame() {
               game.openRanking();
             }}
             aria-label={`랭킹 열기, 현재 일일 순위 ${game.bootstrap?.playerState.leaderboardRank ?? "없음"}`}
-            className="clay-card-dark flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border border-white/8 px-2 py-2 text-xs font-semibold shadow-sm transition-all hover:bg-white/5 min-[360px]:px-3.5 cursor-pointer"
+            className="clay-card-dark flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-full border border-white/8 px-2 py-2 text-xs font-semibold shadow-sm transition-all hover:bg-white/5 min-[390px]:w-auto min-[390px]:min-w-11 min-[390px]:px-3.5 cursor-pointer"
           >
             <span className="text-[#ffd166]">#</span>
             <span>{game.bootstrap?.playerState.leaderboardRank ?? "-"}</span>
@@ -373,7 +373,7 @@ export function TimingGame() {
         </div>
       )}
 
-      <section className="relative flex min-h-0 flex-1 flex-col px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] min-[360px]:px-5">
+      <section className="app-content relative flex min-h-0 flex-1 flex-col px-3 min-[360px]:px-5">
         <AnimatePresence mode="wait">
           
           {/* HOME STATE VIEWPORT */}
