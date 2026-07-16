@@ -9,52 +9,56 @@ The browser QA endpoint and the Apps in Toss production endpoint are intentional
 | Purpose | URL | Auth mode |
 | --- | --- | --- |
 | Browser/GRAC QA | `wss://13.124.169.109.sslip.io/ws` | `Development` |
-| Apps in Toss production | `wss://prod.13.124.169.109.sslip.io/ws` | mTLS installed; pre-release `503`; service inactive/disabled |
+| Apps in Toss production | `wss://prod.13.124.169.109.sslip.io/ws` | `AppsInTossLogin`; mTLS; active/enabled |
 
 Current server services:
 
-- `timing-server-dev.service`: active/enabled, versioned release under `/opt/timing/current-qa`, `ASPNETCORE_ENVIRONMENT=Development`, `Authentication__Mode=Development`, trusted loopback proxy, `127.0.0.1:5092`, Redis/Postgres namespaces under `timing:qa:*`
-- `timing-server-prod.service`: inactive/disabled. Caddy returns an explicit `503` for every production HTTP and WebSocket request until a clean release is staged and the real login flow passes.
+- `timing-server-dev.service`: active/enabled at `127.0.0.1:5092`; clean release `20260716T081025Z-cc72df383677-clean`; Redis/Postgres namespaces under `timing:qa:*`.
+- `timing-server-prod.service`: active/enabled at `127.0.0.1:5091`; clean release `20260716T081203Z-cc72df383677-clean`; readiness dependency `redis+postgres+mtls`; `NRestarts=0` after activation.
 
-On 2026-07-16, the console-issued mTLS pair passed local key matching,
-Client Authentication purpose, validity, and the Apps in Toss transport probe.
-It expires on 2027-08-10. The same pair was installed in the versioned AWS
-secret directory, selected through the `current` symlink, and proved readable
-by the `timing-prod` service account. A request without the client certificate
-cannot complete the TLS exchange, while the installed pair reaches the
-expected invalid-authorization-code response. `/etc/timing/prod-secrets.env`
-remains `root:root 0600`. Production is still inactive/disabled and publicly
-returns exactly `503`; certificate installation did not start the service or
-modify Caddy.
+The console-issued mTLS pair passed certificate/private-key matching, Client
+Authentication purpose, validity, and the Apps in Toss transport probe on
+2026-07-16. It expires on 2027-08-10. The versioned AWS secret is readable by
+the `timing-prod` account, while `/etc/timing/prod-secrets.env` remains
+`root:root 0600`.
 
-The clean production release
-`20260716T010001Z-756a0782f450-clean` is staged at
-`/opt/timing/current-prod`. During staging it passed the full Release test suite
-and loopback readiness with `redis+postgres+mtls`, then the helper stopped and
-disabled the service again. Its off-host-verified data backup ID is
-`20260716T010044Z`, and the archived release artifact SHA-256 is
-`da555d86705c002cdab0d22b505b8c1e73734c2d36877594634d37ff148234b2`.
-Independent post-stage checks confirmed that port `5091` is closed and both the
-public readiness and WebSocket routes still return `503`.
+### Production release evidence
 
-The active QA release after the 2026-07-11 deployment is
-`20260711T110617Z-291f8b8b1597-dirty`. `/health/live` and `/health/ready`
-expose this release ID, and the deployed `Timing.Server.dll` SHA-256 is
-`594472e2eec10a39091e2270fb3cfc5335eb7878f6ccc0ad5c300b074f03353b`.
+- Source commit: `cc72df38367714edd42e4c1d97c7c9ffe871310e` (`sourceDirty=false`).
+- QA release: `20260716T081025Z-cc72df383677-clean`.
+  - Pre-cutover backup ID: `20260716T081054Z`.
+  - Release archive SHA-256: `92a97a5ca1cc818f26d34f787115f1367d9c51036fea7aaa5a1b24c7cd52a312`.
+  - `Timing.Server.dll` SHA-256: `dadfee27d9dbb66e8e918e9f763d445a4ce905fddc3cf09c301b604d2c2dc3ba`.
+- Production release: `20260716T081203Z-cc72df383677-clean`.
+  - Pre-stage backup ID: `20260716T081245Z`.
+  - Release archive SHA-256: `e0a9eacb6986ff0821e81444c4cffba68a2c82d9999bbec3166a54241d0d1210`.
+  - `Timing.Server.dll` SHA-256: `dadfee27d9dbb66e8e918e9f763d445a4ce905fddc3cf09c301b604d2c2dc3ba`.
+- Fail-closed rollback target: `20260716T010001Z-756a0782f450-clean`; its manifest and executable/DLL/environment hashes were revalidated before registration.
 
-That deployment passed candidate and public WebSocket
-`hello -> authenticate -> getBootstrap -> startRound -> stopRound ->
-roundResult` gates. Its pre-cutover backup is `20260711T110638Z`; the PostgreSQL
-and Redis copies under `/Users/leemae/Desktop/timing-backups/20260711T110638Z`
-matched the remote SHA-256 hashes. The complete 47 MB publish artifact and its
-111-entry source snapshot are stored under
-`/Users/leemae/Desktop/timing-backups/releases/20260711T110617Z-291f8b8b1597-dirty/`;
-the artifact SHA-256 is
-`7553bc9fe543c79b314987669c46cf4eba649868fc226e57918566ffa9acead6`.
+The real Toss Sandbox flow passed `appLogin -> generate-token -> login-me ->
+authenticated WebSocket -> ranked round -> roundResult -> ranking`. The test
+ticket was consumed, the active socket count returned to zero, and the
+server-side completed round counter increased from the pre-test backup value
+`12` to `14`.
 
-The rollback target is the separately archived release
-`20260711T104803Z-291f8b8b1597-dirty`, whose distinct DLL SHA-256 is
-`32d157b432abbe290dcbe7d843c3f6ab94bd569f873e3b2a5cfdf4fa129991fe`.
+Immediately before activation, test data was backed up and then removed only
+from the allowlisted production scopes. The reset deleted 36 Redis
+`timing:prod:*` keys and 9 PostgreSQL rows from
+`timing:prod:point-ledger:v1`/`timing:point-ledger:v1`. It preserved 1,104 QA
+Redis keys and 102 `timing:qa:point-ledger:v1` rows; before/after content and
+absolute-expiry fingerprints matched.
+
+Final off-host backup directory:
+`/Users/leemae/timing-backups/20260716T085100Z`
+
+- PostgreSQL: `ae10198b6107d3480b8edd84147a4c9c470536a004928bba301830aa265c2d0b`.
+- Redis: `18fb6872e407b4eb28243d33d461ef83b84e258372403a10f479442a0e201243`.
+- Scoped logical reset archive: `34bed7d92f630b0a9bc87f3763d96e392d2dba69c00db41def4c119b459c4abf`.
+
+All three local SHA-256 values match AWS. The PostgreSQL archive passed remote
+`pg_restore --list`; both compressed archives passed listing checks, and the
+logical archive passed its relative `SHA256SUMS` check before and after an
+independent extraction.
 
 The AWS host also passed the post-deployment machine audit: kernel
 `7.0.0-1008-aws`, no failed units or reboot requirement, key-only hardened SSH,
@@ -63,7 +67,10 @@ Redis/QA ports. Sixteen available OS updates were applied; four non-security
 packages remain under Ubuntu phased rollout, with zero pending security updates
 and unattended upgrades enabled.
 
-Redis/Postgres namespaces are intentionally separated so browser QA rankings, tickets, achievements, stage progress, active-round leases, and point-ledger idempotency cannot appear in the Apps in Toss production app. On 2026-07-09, prod `daily`, `weekly`, `monthly`, and `alltime` leaderboard responses were verified empty after the split.
+Redis/Postgres namespaces remain separated so browser QA rankings, tickets,
+achievements, stage progress, active-round leases, and point-ledger idempotency
+cannot appear in the production app. After activation, QA readiness still
+reported `20260716T081025Z-cc72df383677-clean` with `redis+postgres`.
 
 The QA endpoint intentionally accepts synthetic development identities for
 browser and review testing. It is isolated from production and rate-limited,
@@ -71,20 +78,22 @@ but it is not a production authentication boundary. Keep it active only while
 QA/review access is needed; stopping `timing-server-dev.service` does not remove
 the already installed versioned release.
 
-## Current production blockers
+## Remaining release notes
 
-1. Confirm in the Apps in Toss console which reviewed AIT `deploymentId` will be released. The production candidate is `019f50b6-b2df-77ae-8c75-9f21eb378e35`; the QA-only bundle `019f51b7-f26d-7441-8960-25643e0c5f81` uses development authentication and must never be launched.
-2. Limit the Toss Login consent scope to the per-app user identifier used by the game, and verify that the registered terms/privacy links are exact. The current server has no unlink callback endpoint; broader scopes can make that callback mandatory.
-3. Use the already staged clean release `20260716T010001Z-756a0782f450-clean`; do not promote the deployed `*-dirty` QA release in place. Restage only if the server runtime or balance data changes.
-4. Run the guarded `activate 20260716T010001Z-756a0782f450-clean` window and complete a real Toss Sandbox `appLogin -> generate-token -> login-me -> authenticated WebSocket` flow. Only the exact release-ID confirmation may leave production active; otherwise automatic rollback must restore `503`.
-5. The share-ticket reward remains disabled in Toss builds until a production share receipt verifier or callback is implemented.
+There is no server-side launch blocker. The only remaining release action is
+for the owner to press `출시하기` on the reviewed Apps in Toss bundle.
+
+1. Release only console version `20260716-6` / deployment ID `019f694b-bd7c-73aa-ab4f-80b7bf6ef55f`.
+2. Keep Toss Login consent limited to the per-app user identifier unless an unlink callback is implemented for broader scopes.
+3. The share-ticket reward remains disabled in Toss builds until a production share receipt verifier or callback is implemented.
    - The server uses `DisabledShareReceiptVerifier` outside Development.
    - The client hides the share-ticket reward button when `VITE_AUTH_MODE=toss`.
 4. Keep only the two app-name-derived WebView origins in `WebSocketSecurity__AllowedOrigins`; do not add wildcard origins:
    - `https://leemae-timing.apps.tossmini.com`
    - `https://leemae-timing.private-apps.tossmini.com`
+5. The reviewed v6 does not contain the newly added ranking-point explanation UI. The server is backward-compatible with v6; ship that UI later as a separately reviewed v7 update.
 
-The repository-pinned `@apps-in-toss/web-framework` (`2.10.5`) still brings 29 unresolved audit findings through its Granite/React Native build-tool tree (1 critical, 12 high, 4 moderate, 12 low). The registry's `2.10.6` release still uses the same Granite `1.0.20` toolchain, so it does not resolve that audit chain. None of those Fastify/Granite services are included as application runtime routes in the Vite bundle. Keep the build runner isolated, never expose Granite development tooling, and re-audit when Toss publishes a patched SDK; do not force incompatible transitive major-version overrides into the release.
+The repository-pinned `@apps-in-toss/web-framework` (`2.10.6`) still brings 29 unresolved audit findings through its Granite/React Native build-tool tree (1 critical, 12 high, 4 moderate, 12 low). None of those Fastify/Granite services are exposed as application runtime routes in the Vite bundle. Keep the build runner isolated and re-audit when Toss publishes a patched SDK; do not force incompatible transitive major-version overrides into this reviewed release.
 
 ## Pre-release verification
 
@@ -96,30 +105,21 @@ cd src/client
 npm run typecheck
 npm test
 npm run build
-VITE_SERVER_WS_URL=wss://prod.13.124.169.109.sslip.io/ws npm run build:ait
 ```
 
-The current local AIT candidate was rebuilt on 2026-07-11 after the server
-deployment checks. Its SHA-256 is
-`3a3cb29fb7320aa8718f3b5d1b332bf0143fc0f0db68fd3b5378f6891ee5168c`
-and its build deployment ID is `019f50b6-b2df-77ae-8c75-9f21eb378e35`. Do not
-upload or release this bundle while the production server intentionally returns
-`503`. Static inspection also found that this already-built artifact still
-contains the older legal pages that say Toss Login is not required and name
-Vercel/Oracle as the operating infrastructure. The source pages were corrected
-on 2026-07-16, but rebuilding or uploading a corrected AIT can require another
-review. Confirm the console's reviewed deployment and legal-link configuration
-before choosing between the reviewed artifact and a corrected resubmission.
+Final verification passed 54 client tests, client typecheck and production
+build, and both Debug/Release server suites (`3` contract tests plus `149`
+server tests each). The reviewed artifact is:
 
-For Toss gameplay QA before mTLS activation, upload
-`src/client/leemae-timing.qa.ait` instead. Its SHA-256 is
-`e3308033c3b91895f1fdb1a45cd95312c72e636f986d912ec3c70048ec416e55`
-and its build deployment ID is `019f51b7-f26d-7441-8960-25643e0c5f81`. Static
-artifact inspection confirms that its runtime bundle contains the QA WSS URL,
-does not contain the production WSS URL, and compiles the `dev:*` QA identity
-path rather than `appsInTossLogin`. This artifact is for gameplay review only;
-real Toss Login still requires the console-issued mTLS certificate and a
-Sandbox token-exchange test.
+- Console version/status: `20260716-6` / `출시 준비됨`.
+- SDK: `2.10.6`.
+- File: `src/client/leemae-timing.prod-20260716-04.ait`.
+- Deployment ID: `019f694b-bd7c-73aa-ab4f-80b7bf6ef55f`.
+- SHA-256: `e6b1fad3d55b922da01bea2e1a72ee1574a885662f19d32842a5b8c6a7482b71`.
+
+Static inspection confirms Toss Login, the production WSS endpoint, and the
+corrected legal pages. Do not rebuild v6: `build:ait` is only for the next
+reviewed update.
 
 Deploy a tested QA release with a database/Redis backup, isolated candidate
 smoke test, atomic symlink cutover, and automatic rollback:
@@ -136,8 +136,8 @@ curl -i https://13.124.169.109.sslip.io/health/ready
 curl -i https://prod.13.124.169.109.sslip.io/health/ready
 ```
 
-Before production activation, the third request is expected to return `503`.
-After mTLS activation it must return `200` with the production release ID.
+The production request must return `200` with release
+`20260716T081203Z-cc72df383677-clean`.
 
 Expected readiness:
 
@@ -166,6 +166,10 @@ https://leemae-timing.private-apps.tossmini.com
 ```
 
 Both should return `101 Switching Protocols` and the server `hello` message.
+The final check returned `101` for both origins and `403` for an untrusted
+origin. Public live/ready checks returned the exact production release and
+`redis+postgres+mtls`; no activation-time Warning/Error/Critical logs or failed
+systemd units were present.
 
 ## Launch-day monitoring
 
