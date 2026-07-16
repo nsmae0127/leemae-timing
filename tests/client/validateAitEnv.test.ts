@@ -22,6 +22,7 @@ function validate(overrides: Record<string, string | undefined> = {}) {
   Object.assign(env, {
     VITE_SERVER_WS_URL: "wss://api.example.com/ws",
     VITE_AUTH_MODE: "toss",
+    VITE_SHARE_URL: "https://leemae-timing.apps.tossmini.com",
   });
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) delete env[key];
@@ -42,6 +43,16 @@ describe("Apps in Toss build environment validator", () => {
       VITE_AUTH_MODE: "toss-qa",
       VITE_SERVER_WS_URL: "wss://qa.example.com/ws",
     }).status).toBe(0);
+  });
+
+  it.each<[string, Record<string, string | undefined>]>([
+    ["missing production share URL", { VITE_SHARE_URL: undefined }],
+    ["unapproved production share URL", { VITE_SHARE_URL: "https://example.com/play" }],
+    ["query-bearing share URL", {
+      VITE_SHARE_URL: "https://leemae-timing.apps.tossmini.com/?ref=test",
+    }],
+  ])("rejects %s", (_label, environment) => {
+    expect(validate(environment).status).not.toBe(0);
   });
 
   it.each<[string, Record<string, string>]>([

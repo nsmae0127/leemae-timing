@@ -6,6 +6,7 @@ import { CollectionView } from "./CollectionView";
 import { HomeScreen } from "./HomeScreen";
 import { StorySelectScreen } from "./StorySelectScreen";
 import { StopwatchLCD } from "./StopwatchLCD";
+import { RankingPointsSheet } from "./RankingPointsSheet";
 import {
   getDailyGimmickBadgeClass,
   getGimmickDisplayName,
@@ -29,6 +30,7 @@ export function TimingGame() {
   const game = useTimingGame();
   
   const [showCollection, setShowCollection] = useState(false);
+  const [showRankingPoints, setShowRankingPoints] = useState(false);
   const [activeRankTab, setActiveRankTab] = useState<"daily" | "weekly" | "monthly" | "alltime">("daily");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(() => readSoundEnabled());
@@ -46,6 +48,11 @@ export function TimingGame() {
   const playSound = useCallback((effect: SoundEffectName) => {
     playSoundEffect(effect, soundEnabled);
   }, [soundEnabled]);
+
+  const closeRankingPoints = useCallback(() => {
+    playSound("tap");
+    setShowRankingPoints(false);
+  }, [playSound]);
 
   const activateAudio = useCallback(() => {
     if (soundEnabled) {
@@ -176,6 +183,7 @@ export function TimingGame() {
   const isServerReady = game.connected && game.clockSynchronized;
   const isPracticeAttempt = game.gameMode === "ranking" &&
     rankedAttemptsRemaining <= 0 && remainingTickets > 0;
+  const dailyRankingPointPolicy = game.dailyRankingPointPolicy;
 
   const rankingSummary = useMemo(() => {
     const player = game.bootstrap?.playerState;
@@ -214,6 +222,12 @@ export function TimingGame() {
       previousGameStateRef.current = game.gameState;
     }
   }, [game.gameState, playSound]);
+
+  useEffect(() => {
+    if (game.gameState !== "RANKING") {
+      setShowRankingPoints(false);
+    }
+  }, [game.gameState]);
 
   useEffect(() => {
     if (game.gameState !== "PLAYING") {
@@ -655,17 +669,37 @@ export function TimingGame() {
                 })}
               </div>
 
-              <div className="mb-3 flex items-center justify-between rounded-2xl border border-white/8 bg-white/[0.025] px-4 py-3">
-                <div>
-                  <p className="text-xs font-bold text-[#a4a4af]">내 {activeRankTab === "daily" ? "최고 오차" : "누적 점수"}</p>
-                  <p className="mt-0.5 font-mono text-lg font-black tabular-nums text-white">{rankingSummary.value}</p>
+              <div className="mb-3 grid gap-2">
+                <div className="flex items-center justify-between rounded-2xl border border-white/8 bg-white/[0.025] px-4 py-3">
+                  <div>
+                    <p className="text-xs font-bold text-[#a4a4af]">내 {activeRankTab === "daily" ? "최고 오차" : "누적 점수"}</p>
+                    <p className="mt-0.5 font-mono text-lg font-black tabular-nums text-white">{rankingSummary.value}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs font-bold text-[#a4a4af]">현재 순위</p>
+                    <p className="mt-0.5 text-lg font-black text-cyan-300">
+                      {typeof rankingSummary.rank === "number" ? `#${rankingSummary.rank}` : "—"}
+                    </p>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p className="text-xs font-bold text-[#a4a4af]">현재 순위</p>
-                  <p className="mt-0.5 text-lg font-black text-cyan-300">
-                    {typeof rankingSummary.rank === "number" ? `#${rankingSummary.rank}` : "—"}
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={showRankingPoints}
+                  disabled={!dailyRankingPointPolicy}
+                  onClick={() => {
+                    if (!dailyRankingPointPolicy) return;
+                    playSound("tap");
+                    setShowRankingPoints(true);
+                  }}
+                  className="flex min-h-11 w-full items-center justify-between rounded-2xl border border-cyan-300/20 bg-white/[0.035] px-4 text-left transition hover:bg-white/[0.07] active:scale-[0.99]"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-extrabold text-cyan-200">일일 순위별 포인트 보기</span>
+                    <span className="mt-0.5 block text-[11px] font-semibold text-slate-400">자정 이후 순차 반영 기준 확인</span>
+                  </span>
+                  <span className="ml-3 shrink-0 text-xl text-cyan-300" aria-hidden="true">›</span>
+                </button>
               </div>
 
               {/* Leaderboard Entries List */}
@@ -750,6 +784,15 @@ export function TimingGame() {
             }}
             unlockedAchievementIds={game.bootstrap?.achievementProfile.unlockedAchievements.map(achievement => achievement.id)}
             playSound={playSound}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showRankingPoints && dailyRankingPointPolicy && (
+          <RankingPointsSheet
+            policy={dailyRankingPointPolicy}
+            onClose={closeRankingPoints}
           />
         )}
       </AnimatePresence>

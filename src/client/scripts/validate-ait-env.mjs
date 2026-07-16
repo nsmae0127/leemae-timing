@@ -4,6 +4,7 @@ const buildProfile = process.env.AIT_BUILD_PROFILE ?? "production";
 const developmentAuthToken = process.env.VITE_DEV_AUTH_TOKEN?.trim();
 const clientFallback = process.env.VITE_ENABLE_CLIENT_FALLBACK;
 const shareUrl = process.env.VITE_SHARE_URL?.trim();
+const productionShareOrigin = "https://leemae-timing.apps.tossmini.com";
 
 function fail(message) {
   console.error(message);
@@ -73,6 +74,10 @@ if (buildProfile === "qa" && hostname.startsWith("prod.")) {
   fail("The QA AIT profile must not point to a production hostname.");
 }
 
+if (buildProfile === "production" && !shareUrl) {
+  fail(`VITE_SHARE_URL must be set to ${productionShareOrigin} for production builds.`);
+}
+
 if (shareUrl) {
   let parsedShareUrl;
   try {
@@ -81,7 +86,16 @@ if (shareUrl) {
     fail(`VITE_SHARE_URL must be a valid URL. Received: ${shareUrl}`);
   }
 
-  if (parsedShareUrl.protocol !== "https:" || parsedShareUrl.username || parsedShareUrl.password) {
-    fail("VITE_SHARE_URL must be a public https:// URL without embedded credentials.");
+  if (parsedShareUrl.protocol !== "https:" ||
+    parsedShareUrl.username ||
+    parsedShareUrl.password ||
+    parsedShareUrl.search ||
+    parsedShareUrl.hash) {
+    fail("VITE_SHARE_URL must be a public https:// URL without credentials, query parameters, or a fragment.");
+  }
+
+  if (buildProfile === "production" &&
+    (parsedShareUrl.origin !== productionShareOrigin || parsedShareUrl.pathname !== "/")) {
+    fail(`Production VITE_SHARE_URL must be ${productionShareOrigin}.`);
   }
 }

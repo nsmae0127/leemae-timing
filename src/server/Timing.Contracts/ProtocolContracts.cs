@@ -278,12 +278,50 @@ namespace Timing.Contracts
 
         public LeaderboardPayload Leaderboard { get; set; } = new LeaderboardPayload();
 
+        public DailyRankingPointPolicyPayload DailyRankingPointPolicy { get; set; } =
+            new DailyRankingPointPolicyPayload();
+
         public AchievementProfilePayload AchievementProfile { get; set; } =
             new AchievementProfilePayload();
 
         public DailyChallengePayload DailyChallenge { get; set; } = new DailyChallengePayload();
 
         public StageProgressPayload StageProgress { get; set; } = new StageProgressPayload();
+    }
+
+    public sealed class DailyRankingPointPolicyPayload
+    {
+        public int TopEligibleRank { get; set; }
+
+        public List<DailyRankingPointBandPayload> Bands { get; set; } =
+            new List<DailyRankingPointBandPayload>();
+
+        public RankingPointSettlementPayload Settlement { get; set; } =
+            new RankingPointSettlementPayload();
+    }
+
+    public sealed class DailyRankingPointBandPayload
+    {
+        public int RankFrom { get; set; }
+
+        public int? RankTo { get; set; }
+
+        public int Points { get; set; }
+    }
+
+    public sealed class RankingPointSettlementPayload
+    {
+        public string SourceLeaderboard { get; set; } = string.Empty;
+
+        public string Timing { get; set; } = string.Empty;
+
+        public string ScoreSelection { get; set; } = string.Empty;
+
+        public string SourceTieBreak { get; set; } = string.Empty;
+
+        public string TargetTieBreak { get; set; } = string.Empty;
+
+        public List<string> TargetLeaderboards { get; set; } = new List<string>();
     }
 
     public static class DailyGimmickTypes

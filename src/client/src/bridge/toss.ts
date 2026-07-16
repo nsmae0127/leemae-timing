@@ -2,6 +2,7 @@ import { appLogin, share } from "@apps-in-toss/web-framework";
 
 const developmentUserKey = "timing.developmentUserId";
 const randomAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+const productionShareUrl = "https://leemae-timing.apps.tossmini.com";
 
 type AppsInTossLoginToken = {
   scheme: "appsInTossLogin";
@@ -163,7 +164,7 @@ function resolveShareUrl() {
     return window.location.origin;
   }
 
-  return "https://client-five-sepia-27.vercel.app";
+  return productionShareUrl;
 }
 
 async function shareMessage(message: string): Promise<void> {

@@ -72,7 +72,7 @@ public sealed class DailyLeaderboardSettlementService(
         var dailyLeaderboardId = $"daily:{targetDayId}";
         var topEntries = await leaderboardRepository.GetTopAsync(
             dailyLeaderboardId,
-            100,
+            DailyRankingPointPolicy.TopEligibleRank,
             cancellationToken);
 
         if (topEntries.Count == 0)
@@ -89,6 +89,11 @@ public sealed class DailyLeaderboardSettlementService(
         foreach (var entry in topEntries)
         {
             var points = DailyRankingPointPolicy.ResolvePlacementPoints(entry.Rank);
+            if (points == 0)
+            {
+                continue;
+            }
+
             var proposedAward = new PointLedgerEntry(
                     DayId: targetDayId,
                     UserId: entry.UserId,

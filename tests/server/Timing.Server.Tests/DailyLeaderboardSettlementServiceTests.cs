@@ -23,7 +23,7 @@ public sealed class DailyLeaderboardSettlementServiceTests
             clock,
             NullLogger<DailyLeaderboardSettlementService>.Instance);
 
-        for (var rank = 1; rank <= 51; rank++)
+        for (var rank = 1; rank <= 101; rank++)
         {
             await repository.SubmitScoreAsync(
                 "daily:20260630",
@@ -42,6 +42,11 @@ public sealed class DailyLeaderboardSettlementServiceTests
         await AssertStandingAsync(repository, "weekly_points:20260629", "player-004", 40, 4);
         await AssertStandingAsync(repository, "weekly_points:20260629", "player-011", 20, 11);
         await AssertStandingAsync(repository, "weekly_points:20260629", "player-051", 10, 51);
+        await AssertStandingAsync(repository, "weekly_points:20260629", "player-100", 10, 100);
+        Assert.Null(await repository.GetPlayerStandingAsync(
+            "weekly_points:20260629",
+            "player-101",
+            CancellationToken.None));
 
         await AssertStandingAsync(repository, "monthly_points:202606", "player-001", 100, 1);
         await AssertStandingAsync(repository, "alltime_points", "player-001", 100, 1);

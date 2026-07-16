@@ -20,11 +20,11 @@ Copy `.env.example` to `.env.local` to override settings:
 VITE_SERVER_WS_URL=ws://127.0.0.1:5087/ws
 VITE_AUTH_MODE=development
 VITE_DEV_AUTH_TOKEN=dev:local-player
-VITE_SHARE_URL=https://client-five-sepia-27.vercel.app
+VITE_SHARE_URL=https://leemae-timing.apps.tossmini.com
 ```
 
 During local development only, `?serverWs=` may override the endpoint when it points to localhost or a private LAN address. Production builds ignore this query entirely so a link cannot redirect authentication data to another server.
-Share messages append `VITE_SHARE_URL` when it is set. If it is omitted, the client uses the current HTTP origin and falls back to the Vercel QA URL for non-HTTP contexts.
+Share messages append `VITE_SHARE_URL` when it is set. Production AIT builds require the public Apps in Toss origin `https://leemae-timing.apps.tossmini.com`; local development otherwise uses the current HTTP origin and falls back to that public origin for non-HTTP contexts.
 
 ## State machine
 

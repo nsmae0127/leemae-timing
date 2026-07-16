@@ -50,6 +50,25 @@ export function createFallbackBootstrap({
       displayName: "연습 플레이어",
     },
     leaderboard,
+    dailyRankingPointPolicy: {
+      topEligibleRank: 100,
+      bands: [
+        { rankFrom: 1, rankTo: 1, points: 100 },
+        { rankFrom: 2, rankTo: 2, points: 80 },
+        { rankFrom: 3, rankTo: 3, points: 60 },
+        { rankFrom: 4, rankTo: 10, points: 40 },
+        { rankFrom: 11, rankTo: 50, points: 20 },
+        { rankFrom: 51, rankTo: 100, points: 10 },
+      ],
+      settlement: {
+        sourceLeaderboard: "daily",
+        timing: "afterDayClose",
+        scoreSelection: "bestVerifiedDailyResult",
+        sourceTieBreak: "earlierAchievement",
+        targetTieBreak: "earlierFirstPointAward",
+        targetLeaderboards: ["weekly", "monthly", "alltime"],
+      },
+    },
     achievementProfile: {
       unlockedAchievements: fallbackEnabled
         ? [

@@ -89,6 +89,8 @@ After the ledger entry exists, Redis point leaderboards are incremented with a d
 
 Weekly and monthly point leaderboards follow normal Redis retention. `alltime_points` is persistent and intentionally has no Redis expiry.
 
+The server sends the same reward bands in bootstrap `dailyRankingPointPolicy`, so the client guide cannot drift from settlement behavior. Equal daily errors prefer the earlier verified result. Equal point totals prefer the user whose first point award in that weekly, monthly, or all-time period was earlier; Redis keeps the existing timestamp-prefixed member format so mixed-version rollback remains readable.
+
 Settlement uses a bounded work lease with a 30-minute crash timeout and releases it after every run. Re-running an existing ledger award is intentional: the atomic `point-operations` marker and score increment happen in one Redis Lua script, so a crash between weekly, monthly, and all-time delivery fills only the missing destinations without double-paying completed ones.
 
 ## Inspection commands

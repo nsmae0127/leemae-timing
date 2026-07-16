@@ -9,6 +9,7 @@ import {
   hasActiveGimmick,
   messageTypes,
   type BootstrapPayload,
+  type DailyRankingPointPolicyPayload,
   type LeaderboardPayload,
   type RoundResultPayload,
   type RoundStartedPayload,
@@ -57,6 +58,7 @@ export interface TimingGameModel {
   clockSynchronized: boolean;
   leaderboardLoading: boolean;
   bootstrap?: BootstrapPayload;
+  dailyRankingPointPolicy?: DailyRankingPointPolicyPayload;
   activeRound?: RoundStartedPayload;
   result?: RoundResultPayload;
   elapsedMs: number;
@@ -143,6 +145,8 @@ export function useTimingGame(): TimingGameModel {
   }, [tickets, leaderboard, equippedTitle, points]);
 
   const bootstrap = serverBootstrap ?? fallbackBootstrap;
+  const dailyRankingPointPolicy = serverBootstrap?.dailyRankingPointPolicy ??
+    (isClientFallbackEnabled() ? fallbackBootstrap.dailyRankingPointPolicy : undefined);
   const { elapsedMs, setElapsedMs } = useRoundTimer({
     gameState,
     activeRound,
@@ -729,6 +733,7 @@ export function useTimingGame(): TimingGameModel {
     clockSynchronized,
     leaderboardLoading,
     bootstrap,
+    dailyRankingPointPolicy,
     activeRound,
     result,
     elapsedMs,

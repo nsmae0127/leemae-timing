@@ -919,6 +919,7 @@ public sealed class WebSocketSessionEndpoint(
                             DisplayName = PlayerDisplayName.Create(userId).DisplayName,
                         },
                         Leaderboard = leaderboardPayload,
+                        DailyRankingPointPolicy = DailyRankingPointPolicy.CreatePayload(),
                         AchievementProfile = new AchievementProfilePayload
                         {
                             UnlockedAchievements = achievementProfile.Unlocked

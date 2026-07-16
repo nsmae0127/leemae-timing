@@ -3,8 +3,8 @@ using System.Text;
 using System.Text.Json;
 using Timing.Contracts;
 using Timing.Server.Authentication;
-using Timing.Server.WebSockets;
 using Timing.Server.Tickets;
+using Timing.Server.WebSockets;
 
 namespace Timing.Server.Tests;
 
@@ -398,8 +398,46 @@ public sealed class WebSocketSessionTests
         Assert.False(string.IsNullOrWhiteSpace(bootstrap.Payload.PlayerState.DisplayName));
         AssertDailyChallengeShape(bootstrap.Payload.DailyChallenge);
         Assert.Equal(bootstrap.Payload.PlayerState.DayId, bootstrap.Payload.DailyChallenge.DayId);
+        Assert.Equal(100, bootstrap.Payload.DailyRankingPointPolicy.TopEligibleRank);
+        Assert.Collection(
+            bootstrap.Payload.DailyRankingPointPolicy.Bands,
+            band => AssertRankingPointBand(band, 1, 1, 100),
+            band => AssertRankingPointBand(band, 2, 2, 80),
+            band => AssertRankingPointBand(band, 3, 3, 60),
+            band => AssertRankingPointBand(band, 4, 10, 40),
+            band => AssertRankingPointBand(band, 11, 50, 20),
+            band => AssertRankingPointBand(band, 51, 100, 10));
+        Assert.Equal(
+            "daily",
+            bootstrap.Payload.DailyRankingPointPolicy.Settlement.SourceLeaderboard);
+        Assert.Equal(
+            "afterDayClose",
+            bootstrap.Payload.DailyRankingPointPolicy.Settlement.Timing);
+        Assert.Equal(
+            "bestVerifiedDailyResult",
+            bootstrap.Payload.DailyRankingPointPolicy.Settlement.ScoreSelection);
+        Assert.Equal(
+            "earlierAchievement",
+            bootstrap.Payload.DailyRankingPointPolicy.Settlement.SourceTieBreak);
+        Assert.Equal(
+            "earlierFirstPointAward",
+            bootstrap.Payload.DailyRankingPointPolicy.Settlement.TargetTieBreak);
+        Assert.Equal(
+            ["weekly", "monthly", "alltime"],
+            bootstrap.Payload.DailyRankingPointPolicy.Settlement.TargetLeaderboards);
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    private static void AssertRankingPointBand(
+        DailyRankingPointBandPayload band,
+        int rankFrom,
+        int? rankTo,
+        int points)
+    {
+        Assert.Equal(rankFrom, band.RankFrom);
+        Assert.Equal(rankTo, band.RankTo);
+        Assert.Equal(points, band.Points);
     }
 
     [Fact]

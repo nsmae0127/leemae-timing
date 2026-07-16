@@ -1,0 +1,6 @@
+.env*
+.vercel
+*.ait
+node_modules
+dist
+coverage

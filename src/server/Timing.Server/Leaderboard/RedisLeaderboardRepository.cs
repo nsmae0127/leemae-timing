@@ -67,6 +67,71 @@ public sealed class RedisLeaderboardRepository(
         return 1
         """;
 
+    // Redis reverses member order when ZREVRANGE encounters equal scores. Point
+    // leaderboards instead require score descending but the original member ascending,
+    // because the member is <first-award timestamp>:<user id>. Fetch all complete score
+    // groups above the boundary and only the earliest required boundary members.
+    private const string GetPointTopScript = """
+        local limit = tonumber(ARGV[1])
+        if not limit or limit <= 0 then
+            return {}
+        end
+
+        local seed = redis.call('ZREVRANGE', KEYS[1], 0, limit - 1, 'WITHSCORES')
+        if #seed == 0 then
+            return {}
+        end
+
+        local boundaryScore = seed[#seed]
+        local boundaryNumber = tonumber(boundaryScore)
+        local result = {}
+        local higherCount = 0
+
+        for index = 1, #seed, 2 do
+            if tonumber(seed[index + 1]) > boundaryNumber then
+                table.insert(result, seed[index])
+                table.insert(result, seed[index + 1])
+                higherCount = higherCount + 1
+            end
+        end
+
+        local boundaryLimit = limit - higherCount
+        local boundary = redis.call(
+            'ZRANGEBYSCORE',
+            KEYS[1],
+            boundaryScore,
+            boundaryScore,
+            'WITHSCORES',
+            'LIMIT',
+            0,
+            boundaryLimit)
+        for index = 1, #boundary do
+            table.insert(result, boundary[index])
+        end
+
+        return result
+        """;
+
+    // ZRANK uses score ascending/member ascending. Combining it with the counts above
+    // and below the player's score produces score-desc/member-asc point rank atomically.
+    private const string GetPointStandingScript = """
+        local member = redis.call('HGET', KEYS[2], ARGV[1])
+        if not member then
+            return {}
+        end
+
+        local score = redis.call('ZSCORE', KEYS[1], member)
+        if not score then
+            return {}
+        end
+
+        local ascendingRank = redis.call('ZRANK', KEYS[1], member)
+        local lowerCount = redis.call('ZCOUNT', KEYS[1], '-inf', '(' .. score)
+        local higherCount = redis.call('ZCOUNT', KEYS[1], '(' .. score, '+inf')
+        local rank = higherCount + (ascendingRank - lowerCount) + 1
+        return {member, score, rank}
+        """;
+
     public async Task<LeaderboardSubmission> SubmitScoreAsync(
         string seasonId,
         string userId,
@@ -103,13 +168,67 @@ public sealed class RedisLeaderboardRepository(
     {
         try
         {
+            if (limit <= 0)
+            {
+                return [];
+            }
+
             var database = await GetDatabaseAsync(cancellationToken);
-            var order = IsPointsLeaderboard(seasonId) ? Order.Descending : Order.Ascending;
+            if (IsPointsLeaderboard(seasonId))
+            {
+                var rawEntries = await database.ScriptEvaluateAsync(
+                        GetPointTopScript,
+                        [ScoresKey(seasonId)],
+                        [limit])
+                    .WaitAsync(OperationTimeout, cancellationToken);
+                var values = (RedisResult[]?)rawEntries ??
+                    throw new RedisServerException(
+                        "Unexpected point leaderboard script response.");
+                if (values.Length % 2 != 0)
+                {
+                    throw new RedisServerException(
+                        "Point leaderboard script returned an incomplete entry.");
+                }
+
+                var pointEntries = new List<(string UserId, double Score, long AchievedAt)>(
+                    values.Length / 2);
+                for (var index = 0; index < values.Length; index += 2)
+                {
+                    if (!TryParseMember(
+                            values[index].ToString(),
+                            out var userId,
+                            out var achievedAtUnixMs) ||
+                        !double.TryParse(
+                            values[index + 1].ToString(),
+                            NumberStyles.Float,
+                            CultureInfo.InvariantCulture,
+                            out var score))
+                    {
+                        throw new RedisServerException(
+                            "Point leaderboard script returned an invalid entry.");
+                    }
+
+                    pointEntries.Add((userId, score, achievedAtUnixMs));
+                }
+
+                return pointEntries
+                    .OrderByDescending(entry => entry.Score)
+                    .ThenBy(entry => entry.AchievedAt)
+                    .ThenBy(entry => entry.UserId, StringComparer.Ordinal)
+                    .Take(limit)
+                    .Select((entry, index) => new LeaderboardEntry(
+                        Rank: index + 1,
+                        UserId: entry.UserId,
+                        ScoreMs: entry.Score,
+                        AchievedAtUnixMs: entry.AchievedAt))
+                    .ToList();
+            }
+
             var entries = await database.SortedSetRangeByRankWithScoresAsync(
                     ScoresKey(seasonId),
                     0,
                     limit - 1,
-                    order)
+                    Order.Ascending)
                 .WaitAsync(OperationTimeout, cancellationToken);
 
             var result = new List<LeaderboardEntry>(entries.Length);
@@ -146,6 +265,42 @@ public sealed class RedisLeaderboardRepository(
         try
         {
             var database = await GetDatabaseAsync(cancellationToken);
+            if (IsPointsLeaderboard(seasonId))
+            {
+                var rawStanding = await database.ScriptEvaluateAsync(
+                        GetPointStandingScript,
+                        [ScoresKey(seasonId), UsersKey(seasonId)],
+                        [userId])
+                    .WaitAsync(OperationTimeout, cancellationToken);
+                var values = (RedisResult[]?)rawStanding ??
+                    throw new RedisServerException(
+                        "Unexpected point standing script response.");
+                if (values.Length == 0)
+                {
+                    return null;
+                }
+
+                if (values.Length != 3 ||
+                    !TryParseMember(
+                        values[0].ToString(),
+                        out _,
+                        out var pointAchievedAtUnixMs) ||
+                    !double.TryParse(
+                        values[1].ToString(),
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out var pointScore))
+                {
+                    throw new RedisServerException(
+                        "Point standing script returned an invalid entry.");
+                }
+
+                return new LeaderboardStanding(
+                    Rank: checked((int)(long)values[2]),
+                    ScoreMs: pointScore,
+                    AchievedAtUnixMs: pointAchievedAtUnixMs);
+            }
+
             var member = await database.HashGetAsync(UsersKey(seasonId), userId)
                 .WaitAsync(OperationTimeout, cancellationToken);
             if (!member.HasValue ||
@@ -154,9 +309,11 @@ public sealed class RedisLeaderboardRepository(
                 return null;
             }
 
-            var order = IsPointsLeaderboard(seasonId) ? Order.Descending : Order.Ascending;
             var scoreTask = database.SortedSetScoreAsync(ScoresKey(seasonId), member);
-            var rankTask = database.SortedSetRankAsync(ScoresKey(seasonId), member, order);
+            var rankTask = database.SortedSetRankAsync(
+                ScoresKey(seasonId),
+                member,
+                Order.Ascending);
             await Task.WhenAll(scoreTask, rankTask).WaitAsync(OperationTimeout, cancellationToken);
 
             var score = await scoreTask;

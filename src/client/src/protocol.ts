@@ -134,6 +134,27 @@ export interface LeaderboardPayload {
   seasonEndsAtUnixMs: number;
 }
 
+export interface DailyRankingPointBandPayload {
+  rankFrom: number;
+  rankTo: number | null;
+  points: number;
+}
+
+export interface RankingPointSettlementPayload {
+  sourceLeaderboard: "daily";
+  timing: "afterDayClose";
+  scoreSelection: "bestVerifiedDailyResult";
+  sourceTieBreak: "earlierAchievement";
+  targetTieBreak: "earlierFirstPointAward";
+  targetLeaderboards: Array<"weekly" | "monthly" | "alltime">;
+}
+
+export interface DailyRankingPointPolicyPayload {
+  topEligibleRank: number;
+  bands: DailyRankingPointBandPayload[];
+  settlement: RankingPointSettlementPayload;
+}
+
 export interface PlayerStatePayload {
   dayId: string;
   remainingTickets: number;
@@ -165,6 +186,7 @@ export interface AchievementProfilePayload {
 export interface BootstrapPayload {
   playerState: PlayerStatePayload;
   leaderboard: LeaderboardPayload;
+  dailyRankingPointPolicy?: DailyRankingPointPolicyPayload;
   achievementProfile: AchievementProfilePayload;
   dailyChallenge: DailyChallengePayload;
   stageProgress: StageProgressPayload;
@@ -297,6 +319,8 @@ const serverPayloadValidators: Record<ServerMessageType, PayloadValidator> = {
   bootstrap: payload => isObject(payload) &&
     isPlayerStatePayload(payload.playerState) &&
     isLeaderboardPayload(payload.leaderboard) &&
+    (payload.dailyRankingPointPolicy === undefined ||
+      isDailyRankingPointPolicyPayload(payload.dailyRankingPointPolicy)) &&
     isAchievementProfilePayload(payload.achievementProfile) &&
     isDailyChallengePayload(payload.dailyChallenge) &&
     isStageProgressPayload(payload.stageProgress),
@@ -380,6 +404,61 @@ function isLeaderboardEntryPayload(payload: unknown): payload is LeaderboardEntr
     isOptionalNullable(payload.equippedTitle, isString) &&
     isString(payload.displayName) &&
     isBoolean(payload.isCurrentUser);
+}
+
+function isDailyRankingPointPolicyPayload(
+  payload: unknown,
+): payload is DailyRankingPointPolicyPayload {
+  if (!isObject(payload) ||
+    !isFiniteInteger(payload.topEligibleRank) ||
+    payload.topEligibleRank < 1 ||
+    !Array.isArray(payload.bands) ||
+    payload.bands.length === 0 ||
+    !isRankingPointSettlementPayload(payload.settlement)) {
+    return false;
+  }
+
+  let expectedRankFrom = 1;
+  for (const band of payload.bands) {
+    const rawRankTo = isObject(band) ? band.rankTo : undefined;
+    if (!isObject(band) ||
+      !isFiniteInteger(band.rankFrom) ||
+      band.rankFrom !== expectedRankFrom ||
+      !("rankTo" in band) ||
+      !(rawRankTo === null || isFiniteInteger(rawRankTo)) ||
+      !isFiniteInteger(band.points) ||
+      band.points <= 0) {
+      return false;
+    }
+
+    const rankTo = rawRankTo ?? payload.topEligibleRank;
+    if (rankTo < band.rankFrom || rankTo > payload.topEligibleRank) {
+      return false;
+    }
+    expectedRankFrom = rankTo + 1;
+  }
+
+  return expectedRankFrom === payload.topEligibleRank + 1;
+}
+
+function isRankingPointSettlementPayload(
+  payload: unknown,
+): payload is RankingPointSettlementPayload {
+  if (!isObject(payload) ||
+    payload.sourceLeaderboard !== "daily" ||
+    payload.timing !== "afterDayClose" ||
+    payload.scoreSelection !== "bestVerifiedDailyResult" ||
+    payload.sourceTieBreak !== "earlierAchievement" ||
+    payload.targetTieBreak !== "earlierFirstPointAward" ||
+    !Array.isArray(payload.targetLeaderboards) ||
+    payload.targetLeaderboards.length !== 3) {
+    return false;
+  }
+
+  const targets = payload.targetLeaderboards;
+  const allowedTargets = new Set<string>(["weekly", "monthly", "alltime"]);
+  return new Set(targets).size === targets.length &&
+    targets.every(target => typeof target === "string" && allowedTargets.has(target));
 }
 
 function isPlayerStatePayload(payload: unknown): payload is PlayerStatePayload {

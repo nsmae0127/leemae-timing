@@ -57,4 +57,134 @@ public sealed class LeaderboardFairnessTests
         Assert.False(duplicate);
         Assert.Equal(100, standing?.ScoreMs);
     }
+
+    [Fact]
+    public async Task EqualPointTotalsUseEarlierFirstAwardAsTieBreaker()
+    {
+        const long firstAwardAtUnixMs = 1_710_000_000_000;
+        var clock = new ManualTimeProvider(
+            DateTimeOffset.FromUnixTimeMilliseconds(firstAwardAtUnixMs));
+        var repository = new InMemoryLeaderboardRepository(clock);
+
+        await repository.IncrementPointsAsync(
+            "alltime_points",
+            "first-player",
+            40,
+            CancellationToken.None);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        await repository.IncrementPointsAsync(
+            "alltime_points",
+            "second-player",
+            40,
+            CancellationToken.None);
+
+        var entries = await repository.GetTopAsync(
+            "alltime_points",
+            10,
+            CancellationToken.None);
+
+        Assert.Collection(
+            entries,
+            first =>
+            {
+                Assert.Equal(1, first.Rank);
+                Assert.Equal("first-player", first.UserId);
+                Assert.Equal(40, first.ScoreMs);
+                Assert.Equal(firstAwardAtUnixMs, first.AchievedAtUnixMs);
+            },
+            second =>
+            {
+                Assert.Equal(2, second.Rank);
+                Assert.Equal("second-player", second.UserId);
+                Assert.Equal(40, second.ScoreMs);
+                Assert.Equal(firstAwardAtUnixMs + 1, second.AchievedAtUnixMs);
+            });
+    }
+
+    [Fact]
+    public async Task EqualPointTotalsAtLimitUseEarliestSubsetAndContinuousRanks()
+    {
+        const long firstAwardAtUnixMs = 1_710_000_000_000;
+        var clock = new ManualTimeProvider(
+            DateTimeOffset.FromUnixTimeMilliseconds(firstAwardAtUnixMs));
+        var repository = new InMemoryLeaderboardRepository(clock);
+
+        await repository.IncrementPointsAsync(
+            "weekly_points:20260713",
+            "first-player",
+            40,
+            CancellationToken.None);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        await repository.IncrementPointsAsync(
+            "weekly_points:20260713",
+            "second-player",
+            40,
+            CancellationToken.None);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        await repository.IncrementPointsAsync(
+            "weekly_points:20260713",
+            "third-player",
+            40,
+            CancellationToken.None);
+
+        var entries = await repository.GetTopAsync(
+            "weekly_points:20260713",
+            2,
+            CancellationToken.None);
+
+        Assert.Collection(
+            entries,
+            first =>
+            {
+                Assert.Equal(1, first.Rank);
+                Assert.Equal("first-player", first.UserId);
+            },
+            second =>
+            {
+                Assert.Equal(2, second.Rank);
+                Assert.Equal("second-player", second.UserId);
+            });
+
+        var standing = await repository.GetPlayerStandingAsync(
+            "weekly_points:20260713",
+            "third-player",
+            CancellationToken.None);
+        Assert.Equal(3, standing?.Rank);
+        Assert.Equal(firstAwardAtUnixMs + 2, standing?.AchievedAtUnixMs);
+    }
+
+    [Fact]
+    public async Task EqualPointTotalsAndFirstAwardTimesUseUserIdAsFinalTieBreaker()
+    {
+        var clock = new ManualTimeProvider(
+            DateTimeOffset.FromUnixTimeMilliseconds(1_710_000_000_000));
+        var repository = new InMemoryLeaderboardRepository(clock);
+
+        await repository.IncrementPointsAsync(
+            "monthly_points:202607",
+            "beta-player",
+            40,
+            CancellationToken.None);
+        await repository.IncrementPointsAsync(
+            "monthly_points:202607",
+            "alpha-player",
+            40,
+            CancellationToken.None);
+
+        var entries = await repository.GetTopAsync(
+            "monthly_points:202607",
+            10,
+            CancellationToken.None);
+
+        Assert.Collection(
+            entries,
+            first => Assert.Equal("alpha-player", first.UserId),
+            second => Assert.Equal("beta-player", second.UserId));
+        Assert.Equal(
+            2,
+            (await repository.GetPlayerStandingAsync(
+                "monthly_points:202607",
+                "beta-player",
+                CancellationToken.None))?.Rank);
+    }
 }
