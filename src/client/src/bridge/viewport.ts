@@ -23,6 +23,15 @@ const cssVariables = [
   "--ait-native-navigation-clearance",
 ] as const;
 
+type ViewportRoot = Pick<HTMLElement, "style">;
+
+interface SafeAreaBridge {
+  get: () => Partial<ViewportSafeAreaInsets>;
+  subscribe: (options: {
+    onEvent: (value: Partial<ViewportSafeAreaInsets>) => void;
+  }) => () => void;
+}
+
 function normalizeInset(value: unknown) {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.min(200, Math.max(0, value))
@@ -38,8 +47,11 @@ export function normalizeSafeAreaInsets(value: Partial<ViewportSafeAreaInsets> |
   } satisfies ViewportSafeAreaInsets;
 }
 
-export function installAppsInTossViewport(root: HTMLElement = document.documentElement) {
-  const embedded = isAppsInTossWebView();
+export function installAppsInTossViewport(
+  root: ViewportRoot = document.documentElement,
+  embedded = isAppsInTossWebView(),
+  safeAreaBridge: SafeAreaBridge = SafeAreaInsets,
+) {
 
   const applyInsets = (value: Partial<ViewportSafeAreaInsets> | undefined) => {
     const insets = normalizeSafeAreaInsets(value);
@@ -59,14 +71,14 @@ export function installAppsInTossViewport(root: HTMLElement = document.documentE
   }
 
   try {
-    applyInsets(SafeAreaInsets.get());
+    applyInsets(safeAreaBridge.get());
   } catch {
     // Fall back to CSS env() insets when an older Toss client lacks the constant bridge.
   }
 
   let unsubscribe = () => {};
   try {
-    unsubscribe = SafeAreaInsets.subscribe({
+    unsubscribe = safeAreaBridge.subscribe({
       onEvent: applyInsets,
     });
   } catch {

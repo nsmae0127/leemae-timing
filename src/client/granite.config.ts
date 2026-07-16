@@ -22,7 +22,7 @@ export default defineConfig({
   navigationBar: {
     withBackButton: false,
     withHomeButton: false,
-    withTitle: false,
+    withTitle: true,
     transparentBackground: true,
     theme: "dark",
   },
