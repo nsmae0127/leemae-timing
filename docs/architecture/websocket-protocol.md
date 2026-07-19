@@ -33,7 +33,8 @@ Every application message uses this envelope:
 8. The client may send `getLeaderboard`; the server responds with daily score rankings or weekly/monthly/all-time point rankings depending on `leaderboardId`.
 9. The client normally sends `getBootstrap` to fetch player state, leaderboard, and achievements in one response. Individual queries remain available.
 10. The client may send `getAchievementProfile` and `equipTitle` for persistent achievements and a representative title.
-11. An exhausted client may send `claimShareReward` with a verified receipt.
+11. An exhausted client may send `claimShareReward` after a valid share-reward
+    event.
 12. The authenticated client may also send `ping`; the server responds with `pong`.
 
 Development authentication payload:
@@ -142,7 +143,7 @@ Request the authenticated player's main-screen state:
 }
 ```
 
-`playerState` contains the Korean business-day ID, total remaining tickets, `rankedAttemptsRemaining`, base tickets, today's share bonus count, current season end, personal best, daily rank/tier, equipped title, and weekly/monthly/all-time point totals with ranks. `rankedAttemptsRemaining` is retained for protocol compatibility and always equals `remainingTickets`: every base, star, and share ticket starts a ranked daily round that can update the daily leaderboard, daily point settlement, and `rankingAce` progress.
+`playerState` contains the Korean business-day ID, total remaining tickets, `rankedAttemptsRemaining`, base tickets, today's share bonus count, the server-owned `shareRewardEnabled` feature flag, current season end, personal best, daily rank/tier, equipped title, and weekly/monthly/all-time point totals with ranks. `rankedAttemptsRemaining` is retained for protocol compatibility and always equals `remainingTickets`: every base, star, and share ticket starts a ranked daily round that can update the daily leaderboard, daily point settlement, and `rankingAce` progress. A production client must hide the share action unless both its registered module ID and the server flag are present.
 
 For initial screen loading, request all required data with one message:
 
@@ -172,22 +173,58 @@ The `bootstrap` response contains `playerState`, `leaderboard`, `dailyRankingPoi
 
 Daily gimmick types are `None`, `DailyBlind`, `DailyShake`, `DailyGlitch`, and `DailyPulse`. A deterministic seven-day shuffle bag includes every type and prevents three identical days in a row. `None` supplies a recovery day. `DailyBlind` is never paired with less than two seconds of initially visible timing; `gimmickStartMs` is otherwise normally three seconds before the target. For non-blind gimmicks, `blindStartMs` equals `targetDurationMs` so older clients do not accidentally hide the timer.
 
-In Development only, claim one share ticket after reaching zero remaining tickets:
+In Development, claim one share ticket after reaching zero remaining tickets:
 
 ```json
 {
   "type": "claimShareReward",
   "requestId": "share-1",
   "sentAtUnixMs": 1710000010123,
-  "payload": { "receiptToken": "dev-share:unique-receipt-0001" }
+  "payload": {
+    "source": "development",
+    "dayId": "20260719",
+    "receiptToken": "dev-share:unique-receipt-0001",
+    "rewardAmount": 1,
+    "rewardUnit": "랭킹 티켓"
+  }
 }
 ```
 
-The receipt is hashed before it is used as a Redis idempotency key. The server
-also limits the grant to one per user and Korean business day, even when a new
-receipt ID is supplied. Production must replace the development verifier with
-an approved Apps in Toss `contactsViral` reward integration and a
-server-verifiable callback or receipt.
+Production sends the console-configured `contactsViral` result with the
+authoritative server day and a client-generated retry identifier:
+
+```json
+{
+  "type": "claimShareReward",
+  "requestId": "share-1",
+  "sentAtUnixMs": 1710000010123,
+  "payload": {
+    "source": "contactsViral",
+    "dayId": "20260719",
+    "claimId": "8f91ee44f5e446d9ae5df24cda20a961",
+    "receiptToken": "contacts-viral:8f91ee44f5e446d9ae5df24cda20a961",
+    "rewardAmount": 1,
+    "rewardUnit": "랭킹 티켓"
+  }
+}
+```
+
+Production rejects every development receipt and accepts only the exact
+registered module configuration, current server day, amount/unit, claim-ID
+format, and matching compatibility token while the feature flag is enabled. It
+never uses the client amount as a grant quantity: the server always grants
+exactly one ticket. The client creates `claimId` once after the first valid
+`sendViral` event and persists that claim under the authenticated user and
+server day until the server acknowledges it. The server operation ID includes
+the registered module and claim ID, while Redis namespaces it by authenticated
+user and Korean business day. Redis atomically requires zero remaining tickets,
+enforces the daily limit, and makes a lost-response retry idempotent.
+
+`contactsViral` does not provide a signed receipt, event ID, or server callback,
+so `claimId` and `receiptToken` are compatibility/idempotency fields, not
+cryptographic proof that a share occurred. Toss Login, the fixed
+non-transferable reward, and the per-user/day limit bound the accepted
+client-trust risk.
 
 Tier defaults are `timeMaster` (≤10 ms), `gold` (≤50 ms), `silver` (≤100 ms), `bronze` (≤250 ms), and `participant`.
 

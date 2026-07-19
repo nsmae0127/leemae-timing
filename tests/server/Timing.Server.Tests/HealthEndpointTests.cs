@@ -41,6 +41,18 @@ public sealed class HealthEndpointTests
         Assert.Equal(expectedStatus, payload?.Status);
         Assert.Equal("redis", payload?.Dependency);
         Assert.Equal("test-release", payload?.ReleaseId);
+        Assert.False(payload?.ShareRewardEnabled);
+    }
+
+    [Fact]
+    public async Task ReadyReportsTheOperationalShareRewardKillSwitch()
+    {
+        await using var factory = new TestApplicationFactory(contactsViralRewardEnabled: true);
+        using var client = factory.CreateClient();
+
+        var payload = await client.GetFromJsonAsync<HealthStatusResponse>("/health/ready");
+
+        Assert.True(payload?.ShareRewardEnabled);
     }
 
     [Fact]

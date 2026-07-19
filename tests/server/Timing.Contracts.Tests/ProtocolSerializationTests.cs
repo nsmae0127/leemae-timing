@@ -105,4 +105,33 @@ public sealed class ProtocolSerializationTests
         Assert.Equal(8_000, nextDailyChallenge.GetProperty("targetDurationMs").GetInt32());
         Assert.False(root.TryGetProperty("NextDailyChallenge", out _));
     }
+
+    [Fact]
+    public void ContactsViralClaimSerializesWithAnIdempotencyReceipt()
+    {
+        var payload = new ClaimShareRewardPayload
+        {
+            Source = "contactsViral",
+            DayId = "20260719",
+            ClaimId = "0123456789abcdef0123456789abcdef",
+            ReceiptToken = "contacts-viral:0123456789abcdef0123456789abcdef",
+            RewardAmount = 1,
+            RewardUnit = "랭킹 티켓",
+        };
+
+        var json = JsonSerializer.Serialize(payload, JsonOptions);
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        Assert.Equal("contactsViral", root.GetProperty("source").GetString());
+        Assert.Equal("20260719", root.GetProperty("dayId").GetString());
+        Assert.Equal(
+            "0123456789abcdef0123456789abcdef",
+            root.GetProperty("claimId").GetString());
+        Assert.Equal(1, root.GetProperty("rewardAmount").GetInt32());
+        Assert.Equal("랭킹 티켓", root.GetProperty("rewardUnit").GetString());
+        Assert.Equal(
+            "contacts-viral:0123456789abcdef0123456789abcdef",
+            root.GetProperty("receiptToken").GetString());
+    }
 }

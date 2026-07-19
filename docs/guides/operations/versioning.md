@@ -23,9 +23,11 @@ Use Semantic Versioning:
 - `-qa.N`: Vercel QA candidate; increment `N` for each QA rebuild of the same
   intended release
 
-The Vercel-approved candidate `1.1.0-qa.3` was promoted to the Apps in Toss
-update candidate `1.1.0` on 2026-07-19. Tag `v1.1.0` only after that update is
-actually released.
+The Vercel-approved gameplay/UI candidate `1.1.0-qa.3` was promoted to the Apps
+in Toss update line `1.1.0` on 2026-07-19. The subsequently registered official
+`contactsViral` reward changed the production bridge and server contract, so
+the final `.ait` is not byte-identical to `qa.3` and requires a separate console
+QR test. Tag `v1.1.0` only after that update is actually released.
 
 For every version change:
 

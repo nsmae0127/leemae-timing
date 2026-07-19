@@ -1,10 +1,26 @@
-import { appLogin, share } from "@apps-in-toss/web-framework";
+import {
+  appLogin,
+  contactsViral,
+  isMinVersionSupported,
+  share,
+} from "@apps-in-toss/web-framework";
+import {
+  collectContactsViralReward,
+  CONTACTS_VIRAL_MINIMUM_TOSS_VERSION,
+  CONTACTS_VIRAL_REWARD_AMOUNT,
+  CONTACTS_VIRAL_REWARD_UNIT,
+  isValidContactsViralModuleId,
+  type ContactsViralRewardClaim,
+  type ShareRewardClaim,
+} from "./shareReward";
 
 const developmentUserKey = "timing.developmentUserId";
 const developmentShareReceiptKeyPrefix = "timing.shareRewardReceipt";
+const pendingContactsViralRewardKey = "timing.pendingContactsViralReward";
 const randomAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const productionShareUrl = "https://leemae-timing.apps.tossmini.com";
 const developmentShareReceiptPattern = /^dev-share:[A-Za-z0-9._-]{8,128}$/;
+const contactsViralClaimIdPattern = /^[0-9a-f]{32}$/;
 
 type AppsInTossLoginToken = {
   scheme: "appsInTossLogin";
@@ -18,6 +34,11 @@ export class TossLoginError extends Error {
     this.name = "TossLoginError";
   }
 }
+
+export type ShareRewardRecoveryContext = {
+  userId: string;
+  dayId: string;
+};
 
 type AppsInTossWindow = Window &
   typeof globalThis & {
@@ -114,21 +135,60 @@ export async function shareResult(scoreMs: number, rank?: number): Promise<void>
 }
 
 export function isShareTicketRewardEnabled(): boolean {
-  return import.meta.env.VITE_AUTH_MODE !== "toss";
+  if (import.meta.env.VITE_AUTH_MODE !== "toss") return true;
+  return isValidContactsViralModuleId(resolveContactsViralModuleId());
 }
 
-export async function shareForTicketReward(): Promise<string> {
+export async function shareForTicketReward(
+  context: ShareRewardRecoveryContext,
+  signal?: AbortSignal,
+): Promise<ShareRewardClaim> {
   if (!isShareTicketRewardEnabled()) {
-    throw new Error("운영 공유 보상은 서버 검증 콜백 연동 후 활성화해야 합니다.");
+    throw new Error("공유 리워드 설정을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
+  }
+
+  if (import.meta.env.VITE_AUTH_MODE === "toss") {
+    if (!isAppsInTossWebView()) {
+      throw new Error("공유 보상은 토스 앱 안에서만 받을 수 있어요.");
+    }
+
+    const moduleId = resolveContactsViralModuleId();
+    let supported: boolean;
+    try {
+      supported = isMinVersionSupported({
+        android: CONTACTS_VIRAL_MINIMUM_TOSS_VERSION,
+        ios: CONTACTS_VIRAL_MINIMUM_TOSS_VERSION,
+      });
+    } catch {
+      throw new Error("토스 앱 버전을 확인하지 못했어요. 앱을 업데이트한 뒤 다시 시도해 주세요.");
+    }
+
+    const claim = await collectContactsViralReward({
+      moduleId,
+      dayId: context.dayId,
+      isSupported: supported,
+      start: contactsViral,
+      onVerifiedReward: verified =>
+        writePendingContactsViralRewardClaim(context, verified, moduleId),
+      signal,
+    });
+    writePendingContactsViralRewardClaim(context, claim, moduleId);
+    return claim;
   }
 
   await shareRewardMessage(withShareUrl("타이밍에서 내 감각으로 목표 시간을 맞춰보세요."));
-  return createDevelopmentShareReceipt();
+  return {
+    source: "development",
+    dayId: context.dayId,
+    receiptToken: createDevelopmentShareReceipt(context.dayId),
+    rewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
+    rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
+  };
 }
 
 export function createDevelopmentShareReceipt(dayId = getKoreanDayId(Date.now())): string {
-  if (!isShareTicketRewardEnabled()) {
-    throw new Error("운영 공유 보상은 서버 검증 콜백 연동 후 활성화해야 합니다.");
+  if (import.meta.env.VITE_AUTH_MODE === "toss") {
+    throw new Error("운영 빌드에서는 개발용 공유 영수증을 사용할 수 없습니다.");
   }
 
   const storageKey = `${developmentShareReceiptKeyPrefix}.${dayId}`;
@@ -140,6 +200,82 @@ export function createDevelopmentShareReceipt(dayId = getKoreanDayId(Date.now())
   const receipt = `dev-share:${createRandomId(32)}`;
   writeLocalStorage(storageKey, receipt);
   return receipt;
+}
+
+export function readPendingContactsViralRewardClaim(
+  context: ShareRewardRecoveryContext,
+): ContactsViralRewardClaim | undefined {
+  const moduleId = resolveContactsViralModuleId();
+  const serialized = readLocalStorage(resolvePendingContactsViralRewardKey(context));
+  if (!serialized || !isValidContactsViralModuleId(moduleId)) return undefined;
+
+  try {
+    const record = JSON.parse(serialized) as {
+      moduleId?: unknown;
+      claim?: Partial<ContactsViralRewardClaim>;
+    };
+    const claim = record.claim;
+    if (
+      record.moduleId !== moduleId ||
+      claim?.source !== "contactsViral" ||
+      claim.dayId !== context.dayId ||
+      typeof claim.claimId !== "string" ||
+      !contactsViralClaimIdPattern.test(claim.claimId) ||
+      claim.receiptToken !== `contacts-viral:${claim.claimId}` ||
+      claim.rewardAmount !== CONTACTS_VIRAL_REWARD_AMOUNT ||
+      claim.rewardUnit !== CONTACTS_VIRAL_REWARD_UNIT
+    ) {
+      clearPendingContactsViralRewardClaim(context);
+      return undefined;
+    }
+
+    return {
+      source: "contactsViral",
+      dayId: context.dayId,
+      claimId: claim.claimId,
+      receiptToken: claim.receiptToken,
+      rewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
+      rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
+    };
+  } catch {
+    clearPendingContactsViralRewardClaim(context);
+    return undefined;
+  }
+}
+
+export function clearPendingContactsViralRewardClaim(context: ShareRewardRecoveryContext): void {
+  try {
+    localStorage.removeItem(resolvePendingContactsViralRewardKey(context));
+  } catch {
+    // Embedded/private contexts can disable storage.
+  }
+}
+
+function writePendingContactsViralRewardClaim(
+  context: ShareRewardRecoveryContext,
+  claim: ContactsViralRewardClaim,
+  moduleId: string,
+): void {
+  writeLocalStorage(resolvePendingContactsViralRewardKey(context), JSON.stringify({
+    moduleId,
+    claim,
+  }));
+}
+
+function resolvePendingContactsViralRewardKey(context: ShareRewardRecoveryContext): string {
+  if (
+    !context.userId ||
+    context.userId.length > 128 ||
+    !/^\d{8}$/.test(context.dayId)
+  ) {
+    throw new Error("공유 보상 사용자 정보를 확인하지 못했어요. 서버에 다시 연결해 주세요.");
+  }
+
+  return `${pendingContactsViralRewardKey}.${encodeURIComponent(context.userId)}.${context.dayId}`;
+}
+
+function resolveContactsViralModuleId(): string {
+  return import.meta.env.VITE_CONTACTS_VIRAL_MODULE_ID?.trim() ?? "";
 }
 
 function createRandomId(length: number): string {

@@ -160,6 +160,7 @@ export interface PlayerStatePayload {
   remainingTickets: number;
   dailyBaseTickets: number;
   shareBonusTicketsGrantedToday: number;
+  shareRewardEnabled?: boolean;
   seasonId: string;
   seasonEndsAtUnixMs: number;
   personalBestScoreMs?: number | null;
@@ -227,6 +228,23 @@ export interface ShareRewardGrantedPayload {
   remainingTickets: number;
   shareBonusTicketsGrantedToday: number;
 }
+
+export type ClaimShareRewardPayload =
+  | {
+    source: "development";
+    dayId: string;
+    receiptToken: string;
+    rewardAmount: number;
+    rewardUnit: string;
+  }
+  | {
+    source: "contactsViral";
+    dayId: string;
+    claimId: string;
+    receiptToken: string;
+    rewardAmount: number;
+    rewardUnit: string;
+  };
 
 export interface TitleEquippedPayload {
   achievementId: string;
@@ -470,6 +488,7 @@ function isPlayerStatePayload(payload: unknown): payload is PlayerStatePayload {
     isFiniteInteger(payload.remainingTickets) &&
     isFiniteInteger(payload.dailyBaseTickets) &&
     isFiniteInteger(payload.shareBonusTicketsGrantedToday) &&
+    isOptional(payload.shareRewardEnabled, isBoolean) &&
     isNonEmptyString(payload.seasonId) &&
     isFiniteInteger(payload.seasonEndsAtUnixMs) &&
     isOptionalNullable(payload.personalBestScoreMs, isFiniteNumber) &&

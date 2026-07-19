@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_DEV_AUTH_TOKEN?: string;
   readonly VITE_ENABLE_CLIENT_FALLBACK?: "true" | "false";
   readonly VITE_SHARE_URL?: string;
+  readonly VITE_CONTACTS_VIRAL_MODULE_ID?: string;
 }
 
 interface ImportMeta {

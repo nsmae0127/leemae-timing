@@ -93,6 +93,32 @@ describe("server message runtime validation", () => {
     })?.type).toBe("bootstrap");
   });
 
+  it("accepts an additive share kill-switch flag and rejects a non-boolean value", () => {
+    const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
+    const payload = createFallbackBootstrap({
+      tickets: 5,
+      leaderboard,
+      equippedTitle: "첫 발걸음",
+      points: 0,
+    });
+    payload.playerState.shareRewardEnabled = true;
+
+    expect(parseServerMessageEnvelope({
+      type: "bootstrap",
+      requestId: "bootstrap-share-enabled",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload,
+    })?.type).toBe("bootstrap");
+
+    Object.assign(payload.playerState, { shareRewardEnabled: "true" });
+    expect(parseServerMessageEnvelope({
+      type: "bootstrap",
+      requestId: "bootstrap-share-invalid",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload,
+    })).toBeUndefined();
+  });
+
   it("rejects a malformed next-day challenge", () => {
     const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
     const payload = createFallbackBootstrap({

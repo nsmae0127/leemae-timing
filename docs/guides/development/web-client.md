@@ -21,6 +21,7 @@ VITE_SERVER_WS_URL=ws://127.0.0.1:5087/ws
 VITE_AUTH_MODE=development
 VITE_DEV_AUTH_TOKEN=dev:local-player
 VITE_SHARE_URL=https://leemae-timing.apps.tossmini.com
+VITE_CONTACTS_VIRAL_MODULE_ID=5cf78f1c-d0ab-45c3-a9b4-60b1069defdd
 ```
 
 During local development only, `?serverWs=` may override the endpoint when it points to localhost or a private LAN address. Production builds ignore this query entirely so a link cannot redirect authentication data to another server.
@@ -58,6 +59,7 @@ cd src/client
 AIT_BUILD_PROFILE=production \
 VITE_SERVER_WS_URL=wss://prod.13.124.169.109.sslip.io/ws \
 VITE_SHARE_URL=https://leemae-timing.apps.tossmini.com \
+VITE_CONTACTS_VIRAL_MODULE_ID=5cf78f1c-d0ab-45c3-a9b4-60b1069defdd \
 VITE_ENABLE_CLIENT_FALLBACK=false \
 npm run build:ait
 ```
@@ -79,7 +81,35 @@ released as the production artifact. The script preserves the separately built
 
 The AccessToken and RefreshToken stay server-side and are never persisted in the WebView. Each WebSocket connection or reconnect requests a fresh one-time authorization code; replaying a previously exchanged code is rejected. A client-supplied `getUserKeyForGame()` hash is not accepted as authentication because the session server cannot verify its issuer or signature.
 
-Share messages include the configured app access URL so recipients can open the game. The current server ticket endpoint still requires a verified share receipt. In development mode, the share-ticket button opens the native share sheet when the app runs inside Apps in Toss and then grants a local development receipt. Production share-ticket claims stay disabled until an Apps in Toss server callback or equivalent receipt verifier is implemented.
+Ordinary result-share messages include the configured app access URL so
+recipients can open the game. The ticket reward uses a separate path:
+
+- production `VITE_AUTH_MODE=toss` calls the approved `contactsViral` module
+  with reward ID `5cf78f1c-d0ab-45c3-a9b4-60b1069defdd`;
+- Toss 5.223.0 or newer is required and older versions are rejected before the
+  bridge is opened;
+- only the first valid `sendViral` event with amount `1` and unit
+  `랭킹 티켓` is retained, and the SDK cleanup function runs exactly once when
+  the module closes or fails; if a verified share arrives but the native close
+  event is lost, a 15-second post-share grace timer completes recovery and
+  cleanup without limiting how long the user may choose a contact before
+  sharing;
+- a verified event receives a random claim ID and is saved locally under the
+  authenticated user ID and authoritative server day until the server
+  acknowledges the claim, so a transient reconnect does not force another
+  share or move one account's reward to another account/day;
+- invalid or temporarily incompatible server responses retain that pending
+  claim for recovery; success, same-claim acknowledgement, or the confirmed
+  daily limit clears it;
+- development and `toss-qa` continue to use ordinary sharing plus a
+  `dev-share:*` receipt, which production rejects.
+
+The official event does not contain a signature, receipt ID, or server callback
+ID. The generated claim ID and `contacts-viral:*` compatibility token are
+therefore not cryptographic proof of sharing. The production server
+limits the accepted client event to a Toss-authenticated user with zero tickets,
+one fixed ticket per Korean day, and an atomic idempotent grant. Do not use this
+trust model for cash or transferable value.
 
 For local sandbox checks, keep the Vite server on the same host and port configured in `granite.config.ts`:
 
@@ -102,16 +132,25 @@ cd src/client
 AIT_BUILD_PROFILE=production \
 VITE_SERVER_WS_URL=wss://prod.13.124.169.109.sslip.io/ws \
 VITE_SHARE_URL=https://leemae-timing.apps.tossmini.com \
+VITE_CONTACTS_VIRAL_MODULE_ID=5cf78f1c-d0ab-45c3-a9b4-60b1069defdd \
 VITE_ENABLE_CLIENT_FALLBACK=false \
 npm run build:ait
 ```
 
 Use `npm run deploy:ait` only after adding an AIT token and confirming the console app metadata.
 
-`build:ait` and `deploy:ait` intentionally fail when `VITE_SERVER_WS_URL` is missing, local, or not `wss://`. This prevents a production bundle from accidentally pointing at the local development server.
+`build:ait` and `deploy:ait` intentionally fail when `VITE_SERVER_WS_URL` is
+missing, local, or not `wss://`, or when the production `contactsViral` module
+ID is missing or differs from the console registration. This prevents a
+production bundle from accidentally pointing at local infrastructure or a
+different reward.
 The QA profile additionally rejects `prod.*` hosts and requires the distinct
 `toss-qa` compile-time mode, preventing QA and production authentication from
 being mixed in one artifact.
+
+The Apps in Toss sandbox shows an empty contacts-sharing view and does not issue
+real rewards. After uploading a production `.ait`, use the console QR code in
+Toss 5.223.0 or newer to verify `sendViral -> close -> server +1 ticket`.
 
 ## Verify
 

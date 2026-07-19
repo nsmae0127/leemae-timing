@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using Timing.Server.Tickets;
 
 namespace Timing.Server.Tests;
@@ -64,6 +65,29 @@ public sealed class PlayTicketFlowTests
         Assert.Equal(ShareTicketGrantStatus.AlreadyClaimed, duplicate.Status);
         Assert.True(shareAttempt.IsRankedAttempt);
         Assert.Equal(ShareTicketGrantStatus.DailyLimitReached, secondShare.Status);
+    }
+
+    [Fact]
+    public async Task ConcurrentShareClaimsGrantExactlyOneTicket()
+    {
+        var repository = new InMemoryPlayTicketRepository(Options.Create(new PlayTicketOptions
+        {
+            DailyBaseTickets = 1,
+            MaximumShareBonusTickets = 1,
+        }));
+        _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
+
+        var grants = await Task.WhenAll(Enumerable.Range(0, 20).Select(index =>
+            repository.GrantShareBonusAsync(
+                "player",
+                "20260622",
+                $"operation-{index}",
+                CancellationToken.None)));
+        var state = await repository.GetStateAsync("player", "20260622", CancellationToken.None);
+
+        Assert.Single(grants, grant => grant.Status == ShareTicketGrantStatus.Granted);
+        Assert.Equal(1, state.RemainingTickets);
+        Assert.Equal(1, state.ShareBonusTicketsGrantedToday);
     }
 
     [Fact]

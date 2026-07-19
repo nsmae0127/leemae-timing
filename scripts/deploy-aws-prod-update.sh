@@ -12,12 +12,15 @@ private_origin="${TIMING_PROD_PRIVATE_ORIGIN:-https://leemae-timing.private-apps
 local_backup_root="${TIMING_LOCAL_BACKUP_ROOT:-$HOME/timing-backups}"
 backup_retention="${TIMING_BACKUP_RETENTION:-10}"
 rollback_timeout="${TIMING_PROD_UPDATE_ROLLBACK_SECONDS:-120}"
+expected_share_reward_enabled="${TIMING_EXPECT_SHARE_REWARD_ENABLED:-true}"
+allow_midday_ranking_cutover="${TIMING_ALLOW_MIDDAY_RANKING_CUTOVER:-false}"
 
 usage() {
   cat <<'USAGE'
 Usage:
   deploy-aws-prod-update.sh prepare
   deploy-aws-prod-update.sh cutover <release-id> --confirm-release <release-id>
+  deploy-aws-prod-update.sh discard <release-id> --confirm-release <release-id>
   deploy-aws-prod-update.sh rollback <release-id> --confirm-release <release-id>
 
 `prepare` requires a completely clean tracked commit, runs Release tests,
@@ -28,9 +31,16 @@ not changed.
 
 `cutover` requires the release ID twice as an explicit operator gate. It
 performs a short stop/symlink/start cutover, verifies readiness and all
-WebSocket origin rules, and then disarms the remote rollback timer. Run it in
-a low-traffic maintenance window because the single service restart closes
+WebSocket origin rules, and then disarms the remote rollback timer. By default
+it may start only from 00:00 through 00:14 Asia/Seoul so one daily ranking does
+not span two ticket policies. Set TIMING_ALLOW_MIDDAY_RANKING_CUTOVER=true only
+for an explicitly approved exception. The single service restart closes
 in-flight WebSockets and does not refund an already consumed round ticket.
+
+`discard` removes only a prepared release whose exact staged marker matches.
+It verifies the active service and health, and refuses to remove current-prod,
+previous-prod, or an in-flight cutover. Off-host release and data backups are
+retained.
 
 `rollback` explicitly returns an in-flight update to the previous binary.
 Rollback never restores PostgreSQL or Redis; database changes must follow
@@ -48,7 +58,7 @@ case "$action" in
   prepare)
     [ "$#" -eq 1 ] || { usage >&2; exit 64; }
     ;;
-  cutover | rollback)
+  cutover | discard | rollback)
     [ "$#" -eq 4 ] || { usage >&2; exit 64; }
     release_id="$2"
     [ "$3" = --confirm-release ] || { usage >&2; exit 64; }
@@ -67,7 +77,9 @@ case "$action" in
     ;;
 esac
 if [ -n "$release_id" ] &&
-   [[ ! "$release_id" =~ ^[A-Za-z0-9._-]{1,128}$ ]]; then
+   { [[ ! "$release_id" =~ ^[A-Za-z0-9._-]{1,128}$ ]] ||
+     [ "$release_id" = . ] ||
+     [ "$release_id" = .. ]; }; then
   echo "The production update release ID is invalid." >&2
   exit 64
 fi
@@ -81,6 +93,16 @@ if [[ ! "$rollback_timeout" =~ ^[0-9]+$ ]] ||
    [ "$rollback_timeout" -lt 60 ] ||
    [ "$rollback_timeout" -gt 600 ]; then
   echo "TIMING_PROD_UPDATE_ROLLBACK_SECONDS must be between 60 and 600." >&2
+  exit 64
+fi
+if [ "$expected_share_reward_enabled" != true ] &&
+   [ "$expected_share_reward_enabled" != false ]; then
+  echo "TIMING_EXPECT_SHARE_REWARD_ENABLED must be either true or false." >&2
+  exit 64
+fi
+if [ "$allow_midday_ranking_cutover" != true ] &&
+   [ "$allow_midday_ranking_cutover" != false ]; then
+  echo "TIMING_ALLOW_MIDDAY_RANKING_CUTOVER must be either true or false." >&2
   exit 64
 fi
 for origin in "$public_origin" "$private_origin"; do
@@ -228,8 +250,10 @@ verify_public_release() {
   ready_body="$(curl --fail --silent --show-error --max-time 10 "$prod_ready_url")" || return 1
   if ! printf '%s' "$ready_body" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"' ||
      ! printf '%s' "$ready_body" | grep -Fq "\"releaseId\":\"$expected_release_id\"" ||
-     ! printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"'; then
-    echo "Production readiness did not identify the expected release." >&2
+     ! printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"' ||
+     ! printf '%s' "$ready_body" | grep -Eq \
+       "\"shareRewardEnabled\"[[:space:]]*:[[:space:]]*$expected_share_reward_enabled[[:space:]]*[,}]"; then
+    echo "Production readiness did not match the expected release, dependencies, or share-reward state." >&2
     return 1
   fi
   public_status="$(websocket_http_status "$public_origin")"
@@ -269,7 +293,9 @@ run_prepare() {
 
   source_commit="$(git -C "$repo_root" rev-parse HEAD)"
   release_id="${TIMING_RELEASE_ID:-$(date -u +%Y%m%dT%H%M%SZ)-${source_commit:0:12}-clean}"
-  if [[ ! "$release_id" =~ ^[A-Za-z0-9._-]{1,128}$ ]]; then
+  if [[ ! "$release_id" =~ ^[A-Za-z0-9._-]{1,128}$ ]] ||
+     [ "$release_id" = . ] ||
+     [ "$release_id" = .. ]; then
     echo "TIMING_RELEASE_ID contains unsupported characters." >&2
     exit 64
   fi
@@ -376,7 +402,7 @@ run_prepare() {
   }
 
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' EXPECTED_DLL_SHA='$dll_sha' EXPECTED_PROD_ENV_SHA='$prod_env_sha' EXPECTED_CANDIDATE_ENV_SHA='$candidate_env_sha' EXPECTED_CANDIDATE_SERVICE_SHA='$candidate_service_sha' EXPECTED_ROLLBACK_SHA='$rollback_sha' LOCK_TOKEN='$lock_token' UPLOAD_ROOT='$remote_upload' PUBLIC_ORIGIN='$public_origin' PRIVATE_ORIGIN='$private_origin' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' EXPECTED_DLL_SHA='$dll_sha' EXPECTED_PROD_ENV_SHA='$prod_env_sha' EXPECTED_CANDIDATE_ENV_SHA='$candidate_env_sha' EXPECTED_CANDIDATE_SERVICE_SHA='$candidate_service_sha' EXPECTED_ROLLBACK_SHA='$rollback_sha' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' LOCK_TOKEN='$lock_token' UPLOAD_ROOT='$remote_upload' PUBLIC_ORIGIN='$public_origin' PRIVATE_ORIGIN='$private_origin' bash -s" <<'REMOTE'
 set -euo pipefail
 release_root="/opt/timing/releases/$RELEASE_ID"
 lock_path=/run/lock/timing-prod-deploy.lock
@@ -466,6 +492,11 @@ done
 printf '%s' "$candidate_ready" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"'
 printf '%s' "$candidate_ready" | grep -Fq "\"releaseId\":\"$RELEASE_ID\""
 printf '%s' "$candidate_ready" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+mtls"'
+if ! printf '%s' "$candidate_ready" | grep -Eq \
+  "\"shareRewardEnabled\"[[:space:]]*:[[:space:]]*$EXPECTED_SHARE_REWARD_ENABLED[[:space:]]*[,}]"; then
+  echo "Candidate shareRewardEnabled did not match the deployment expectation." >&2
+  exit 65
+fi
 
 ws_status() {
   curl --http1.1 -sS -o /dev/null -w '%{http_code}' --max-time 3 \
@@ -491,18 +522,91 @@ REMOTE
   release_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" "rm -rf -- '$remote_upload'"
   remote_upload=""
-  printf 'Production update staged without changing live traffic.\nrelease_id=%s\nbackup_id=%s\nartifact_sha256=%s\n' \
-    "$release_id" "$backup_id" "$artifact_sha"
+  printf 'Production update staged without changing live traffic.\nrelease_id=%s\nbackup_id=%s\nartifact_sha256=%s\nshare_reward_expected=%s\n' \
+    "$release_id" "$backup_id" "$artifact_sha" "$expected_share_reward_enabled"
   printf 'Next: %s cutover %s --confirm-release %s\n' "$0" "$release_id" "$release_id"
+}
+
+run_discard() {
+  acquire_remote_lock
+  ssh "${ssh_options[@]}" "$ssh_target" \
+    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' bash -s" <<'REMOTE'
+set -euo pipefail
+lock_path=/run/lock/timing-prod-deploy.lock
+release_root="/opt/timing/releases/$RELEASE_ID"
+new_target="releases/$RELEASE_ID"
+for command_name in cat curl grep readlink rm systemctl; do
+  command -v "$command_name" >/dev/null 2>&1 || {
+    echo "A required production discard command is unavailable: $command_name" >&2
+    exit 69
+  }
+done
+test -f "$lock_path/owner"
+test "$(cat "$lock_path/owner")" = "$LOCK_TOKEN"
+test -f /etc/timing/staged-prod-update
+test "$(cat /etc/timing/staged-prod-update)" = "$RELEASE_ID"
+test ! -e /etc/timing/prod-update-release
+test ! -e /etc/timing/prod-update-rollback-target
+test ! -e /etc/timing/prod-update-rollback-unit
+test "$(systemctl is-active timing-server-prod.service)" = active
+test "$(systemctl is-enabled timing-server-prod.service)" = enabled
+test "$(systemctl is-active timing-server-prod-candidate.service 2>/dev/null || true)" != active
+test ! -e /opt/timing/candidate-prod
+test ! -L /opt/timing/candidate-prod
+test -d "$release_root"
+test ! -L "$release_root"
+test -f "$release_root/manifest.json"
+test -f "$release_root/prod.env"
+grep -Eq \
+  "\"releaseId\"[[:space:]]*:[[:space:]]*\"$RELEASE_ID\"" \
+  "$release_root/manifest.json"
+grep -Fqx "Deployment__ReleaseId=\"$RELEASE_ID\"" "$release_root/prod.env"
+
+current_target="$(readlink /opt/timing/current-prod)"
+[[ "$current_target" =~ ^releases/[A-Za-z0-9._-]{1,128}$ ]]
+test "$current_target" != "$new_target"
+test -d "/opt/timing/$current_target"
+current_id="${current_target#releases/}"
+test -f /etc/timing/active-prod-release
+test "$(cat /etc/timing/active-prod-release)" = "$current_id"
+
+previous_target="$(readlink /opt/timing/previous-prod 2>/dev/null || true)"
+if [ -n "$previous_target" ]; then
+  [[ "$previous_target" =~ ^releases/[A-Za-z0-9._-]{1,128}$ ]]
+  test "$previous_target" != "$new_target"
+fi
+
+ready_before="$(curl -fsS --max-time 3 http://127.0.0.1:5091/health/ready)"
+printf '%s' "$ready_before" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"'
+printf '%s' "$ready_before" | grep -Fq "\"releaseId\":\"$current_id\""
+printf '%s' "$ready_before" | grep -Eq \
+  '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"'
+
+rm -rf -- "$release_root"
+test ! -e "$release_root"
+rm -f /etc/timing/staged-prod-update
+test ! -e /etc/timing/staged-prod-update
+test "$(readlink /opt/timing/current-prod)" = "$current_target"
+test "$(readlink /opt/timing/previous-prod 2>/dev/null || true)" = "$previous_target"
+test "$(systemctl is-active timing-server-prod.service)" = active
+ready_after="$(curl -fsS --max-time 3 http://127.0.0.1:5091/health/ready)"
+printf '%s' "$ready_after" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"'
+printf '%s' "$ready_after" | grep -Fq "\"releaseId\":\"$current_id\""
+printf '%s' "$ready_after" | grep -Eq \
+  '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"'
+REMOTE
+  release_remote_lock
+  printf 'Prepared production update discarded.\nrelease_id=%s\n' "$release_id"
+  printf 'Off-host release and data backups were retained for audit and recovery.\n'
 }
 
 run_cutover() {
   acquire_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' ROLLBACK_SECONDS='$rollback_timeout' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' ROLLBACK_SECONDS='$rollback_timeout' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' ALLOW_MIDDAY_RANKING_CUTOVER='$allow_midday_ranking_cutover' bash -s" <<'REMOTE'
 set -euo pipefail
 lock_path=/run/lock/timing-prod-deploy.lock
-for command_name in caddy chmod cmp curl grep ln mv readlink rm sha256sum sleep systemctl systemd-run; do
+for command_name in caddy chmod cmp curl date grep ln mv readlink rm sha256sum sleep systemctl systemd-run; do
   command -v "$command_name" >/dev/null 2>&1 || {
     echo "A required production cutover command is unavailable: $command_name" >&2
     exit 69
@@ -511,6 +615,16 @@ done
 test -f "$lock_path/owner"
 test "$(cat "$lock_path/owner")" = "$LOCK_TOKEN"
 test "$(cat /etc/timing/staged-prod-update)" = "$RELEASE_ID"
+if [ "$ALLOW_MIDDAY_RANKING_CUTOVER" != true ]; then
+  kst_hhmm="$(TZ=Asia/Seoul date +%H%M)"
+  case "$kst_hhmm" in
+    000[0-9] | 001[0-4]) ;;
+    *)
+      echo "Ranking-policy cutover is allowed only from 00:00 through 00:14 Asia/Seoul. Set TIMING_ALLOW_MIDDAY_RANKING_CUTOVER=true only for an explicitly approved exception." >&2
+      exit 65
+      ;;
+  esac
+fi
 test "$(systemctl is-active timing-server-prod.service)" = active
 test "$(systemctl is-enabled timing-server-prod.service)" = enabled
 caddy_state_root=/etc/timing/caddy
@@ -598,6 +712,11 @@ done
 printf '%s' "$ready_body" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"'
 printf '%s' "$ready_body" | grep -Fq "\"releaseId\":\"$RELEASE_ID\""
 printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"'
+if ! printf '%s' "$ready_body" | grep -Eq \
+  "\"shareRewardEnabled\"[[:space:]]*:[[:space:]]*$EXPECTED_SHARE_REWARD_ENABLED[[:space:]]*[,}]"; then
+  echo "Cutover shareRewardEnabled did not match the deployment expectation." >&2
+  exit 65
+fi
 
 rm -f "$lock_path/owner"
 rmdir "$lock_path"
@@ -617,7 +736,7 @@ REMOTE
 
   acquire_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' bash -s" <<'REMOTE'
 set -euo pipefail
 lock_path=/run/lock/timing-prod-deploy.lock
 test -f "$lock_path/owner"
@@ -629,6 +748,11 @@ test "$(systemctl is-enabled timing-server-prod.service)" = enabled
 ready_body="$(curl -fsS --max-time 3 http://127.0.0.1:5091/health/ready)"
 printf '%s' "$ready_body" | grep -Fq "\"releaseId\":\"$RELEASE_ID\""
 printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"'
+if ! printf '%s' "$ready_body" | grep -Eq \
+  "\"shareRewardEnabled\"[[:space:]]*:[[:space:]]*$EXPECTED_SHARE_REWARD_ENABLED[[:space:]]*[,}]"; then
+  echo "Final shareRewardEnabled did not match the deployment expectation." >&2
+  exit 65
+fi
 rollback_unit="$(cat /etc/timing/prod-update-rollback-unit)"
 [[ "$rollback_unit" =~ ^timing-prod-update-rollback-[0-9a-f]{16}$ ]]
 systemctl stop "$rollback_unit.timer"
@@ -648,7 +772,8 @@ rmdir "$lock_path"
 REMOTE
   remote_lock_acquired=false
   cutover_open=false
-  printf 'Production update complete.\nrelease_id=%s\n' "$release_id"
+  printf 'Production update complete.\nrelease_id=%s\nshare_reward_expected=%s\n' \
+    "$release_id" "$expected_share_reward_enabled"
 }
 
 run_rollback() {
@@ -660,5 +785,6 @@ run_rollback() {
 case "$action" in
   prepare) run_prepare ;;
   cutover) run_cutover ;;
+  discard) run_discard ;;
   rollback) run_rollback ;;
 esac

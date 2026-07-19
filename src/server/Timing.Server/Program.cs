@@ -232,6 +232,14 @@ builder.Services
     .ValidateOnStart();
 
 builder.Services
+    .AddOptions<ContactsViralRewardOptions>()
+    .BindConfiguration(ContactsViralRewardOptions.SectionName)
+    .ValidateOnStart();
+builder.Services.AddSingleton<
+    IValidateOptions<ContactsViralRewardOptions>,
+    ContactsViralRewardOptionsValidator>();
+
+builder.Services
     .AddOptions<TimingTierOptions>()
     .BindConfiguration(TimingTierOptions.SectionName)
     .Validate(options => options.TimeMasterMaxScoreMs >= 0 &&
@@ -291,14 +299,14 @@ builder.Services.AddSingleton<InMemoryPlayTicketRepository>();
 builder.Services.AddSingleton<RedisPointLedgerRepository>();
 builder.Services.AddSingleton<InMemoryPointLedgerRepository>();
 builder.Services.AddSingleton<PostgresPointLedgerRepository>();
-builder.Services.AddSingleton<DevelopmentShareReceiptVerifier>();
-builder.Services.AddSingleton<DisabledShareReceiptVerifier>();
-builder.Services.AddSingleton<IShareReceiptVerifier>(services =>
+builder.Services.AddSingleton<DevelopmentShareRewardVerifier>();
+builder.Services.AddSingleton<ContactsViralShareRewardVerifier>();
+builder.Services.AddSingleton<IShareRewardVerifier>(services =>
 {
-    var environment = services.GetRequiredService<IHostEnvironment>();
-    return environment.IsDevelopment()
-        ? services.GetRequiredService<DevelopmentShareReceiptVerifier>()
-        : services.GetRequiredService<DisabledShareReceiptVerifier>();
+    var authentication = services.GetRequiredService<IOptions<AuthenticationOptions>>().Value;
+    return authentication.IsDevelopmentMode()
+        ? services.GetRequiredService<DevelopmentShareRewardVerifier>()
+        : services.GetRequiredService<ContactsViralShareRewardVerifier>();
 });
 builder.Services.AddSingleton<RedisAchievementRepository>();
 builder.Services.AddSingleton<InMemoryAchievementRepository>();
@@ -426,6 +434,7 @@ app.MapGet("/health/ready", async (
     IRedisReadinessCheck redis,
     PostgresReadinessCheck postgres,
     IOptions<StorageOptions> storage,
+    IOptions<ContactsViralRewardOptions> contactsViralReward,
     AppsInTossMtlsCertificate mtlsCertificate,
     TimeProvider timeProvider,
     CancellationToken cancellationToken) =>
@@ -441,6 +450,7 @@ app.MapGet("/health/ready", async (
         CheckedAtUnixMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds(),
         Dependency = ResolveReadinessDependency(storage.Value, mtlsCertificate.Enabled),
         ReleaseId = releaseId,
+        ShareRewardEnabled = contactsViralReward.Value.Enabled,
     };
 
     return isReady ? Results.Ok(response) : Results.Json(response, statusCode: StatusCodes.Status503ServiceUnavailable);

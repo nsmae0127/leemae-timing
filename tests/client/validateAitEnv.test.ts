@@ -15,6 +15,7 @@ function validate(overrides: Record<string, string | undefined> = {}) {
     "VITE_DEV_AUTH_TOKEN",
     "VITE_ENABLE_CLIENT_FALLBACK",
     "VITE_SHARE_URL",
+    "VITE_CONTACTS_VIRAL_MODULE_ID",
   ]) {
     delete env[key];
   }
@@ -23,6 +24,7 @@ function validate(overrides: Record<string, string | undefined> = {}) {
     VITE_SERVER_WS_URL: "wss://api.example.com/ws",
     VITE_AUTH_MODE: "toss",
     VITE_SHARE_URL: "https://leemae-timing.apps.tossmini.com",
+    VITE_CONTACTS_VIRAL_MODULE_ID: "5cf78f1c-d0ab-45c3-a9b4-60b1069defdd",
   });
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) delete env[key];
@@ -42,6 +44,7 @@ describe("Apps in Toss build environment validator", () => {
       AIT_BUILD_PROFILE: "qa",
       VITE_AUTH_MODE: "toss-qa",
       VITE_SERVER_WS_URL: "wss://qa.example.com/ws",
+      VITE_CONTACTS_VIRAL_MODULE_ID: undefined,
     }).status).toBe(0);
   });
 
@@ -50,6 +53,11 @@ describe("Apps in Toss build environment validator", () => {
     ["unapproved production share URL", { VITE_SHARE_URL: "https://example.com/play" }],
     ["query-bearing share URL", {
       VITE_SHARE_URL: "https://leemae-timing.apps.tossmini.com/?ref=test",
+    }],
+    ["missing contactsViral module ID", { VITE_CONTACTS_VIRAL_MODULE_ID: undefined }],
+    ["invalid contactsViral module ID", { VITE_CONTACTS_VIRAL_MODULE_ID: "not-a-uuid" }],
+    ["different contactsViral module ID", {
+      VITE_CONTACTS_VIRAL_MODULE_ID: "11111111-1111-4111-8111-111111111111",
     }],
   ])("rejects %s", (_label, environment) => {
     expect(validate(environment).status).not.toBe(0);

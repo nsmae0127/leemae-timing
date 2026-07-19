@@ -53,7 +53,7 @@ namespace Timing.Contracts
         public const string LeaderboardUnavailable = "leaderboardUnavailable";
         public const string TicketsUnavailable = "ticketsUnavailable";
         public const string NoTicketsRemaining = "noTicketsRemaining";
-        public const string InvalidShareReceipt = "invalidShareReceipt";
+        public const string InvalidShareRewardClaim = "invalidShareRewardClaim";
         public const string ShareAlreadyClaimed = "shareAlreadyClaimed";
         public const string ShareRequiresNoTickets = "shareRequiresNoTickets";
         public const string ShareBonusLimitReached = "shareBonusLimitReached";
@@ -362,6 +362,8 @@ namespace Timing.Contracts
 
         public int ShareBonusTicketsGrantedToday { get; set; }
 
+        public bool ShareRewardEnabled { get; set; }
+
         public int RankedAttemptsRemaining { get; set; }
 
         public string SeasonId { get; set; } = string.Empty;
@@ -411,7 +413,17 @@ namespace Timing.Contracts
 
     public sealed class ClaimShareRewardPayload
     {
+        public string Source { get; set; } = string.Empty;
+
+        public string DayId { get; set; } = string.Empty;
+
+        public string ClaimId { get; set; } = string.Empty;
+
         public string ReceiptToken { get; set; } = string.Empty;
+
+        public int RewardAmount { get; set; }
+
+        public string RewardUnit { get; set; } = string.Empty;
     }
 
     public sealed class ShareRewardGrantedPayload
@@ -477,5 +489,7 @@ namespace Timing.Contracts
         public string? Dependency { get; set; }
 
         public string ReleaseId { get; set; } = string.Empty;
+
+        public bool ShareRewardEnabled { get; set; }
     }
 }

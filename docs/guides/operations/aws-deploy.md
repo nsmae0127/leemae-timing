@@ -257,27 +257,73 @@ origins must upgrade, and an untrusted origin must be rejected. The existing
 production process must remain active and its Caddy configuration and
 `redis+postgres+mtls` readiness must remain unchanged throughout staging.
 
+The helper also requires the candidate and, after cutover, the public
+`/health/ready` response to expose the expected `shareRewardEnabled` boolean.
+The expectation defaults to `true`. Set the same explicit value on both
+commands when intentionally staging the server-side kill switch:
+
+```bash
+TIMING_EXPECT_SHARE_REWARD_ENABLED=false \
+  ./scripts/deploy-aws-prod-update.sh prepare
+
+TIMING_EXPECT_SHARE_REWARD_ENABLED=false \
+  ./scripts/deploy-aws-prod-update.sh cutover <release-id> \
+    --confirm-release <release-id>
+```
+
+A mismatch fails candidate preparation or triggers binary rollback during
+cutover. The expectation variable is a deployment assertion; the actual
+feature state still comes from the root-owned production environment.
+
 Review the printed release ID and the migration diff before cutover. Every
 schema change must be expand/contract compatible with the previous binary.
-Then provide the exact ID twice as the non-interactive confirmation gate:
+If the prepared candidate must be replaced, discard only that exact staged
+release:
+
+```bash
+./scripts/deploy-aws-prod-update.sh discard <release-id> \
+  --confirm-release <release-id>
+```
+
+`discard` holds the production deployment lock, requires an exact staged
+marker and healthy unchanged active release, refuses an in-flight cutover, and
+will not remove a release referenced by either `current-prod` or
+`previous-prod`. It removes the remote candidate release and marker only;
+off-host release artifacts and database/Redis backups remain available for
+audit and recovery.
+
+For a reviewed candidate, provide the exact ID twice as the non-interactive
+confirmation gate:
 
 ```bash
 ./scripts/deploy-aws-prod-update.sh cutover <release-id> \
   --confirm-release <release-id>
 ```
 
+Because this update changes whether bonus tickets count in the daily ranking,
+cutover may start only from `00:00` through `00:14` Asia/Seoul by default. The
+gate uses the production host's KST clock, preventing one Korean ranking day
+from spanning two ticket policies. An exceptional midday cutover requires an
+explicit incident/change approval and the one-command override:
+
+```bash
+TIMING_ALLOW_MIDDAY_RANKING_CUTOVER=true \
+  ./scripts/deploy-aws-prod-update.sh cutover <release-id> \
+    --confirm-release <release-id>
+```
+
 The helper arms a remote rollback timer before the controlled
 stop/symlink/start cutover. It verifies the new release ID,
-`redis+postgres+mtls` readiness, public/private Toss WebSocket upgrades, and
-untrusted-origin rejection before disarming that timer. A failed check,
-interruption, or lost local connection restores the previous binary symlink
-and starts the previous service. Caddy stays on the production route during
-both cutover and rollback.
+`redis+postgres+mtls` readiness, expected share-reward state, public/private
+Toss WebSocket upgrades, and untrusted-origin rejection before disarming that
+timer. A failed check, interruption, or lost local connection restores the
+previous binary symlink and starts the previous service. Caddy stays on the
+production route during both cutover and rollback.
 
 This is a single-instance restart, not a connection-draining rolling update.
-Run it during a low-traffic, short maintenance window: in-flight WebSockets and
-rounds are disconnected, and a ticket already consumed for an interrupted
-round is not automatically refunded.
+Within the permitted KST boundary, use the lowest-traffic short maintenance
+window: in-flight WebSockets and rounds are disconnected, and a ticket already
+consumed for an interrupted round is not automatically refunded.
 
 If the transition is still in flight, an operator can request the same binary
 rollback explicitly:

@@ -4,7 +4,9 @@ const buildProfile = process.env.AIT_BUILD_PROFILE ?? "production";
 const developmentAuthToken = process.env.VITE_DEV_AUTH_TOKEN?.trim();
 const clientFallback = process.env.VITE_ENABLE_CLIENT_FALLBACK;
 const shareUrl = process.env.VITE_SHARE_URL?.trim();
+const contactsViralModuleId = process.env.VITE_CONTACTS_VIRAL_MODULE_ID?.trim();
 const productionShareOrigin = "https://leemae-timing.apps.tossmini.com";
+const productionContactsViralModuleId = "5cf78f1c-d0ab-45c3-a9b4-60b1069defdd";
 
 function fail(message) {
   console.error(message);
@@ -76,6 +78,13 @@ if (buildProfile === "qa" && hostname.startsWith("prod.")) {
 
 if (buildProfile === "production" && !shareUrl) {
   fail(`VITE_SHARE_URL must be set to ${productionShareOrigin} for production builds.`);
+}
+
+if (buildProfile === "production" && contactsViralModuleId !== productionContactsViralModuleId) {
+  fail(
+    "VITE_CONTACTS_VIRAL_MODULE_ID must match the registered Apps in Toss reward ID " +
+    `${productionContactsViralModuleId} for production builds.`,
+  );
 }
 
 if (shareUrl) {

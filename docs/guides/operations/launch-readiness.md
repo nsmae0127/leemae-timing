@@ -85,9 +85,9 @@ the `1.0.0` service baseline.
 
 1. Release only console version `20260716-6` / deployment ID `019f694b-bd7c-73aa-ab4f-80b7bf6ef55f`.
 2. Keep Toss Login consent limited to the per-app user identifier unless an unlink callback is implemented for broader scopes.
-3. The share-ticket reward remains disabled in Toss builds until a production share receipt verifier or callback is implemented.
-   - The server uses `DisabledShareReceiptVerifier` outside Development.
-   - The client hides the share-ticket reward button when `VITE_AUTH_MODE=toss`.
+3. Bundle v6 keeps the share-ticket reward disabled. The `1.1.0` update enables
+   the console-registered `contactsViral` module only after its matching server
+   is deployed with the one-per-user/day kill-switched grant path.
 4. Keep only the two app-name-derived WebView origins in `WebSocketSecurity__AllowedOrigins`; do not add wildcard origins:
    - `https://leemae-timing.apps.tossmini.com`
    - `https://leemae-timing.private-apps.tossmini.com`
@@ -98,51 +98,51 @@ the `1.0.0` service baseline.
 
 ### Version 1.1.0 update gate
 
-The `1.1.0` client must not go live against production server release
+The final `1.1.0` client must not be QR-tested or go live against production server release
 `20260716T081203Z-cc72df383677-clean`. That server still treats star bonus
-tickets as practice attempts and does not send `nextDailyChallenge`, while the
-new client promises ranked bonus tickets and renders the next-day preview.
+tickets as practice attempts, does not send `nextDailyChallenge`, and rejects
+every production share claim.
 
-Before releasing the reviewed `.ait` update:
+Required order:
 
-1. deploy the matching `1.1.0` server through an active-production-safe
-   stage/cutover/binary-rollback procedure;
-2. verify `redis+postgres+mtls` readiness and both allowlisted WebSocket
-   origins;
-3. complete one real Toss Sandbox login, bootstrap, bonus-ticket ranked round,
-   result, and next-day-preview smoke test;
-4. only then release the reviewed `1.1.0` Apps in Toss bundle.
+1. stage the matching `1.1.0` server through the active-production-safe
+   procedure, then cut over during the guarded KST 00:00-00:14 window so one
+   daily leaderboard never mixes the old practice-bonus rule with the new
+   all-ticket-ranked rule; this server remains compatible with released v6
+   because protocol v2 is additive and v6 never sends a production share claim;
+2. verify `redis+postgres+mtls` readiness, `shareRewardEnabled: true`, and both
+   allowlisted WebSocket origins;
+3. upload the final `.ait`, then use the console QR in Toss 5.223.0 or newer;
+4. exhaust tickets, complete one real contact share, confirm exactly one ticket,
+   play it, and confirm the result is recorded in the daily ranking;
+5. confirm cancel-without-share grants nothing and a same-day repeat grants
+   nothing;
+6. request review only after those checks; after approval, run a final smoke
+   test and then press release.
 
-The production share-ticket reward is not part of `1.1.0`. The QA-only flow
-uses an unsigned development receipt, so production continues to hide the
-button and reject share-ticket claims until an approved reward module and a
-server-verifiable callback or receipt are available.
+The official event has no signed receipt or callback ID. The accepted production
+risk is explicitly limited to one non-transferable ranked attempt per
+Toss-authenticated account and Korean day. Set
+`ContactsViralReward__Enabled=false` in `/etc/timing/prod-secrets.env`, restart
+the production service, and verify `/health/ready` reports
+`shareRewardEnabled: false` to stop new grants if abuse or console configuration
+drift is observed.
 
 ### Version 1.1.0 client candidate evidence
 
-- Source commit: `0bde868349d1577256f265ac4e803a3e7107d498`
-  (`feat(release): prepare 1.1.0 game update`).
-- File: `src/client/leemae-timing.prod-20260719-01.ait`.
-- Deployment ID: `019f787b-1db8-7c6b-8ec5-5cbc47a2c585`.
-- SHA-256: `67ade39bf6bff5d223f9894beb22b24a67a80caa925bd640d89e9165a753b8b6`.
-- Compressed size: `4,310,748` bytes.
-- Expanded entry size: `22,900,227` bytes across 16 entries.
-- SDK: `@apps-in-toss/web-framework` `2.10.6`; RN runtimes `0.84.0` and
-  `0.72.6`.
+`leemae-timing.prod-20260719-01.ait` is superseded because it intentionally hid
+the production share reward. Do not upload it. The final evidence for the
+replacement `-02` artifact must record its source commit, deployment ID,
+SHA-256, compressed/expanded sizes, and static scan after the implementation
+commit is fixed.
 
-The AIT reader confirmed the stable `1.1.0` version, Toss Login, production
-WSS endpoint, and public app share origin. Its web payload contains no QA
-version, QA WSS endpoint, insecure WebSocket URL, localhost URL, development
-auth-token variable, certificate, or private key. The native framework source
-maps may contain upstream development strings; they are not application
-configuration.
+The replacement AIT must contain stable version `1.1.0`, Toss Login,
+`contactsViral`, module ID `5cf78f1c-d0ab-45c3-a9b4-60b1069defdd`, the
+production WSS endpoint, and the public share origin. It must not contain a QA
+version or endpoint, insecure/local WebSocket URL, development receipt/auth
+configuration, certificate, or private key.
 
-Candidate verification passed client version validation, typecheck, production
-Vite build, 60 client tests, and both Debug and Release server suites (4
-contract tests plus 149 server tests in each configuration). NuGet reported no
-known vulnerable direct or transitive packages.
-
-The repository-pinned `@apps-in-toss/web-framework` (`2.10.6`) still brings 29 unresolved audit findings through its Granite/React Native build-tool tree (1 critical, 12 high, 4 moderate, 12 low). None of those Fastify/Granite services are exposed as application runtime routes in the Vite bundle. Keep the build runner isolated and re-audit when Toss publishes a patched SDK; do not force incompatible transitive major-version overrides into this reviewed release.
+The repository-pinned `@apps-in-toss/web-framework` (`2.10.6`) still brings 29 unresolved audit findings through its Granite/React Native build-tool tree (1 critical, 12 high, 3 moderate, 13 low). None of those Fastify/Granite services are exposed as application runtime routes in the Vite bundle. Keep the build runner isolated and re-audit when Toss publishes a patched SDK; do not force incompatible transitive major-version overrides into this reviewed release.
 
 ## Pre-release verification
 

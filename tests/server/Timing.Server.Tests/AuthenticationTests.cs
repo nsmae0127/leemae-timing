@@ -273,17 +273,6 @@ public sealed class AuthenticationTests
         Assert.True(result.Failed);
     }
 
-    [Fact]
-    public async Task DisabledShareReceiptVerifierRejectsEveryReceipt()
-    {
-        var verifier = new DisabledShareReceiptVerifier();
-
-        var result = await verifier.VerifyAsync("user", "dev-share:receipt-0001", CancellationToken.None);
-
-        Assert.False(result.Succeeded);
-        Assert.Null(result.ReceiptId);
-    }
-
     private sealed class TestHostEnvironment(string environmentName) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = environmentName;

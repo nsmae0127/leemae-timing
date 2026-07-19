@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Options;
 using Timing.Contracts;
 using Timing.Server.Authentication;
 using Timing.Server.Tickets;
@@ -1107,8 +1108,9 @@ public sealed class WebSocketSessionTests
             SentAtUnixMs = 0,
             Payload = new ClaimShareRewardPayload { ReceiptToken = "dev-share:receipt-0001" },
         });
-        var duplicate = await ReceiveAsync<ErrorPayload>(socket);
-        Assert.Equal(ProtocolErrorCodes.ShareAlreadyClaimed, duplicate.Payload?.Code);
+        var duplicate = await ReceiveAsync<ShareRewardGrantedPayload>(socket);
+        Assert.Equal(0, duplicate.Payload?.RemainingTickets);
+        Assert.Equal(1, duplicate.Payload?.ShareBonusTicketsGrantedToday);
 
         await SendAsync(socket, new ProtocolEnvelope<ClaimShareRewardPayload>
         {
@@ -1119,6 +1121,59 @@ public sealed class WebSocketSessionTests
         });
         var dailyLimit = await ReceiveAsync<ErrorPayload>(socket);
         Assert.Equal(ProtocolErrorCodes.ShareBonusLimitReached, dailyLimit.Payload?.Code);
+
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task ContactsViralClaimUsesTheProductionVerifierThroughTheWebSocketEndpoint()
+    {
+        const string moduleId = "5cf78f1c-d0ab-45c3-a9b4-60b1069defdd";
+        const string dayId = "20260719";
+        const string claimId = "0123456789abcdef0123456789abcdef";
+        var clock = new ManualTimeProvider(
+            new DateTimeOffset(2026, 7, 19, 6, 0, 0, TimeSpan.Zero));
+        var verifier = new ContactsViralShareRewardVerifier(
+            Options.Create(new ContactsViralRewardOptions
+            {
+                Enabled = true,
+                ModuleId = moduleId,
+                RewardAmount = 1,
+                RewardUnit = "랭킹 티켓",
+            }));
+        await using var factory = new TestApplicationFactory(
+            timeProvider: clock,
+            shareRewardVerifier: verifier,
+            contactsViralRewardEnabled: true);
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:contacts-player", "auth-1");
+
+        for (var index = 0; index < 5; index++)
+        {
+            _ = await PlayImmediateRoundAsync(socket, index);
+        }
+
+        await SendAsync(socket, new ProtocolEnvelope<ClaimShareRewardPayload>
+        {
+            Type = MessageTypes.ClaimShareReward,
+            RequestId = "contacts-share-1",
+            SentAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+            Payload = new ClaimShareRewardPayload
+            {
+                Source = "contactsViral",
+                DayId = dayId,
+                ClaimId = claimId,
+                ReceiptToken = $"contacts-viral:{claimId}",
+                RewardAmount = 1,
+                RewardUnit = "랭킹 티켓",
+            },
+        });
+
+        var reward = await ReceiveAsync<ShareRewardGrantedPayload>(socket);
+        Assert.Equal(dayId, reward.Payload?.DayId);
+        Assert.Equal(1, reward.Payload?.RemainingTickets);
+        Assert.Equal(1, reward.Payload?.ShareBonusTicketsGrantedToday);
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
     }

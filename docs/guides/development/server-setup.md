@@ -170,7 +170,38 @@ Leaderboard title reads issue independent per-user `GET` operations because a cr
 - Weekly seasons begin every Monday at 00:00 Korean time.
 - Season IDs use the Monday date in `yyyyMMdd` format.
 
-Development share receipts use `dev-share:<uniqueReceiptId>`. A share reward may only be claimed after all tickets are consumed, each receipt is accepted once, and at most one share ticket may be granted per user and Korean day. Outside the `Development` environment the server rejects all share receipts until an approved Apps in Toss `contactsViral` reward and a server-verifiable receipt or callback are implemented.
+Development share claims use `dev-share:<uniqueReceiptId>`. Production accepts
+only the configured Apps in Toss `contactsViral` source with amount `1` and
+unit `랭킹 티켓`; a development receipt is always rejected there. A production
+claim also carries the current server `dayId`, a 128-bit random `claimId`, and
+the matching `contacts-viral:<claimId>` compatibility token. The latter two
+make a lost-response retry idempotent but are not signed proof. In both
+environments a reward may only be claimed after all tickets are consumed and at
+most one share ticket is granted per user and Korean day. Redis applies the
+zero-ticket check, daily limit, idempotency marker, and fixed `+1` grant in one
+Lua operation.
+
+Enable the registered production reward with:
+
+```bash
+export ContactsViralReward__Enabled=true
+export ContactsViralReward__ModuleId=5cf78f1c-d0ab-45c3-a9b4-60b1069defdd
+export ContactsViralReward__RewardAmount=1
+export ContactsViralReward__RewardUnit='랭킹 티켓'
+```
+
+On AWS, keep `ContactsViralReward__Enabled` only in root-owned
+`/etc/timing/prod-secrets.env`; the versioned release `prod.env` deliberately
+does not set it. Setting the value to `false` and restarting the production
+service is the immediate server-side kill switch. `/health/ready` reports the
+effective value as `shareRewardEnabled`, and the client hides the action unless
+the same flag arrives in `playerState`.
+
+The official event has no signed receipt or callback ID, so an
+authenticated custom client can still forge the event fields. The accepted
+risk is bounded to one non-transferable ranked attempt per Toss account and
+Korean day; stronger proof requires a future Toss-signed receipt or server
+callback.
 
 ## Authentication
 

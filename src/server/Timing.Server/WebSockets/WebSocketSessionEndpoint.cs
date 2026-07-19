@@ -23,8 +23,9 @@ public sealed class WebSocketSessionEndpoint(
     IOptions<LeaderboardOptions> leaderboardOptions,
     LeaderboardPayloadFactory leaderboardPayloadFactory,
     IPlayTicketRepository ticketRepository,
-    IShareReceiptVerifier shareReceiptVerifier,
+    IShareRewardVerifier shareRewardVerifier,
     IOptions<PlayTicketOptions> ticketOptions,
+    IOptions<ContactsViralRewardOptions> contactsViralRewardOptions,
     GameCalendar gameCalendar,
     TimingTierEvaluator tierEvaluator,
     IActivePlayerRoundLeaseStore activeRoundLeaseStore,
@@ -903,6 +904,7 @@ public sealed class WebSocketSessionEndpoint(
                             RemainingTickets = ticketState.RemainingTickets,
                             DailyBaseTickets = ticketOptions.Value.DailyBaseTickets,
                             ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
+                            ShareRewardEnabled = contactsViralRewardOptions.Value.Enabled,
                             RankedAttemptsRemaining = ticketState.RankedAttemptsRemaining,
                             SeasonId = calendar.SeasonId,
                             SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
@@ -1120,6 +1122,7 @@ public sealed class WebSocketSessionEndpoint(
                         RemainingTickets = ticketState.RemainingTickets,
                         DailyBaseTickets = ticketOptions.Value.DailyBaseTickets,
                         ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
+                        ShareRewardEnabled = contactsViralRewardOptions.Value.Enabled,
                         RankedAttemptsRemaining = ticketState.RankedAttemptsRemaining,
                         SeasonId = calendar.SeasonId,
                         SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
@@ -1270,7 +1273,7 @@ public sealed class WebSocketSessionEndpoint(
                     request = null;
                 }
 
-                if (request?.Payload is null || string.IsNullOrWhiteSpace(request.Payload.ReceiptToken))
+                if (request?.Payload is null)
                 {
                     await CloseIfNeededAsync(
                         socket,
@@ -1279,29 +1282,31 @@ public sealed class WebSocketSessionEndpoint(
                     return;
                 }
 
-                var verification = await shareReceiptVerifier.VerifyAsync(
+                var calendar = gameCalendar.GetCurrent();
+                var verification = await shareRewardVerifier.VerifyAsync(
                     userId,
-                    request.Payload.ReceiptToken,
+                    calendar.DayId,
+                    request.Payload,
                     cancellationToken);
-                if (!verification.Succeeded || verification.ReceiptId is null)
+                if (!verification.Succeeded || verification.OperationId is null)
                 {
+                    metrics.ShareRewardClaim("rejected");
                     await SendErrorAsync(
                         socket,
                         metadata.RequestId,
-                        ProtocolErrorCodes.InvalidShareReceipt,
-                        "The share receipt is invalid.",
+                        ProtocolErrorCodes.InvalidShareRewardClaim,
+                        "The share reward claim is invalid.",
                         cancellationToken);
                     continue;
                 }
 
-                var calendar = gameCalendar.GetCurrent();
                 ShareTicketGrant grant;
                 try
                 {
                     grant = await ticketRepository.GrantShareBonusAsync(
                         userId,
                         calendar.DayId,
-                        verification.ReceiptId,
+                        verification.OperationId,
                         cancellationToken);
                 }
                 catch (PlayTicketStoreUnavailableException exception)
@@ -1316,12 +1321,29 @@ public sealed class WebSocketSessionEndpoint(
                     continue;
                 }
 
+                if (grant.Status == ShareTicketGrantStatus.AlreadyClaimed)
+                {
+                    metrics.ShareRewardClaim("idempotent");
+                    await SendAsync(socket, new ProtocolEnvelope<ShareRewardGrantedPayload>
+                    {
+                        Type = MessageTypes.ShareRewardGranted,
+                        RequestId = metadata.RequestId,
+                        SentAtUnixMs = GetUnixTimeMilliseconds(),
+                        Payload = new ShareRewardGrantedPayload
+                        {
+                            DayId = calendar.DayId,
+                            RemainingTickets = grant.RemainingTickets,
+                            ShareBonusTicketsGrantedToday = grant.ShareBonusTicketsGrantedToday,
+                        },
+                    }, cancellationToken);
+                    continue;
+                }
+
                 if (grant.Status != ShareTicketGrantStatus.Granted)
                 {
+                    metrics.ShareRewardClaim(grant.Status.ToString());
                     var (code, message) = grant.Status switch
                     {
-                        ShareTicketGrantStatus.AlreadyClaimed =>
-                            (ProtocolErrorCodes.ShareAlreadyClaimed, "This share reward was already claimed."),
                         ShareTicketGrantStatus.TicketsRemaining =>
                             (ProtocolErrorCodes.ShareRequiresNoTickets, "Use all remaining tickets before claiming a share reward."),
                         _ =>
@@ -1331,6 +1353,7 @@ public sealed class WebSocketSessionEndpoint(
                     continue;
                 }
 
+                metrics.ShareRewardClaim("granted");
                 await SendAsync(socket, new ProtocolEnvelope<ShareRewardGrantedPayload>
                 {
                     Type = MessageTypes.ShareRewardGranted,

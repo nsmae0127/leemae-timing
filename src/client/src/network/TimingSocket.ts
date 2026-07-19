@@ -3,6 +3,7 @@ import {
   parseServerMessageEnvelope,
   protocolVersion,
   type AuthenticatedPayload,
+  type ClaimShareRewardPayload,
   type ErrorPayload,
   type HelloPayload,
   type LatencyProbePayload,
@@ -235,10 +236,10 @@ export class TimingSocket {
     );
   }
 
-  claimShareReward(receiptToken: string): Promise<ServerMessagePayloads["shareRewardGranted"]> {
+  claimShareReward(claim: ClaimShareRewardPayload): Promise<ServerMessagePayloads["shareRewardGranted"]> {
     return this.request(
       messageTypes.claimShareReward,
-      { receiptToken },
+      claim,
       messageTypes.shareRewardGranted,
     );
   }

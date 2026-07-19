@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { createAuthenticationToken, isShareTicketRewardEnabled, shareForTicketReward } from "../bridge/toss";
+import {
+  clearPendingContactsViralRewardClaim,
+  createAuthenticationToken,
+  isShareTicketRewardEnabled,
+  readPendingContactsViralRewardClaim,
+  shareForTicketReward,
+} from "../bridge/toss";
 import {
   resolveServerWebSocketUrl,
   TimingSocket,
@@ -123,8 +129,10 @@ export function useTimingGame(): TimingGameModel {
   const pointsRef = useRef(0);
   const activeLeaderboardIdRef = useRef("daily");
   const dayIdRef = useRef<string | undefined>(undefined);
+  const authenticatedUserIdRef = useRef<string | undefined>(undefined);
   const rankingReturnStateRef = useRef<RankingReturnState>("HOME");
   const shareClaimInFlightRef = useRef(false);
+  const shareRewardAbortControllerRef = useRef<AbortController | undefined>(undefined);
 
   const [gameMode, setGameMode] = useState<"ranking" | "story">("story");
   const [selectedStage, setSelectedStage] = useState<number>(101); // Default to stage 101
@@ -153,6 +161,12 @@ export function useTimingGame(): TimingGameModel {
   }, [tickets, leaderboard, equippedTitle, points, fallbackShareBonusCount]);
 
   const bootstrap = serverBootstrap ?? fallbackBootstrap;
+  const shareRewardAvailable =
+    isShareTicketRewardEnabled() &&
+    (
+      import.meta.env.VITE_AUTH_MODE !== "toss" ||
+      bootstrap.playerState.shareRewardEnabled === true
+    );
   const dailyRankingPointPolicy = serverBootstrap?.dailyRankingPointPolicy ??
     (isClientFallbackEnabled() ? fallbackBootstrap.dailyRankingPointPolicy : undefined);
   const { elapsedMs, setElapsedMs } = useRoundTimer({
@@ -279,6 +293,10 @@ export function useTimingGame(): TimingGameModel {
     };
 
     const unsubscribers = [
+      socket.on(messageTypes.authenticated, payload => {
+        if (disposed) return;
+        authenticatedUserIdRef.current = payload.userId;
+      }),
       socket.on(messageTypes.bootstrap, payload => {
         if (disposed) return;
         setServerBootstrap(payload);
@@ -471,8 +489,11 @@ export function useTimingGame(): TimingGameModel {
       window.clearInterval(dayBoundaryTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       unsubscribers.forEach(unsubscribe => unsubscribe());
+      shareRewardAbortControllerRef.current?.abort();
+      shareRewardAbortControllerRef.current = undefined;
       socket.disconnect();
       if (socketRef.current === socket) socketRef.current = undefined;
+      authenticatedUserIdRef.current = undefined;
       setConnected(false);
     };
   }, [applyRoundResultProgress, applyServerStageProgress, setElapsedMs]);
@@ -635,8 +656,8 @@ export function useTimingGame(): TimingGameModel {
 
     setError(undefined);
 
-    if (!isShareTicketRewardEnabled()) {
-      setError("오늘의 플레이 티켓을 모두 사용했어요.");
+    if (!shareRewardAvailable) {
+      setError("공유 보상은 잠시 점검 중이에요. 조금 뒤 다시 확인해 주세요.");
       return;
     }
 
@@ -645,19 +666,39 @@ export function useTimingGame(): TimingGameModel {
       return;
     }
 
+    const userId = authenticatedUserIdRef.current ??
+      (isClientFallbackEnabled() ? "local-fallback" : undefined);
+    const rewardContext = userId
+      ? { userId, dayId: bootstrap.playerState.dayId }
+      : undefined;
+    if (!rewardContext) {
+      setError("서버 로그인 정보를 확인한 뒤 다시 시도해 주세요.");
+      return;
+    }
+
     if (bootstrap.playerState.shareBonusTicketsGrantedToday >= SHARE_TICKET_DAILY_LIMIT) {
+      clearPendingContactsViralRewardClaim(rewardContext);
       setError("오늘의 공유 티켓은 이미 받았어요. 내일 다시 받을 수 있어요.");
+      return;
+    }
+
+    const socket = socketRef.current;
+    if ((!connected || !socket) && !isClientFallbackEnabled()) {
+      setError("서버 연결 후 이용할 수 있어요.");
       return;
     }
 
     shareClaimInFlightRef.current = true;
     setShareTicketClaiming(true);
+    const shareAbortController = new AbortController();
+    shareRewardAbortControllerRef.current = shareAbortController;
 
     try {
-      const receiptToken = await shareForTicketReward();
-      const socket = socketRef.current;
+      const claim = readPendingContactsViralRewardClaim(rewardContext) ??
+        await shareForTicketReward(rewardContext, shareAbortController.signal);
       if (connected && socket) {
-        await socket.claimShareReward(receiptToken);
+        await socket.claimShareReward(claim);
+        clearPendingContactsViralRewardClaim(rewardContext);
         return;
       }
 
@@ -671,8 +712,20 @@ export function useTimingGame(): TimingGameModel {
       setFallbackShareBonusCount(1);
       writeFallbackTickets(nextTickets);
     } catch (claimError) {
+      if (
+        claimError instanceof TimingSocketError &&
+        (
+          claimError.code === "shareAlreadyClaimed" ||
+          claimError.code === "shareBonusLimitReached"
+        )
+      ) {
+        clearPendingContactsViralRewardClaim(rewardContext);
+      }
       setError(getShareRewardErrorMessage(claimError));
     } finally {
+      if (shareRewardAbortControllerRef.current === shareAbortController) {
+        shareRewardAbortControllerRef.current = undefined;
+      }
       shareClaimInFlightRef.current = false;
       setShareTicketClaiming(false);
     }
@@ -680,6 +733,7 @@ export function useTimingGame(): TimingGameModel {
     bootstrap.playerState.remainingTickets,
     bootstrap.playerState.shareBonusTicketsGrantedToday,
     connected,
+    shareRewardAvailable,
     tickets,
   ]);
 
@@ -750,7 +804,7 @@ export function useTimingGame(): TimingGameModel {
     return serverHighestUnlockedStageId ?? resolveCurrentStageId(worlds, stars);
   }, [serverHighestUnlockedStageId, worlds, stars]);
   const canClaimShareTicket = canClaimShareTicketReward({
-    rewardEnabled: isShareTicketRewardEnabled(),
+    rewardEnabled: shareRewardAvailable,
     remainingTickets: bootstrap.playerState.remainingTickets,
     shareBonusTicketsGrantedToday: bootstrap.playerState.shareBonusTicketsGrantedToday,
   });
@@ -823,6 +877,7 @@ function getShareRewardErrorMessage(error: unknown): string {
         return "오늘의 공유 티켓은 이미 받았어요. 내일 다시 받을 수 있어요.";
       case "shareRequiresNoTickets":
         return "남은 티켓을 모두 사용한 뒤 공유 보상을 받을 수 있어요.";
+      case "invalidShareRewardClaim":
       case "invalidShareReceipt":
         return "공유 완료를 확인하지 못했어요. 다시 시도해 주세요.";
     }

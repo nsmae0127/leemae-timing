@@ -39,9 +39,11 @@ public sealed class TestApplicationFactory(
     IAchievementRepository? achievementRepository = null,
     IStageProgressRepository? stageProgressRepository = null,
     IClientAuthenticator? clientAuthenticator = null,
+    IShareRewardVerifier? shareRewardVerifier = null,
     string authenticationMode = AuthenticationOptions.DevelopmentMode,
     string? mtlsCertificatePath = null,
-    string? mtlsPrivateKeyPath = null) : WebApplicationFactory<Program>
+    string? mtlsPrivateKeyPath = null,
+    bool contactsViralRewardEnabled = false) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -54,6 +56,11 @@ public sealed class TestApplicationFactory(
                 ["Authentication:Mode"] = authenticationMode,
                 ["Authentication:MtlsCertificatePath"] = mtlsCertificatePath,
                 ["Authentication:MtlsPrivateKeyPath"] = mtlsPrivateKeyPath,
+                ["ContactsViralReward:Enabled"] = contactsViralRewardEnabled.ToString(),
+                ["ContactsViralReward:ModuleId"] =
+                    "5cf78f1c-d0ab-45c3-a9b4-60b1069defdd",
+                ["ContactsViralReward:RewardAmount"] = "1",
+                ["ContactsViralReward:RewardUnit"] = "랭킹 티켓",
                 ["WebSocket:AuthenticationTimeoutMs"] = authenticationTimeoutMs.ToString(),
                 ["WebSocket:MaximumMessageBytes"] = maximumMessageBytes.ToString(),
                 ["WebSocket:IdleTimeoutMs"] = idleTimeoutMs.ToString(),
@@ -96,6 +103,12 @@ public sealed class TestApplicationFactory(
             {
                 services.RemoveAll<IClientAuthenticator>();
                 services.AddSingleton(clientAuthenticator);
+            }
+
+            if (shareRewardVerifier is not null)
+            {
+                services.RemoveAll<IShareRewardVerifier>();
+                services.AddSingleton(shareRewardVerifier);
             }
 
             if (timeProvider is not null)
