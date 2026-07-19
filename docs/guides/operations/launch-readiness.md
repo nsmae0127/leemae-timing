@@ -128,6 +128,38 @@ the production service, and verify `/health/ready` reports
 `shareRewardEnabled: false` to stop new grants if abuse or console configuration
 drift is observed.
 
+### Version 1.1.0 server candidate evidence
+
+The matching server candidate is staged but not live:
+
+- Active production remains
+  `20260716T081203Z-cc72df383677-clean`.
+- Staged release: `20260719T072132Z-5ceaf1a90e19-clean`.
+- Source commit: `5ceaf1a90e19b17673ff5aef569ad4e346dec8a1`.
+- Release archive SHA-256:
+  `64af8ca19feb055e2f47d81838ec9078e2620472882bb24cb34720ea006ef9cc`.
+- `Timing.Server.dll` SHA-256:
+  `76a05059a57358bd13bda88be512cc2b7f11232bf96a169b03de21e2c0ef909b`.
+- Pre-stage backup ID: `20260719T072158Z`.
+  - PostgreSQL:
+    `2c436fb2e64905c84b308c718be72dfd06711f215cf6695a8a04348cf464e797`.
+  - Redis:
+    `b6efa19760ddbc7825e0196174eff9d3fee4c443abb8c98965620749ae450bec`.
+
+The isolated candidate listened only on `127.0.0.1:5094`, reported
+`redis+mtls` readiness with `shareRewardEnabled: true`, accepted both registered
+Toss origins, rejected an untrusted origin, and then stopped. The stage marker
+matches the release; no candidate symlink remains and the active production
+service stayed active/enabled throughout.
+
+An earlier pre-stage attempt
+`20260719T071909Z-40cf915c0b10-clean` exposed an over-escaped candidate-port
+rewrite and failed closed on the occupied live port. Cleanup removed its remote
+release, candidate link, stage marker, and deployment lock without changing
+`current-prod`. Commit `5ceaf1a` corrected the rewrite and added local
+fail-closed assertions before the successful stage. Its off-host backup remains
+available as recovery evidence.
+
 ### Version 1.1.0 client candidate evidence
 
 `leemae-timing.prod-20260719-01.ait` is superseded because it intentionally hid
