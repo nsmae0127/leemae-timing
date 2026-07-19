@@ -14,8 +14,8 @@ The browser QA endpoint and the Apps in Toss production endpoint are intentional
 Current server services:
 
 - `timing-server-dev.service`: active/enabled at `127.0.0.1:5092`; clean release `20260716T081025Z-cc72df383677-clean`; Redis/Postgres namespaces under `timing:qa:*`.
-- `timing-server-prod.service`: active/enabled at `127.0.0.1:5091`; clean release `20260719T072132Z-5ceaf1a90e19-clean`; readiness dependency `redis+postgres+mtls`; share reward enabled.
-- `previous-prod`: `20260716T081203Z-cc72df383677-clean`.
+- `timing-server-prod.service`: active/enabled at `127.0.0.1:5091`; clean release `20260719T160004Z-2b0964046e01-clean`; readiness dependency `redis+postgres+mtls`; share and rewarded-ad rewards enabled.
+- `previous-prod`: `20260719T072132Z-5ceaf1a90e19-clean`.
 
 The console-issued mTLS pair passed certificate/private-key matching, Client
 Authentication purpose, validity, and the Apps in Toss transport probe on
@@ -81,20 +81,68 @@ the already installed versioned release.
 
 ## Post-release update notes
 
-Apps in Toss bundle `20260719-7` was released on 2026-07-19 at 21:35 KST and is
-the current `1.1.0` service baseline. It replaced bundle `20260716-6`, the
-`1.0.0` baseline released on 2026-07-16 at 19:23 KST.
+Apps in Toss bundle `20260720-8` was released on 2026-07-20 at 08:41 KST and is
+the current `1.1.1` service baseline. It replaced bundle `20260719-7`, the
+`1.1.0` baseline released on 2026-07-19 at 21:35 KST.
 
-1. Current console version: `20260719-7` / deployment ID `019f793a-11d9-7827-b503-3486bbffefd6`.
+1. Current console version: `20260720-8` / deployment ID `019f7af4-a66e-7f94-86a4-890e755921d6`.
 2. Keep Toss Login consent limited to the per-app user identifier unless an unlink callback is implemented for broader scopes.
-3. Bundle `20260719-7` enables the console-registered `contactsViral` module
-   against the matching server-side one-per-user/day kill-switched grant path.
+3. Bundle `20260720-8` enables the console-registered `contactsViral` module
+   and rewarded-ad group against matching server-side per-user/day grant paths.
 4. Keep only the two app-name-derived WebView origins in `WebSocketSecurity__AllowedOrigins`; do not add wildcard origins:
    - `https://leemae-timing.apps.tossmini.com`
    - `https://leemae-timing.private-apps.tossmini.com`
-5. The current release contains the ranking-point explanation, ranked
-   bonus-ticket behavior, locked-stage/tomorrow challenge previews, and the
-   official once-per-day share ticket reward.
+5. The current release adds the once-per-day rewarded-ad ticket, restores share
+   claims after the native share screen or reconnect, removes duplicate ticket
+   guidance, and replaces the unusable final-ticket retry action with available
+   share/ad reward actions.
+
+### Version 1.1.1 release record
+
+The update completed server-first so the `1.1.1` client never went live without
+its rewarded-ad claim API. The operator explicitly requested the guarded
+midday exception after being warned that the single server restart disconnects
+active WebSockets and does not refund an already consumed in-flight ticket.
+
+Completed order:
+
+1. The reviewed server candidate was prepared and smoke-tested with production
+   traffic unchanged.
+2. At 08:40:52 KST the operator-approved exception cut production over to
+   `20260719T160004Z-2b0964046e01-clean`.
+3. Public readiness returned `redis+postgres+mtls`,
+   `shareRewardEnabled: true`, and `adRewardEnabled: true`; both Toss WebView
+   origins returned WebSocket `101`, while an untrusted origin returned `403`.
+4. The production service remained active/enabled with `NRestarts=0`, no
+   warning-or-higher activation log or failed unit appeared, and all staged,
+   in-flight, rollback, and deployment-lock markers were removed.
+5. Apps in Toss bundle `20260720-8` was released at 08:41 KST and the console
+   showed `현재 출시됨`.
+
+Server evidence:
+
+- Active production: `20260719T160004Z-2b0964046e01-clean`.
+- Previous production: `20260719T072132Z-5ceaf1a90e19-clean`.
+- Source commit: `2b0964046e0159106a07f100d754db99c36b8606`
+  (`sourceDirty=false`).
+- Release archive SHA-256:
+  `b3995c88fda260a115f32ff2a2b00a3b406a19213842dbf623e4905267553aa9`.
+- `Timing.Server.dll` SHA-256:
+  `5d4de731348254c2195416c0000f38acef62df5277d854f7739c284f5c327082`.
+- Pre-stage backup ID: `20260719T160024Z`.
+
+Client evidence:
+
+- Source commit: `397d22683eb8d44404fcd252e86f4ac7c5085d64`.
+- File: `src/client/leemae-timing.ait`.
+- Deployment ID: `019f7af4-a66e-7f94-86a4-890e755921d6`.
+- SHA-256:
+  `d308fe99e06867ce7b83b416257aa0d36be45ea9db39f1734d48f7831865c502`.
+- Compressed size: `4,315,902` bytes.
+- Expanded entry size: `22,920,311` bytes across 16 entries.
+- SDK: `@apps-in-toss/web-framework` `2.10.6`.
+- Console bundle/status: `20260720-8` / `현재 출시됨`.
+- Released: 2026-07-20 08:41 KST.
 
 ### Version 1.1.0 release record
 
@@ -233,12 +281,13 @@ curl -i https://prod.13.124.169.109.sslip.io/health/ready
 ```
 
 The production request must return `200` with release
-`20260719T072132Z-5ceaf1a90e19-clean` and `shareRewardEnabled: true`.
+`20260719T160004Z-2b0964046e01-clean`, `shareRewardEnabled: true`, and
+`adRewardEnabled: true`.
 
 Expected readiness:
 
 ```json
-{"status":"ready","dependency":"redis+postgres+mtls","releaseId":"20260719T072132Z-5ceaf1a90e19-clean","shareRewardEnabled":true}
+{"status":"ready","dependency":"redis+postgres+mtls","releaseId":"20260719T160004Z-2b0964046e01-clean","shareRewardEnabled":true,"adRewardEnabled":true}
 ```
 
 The QA development service omits the `+mtls` suffix.

@@ -8,19 +8,20 @@ validates the deployable client version without requiring parent directories.
 
 ## Baseline
 
-- Service version: `1.1.0`
-- Apps in Toss bundle: `20260719-7`
-- Release tag target: `5ceaf1a`
-- Client artifact source: `77e57d7`
-- Production server release: `20260719T072132Z-5ceaf1a90e19-clean`
-- Released: 2026-07-19 21:35 KST
+- Service version: `1.1.1`
+- Apps in Toss bundle: `20260720-8`
+- Release tag target: `2b09640`
+- Client artifact source: `397d226`
+- Production server release: `20260719T160004Z-2b0964046e01-clean`
+- Released: 2026-07-20 08:41 KST
 
-## Current release candidate
+## Current release
 
-- Candidate version: `1.1.1`
-- Prepared: 2026-07-20
-- Released baseline: `1.1.0`
-- Channel: Apps in Toss update review
+- Version: `1.1.1`
+- Console bundle: `20260720-8`
+- SDK: `2.10.6`
+- Status: `현재 출시됨`
+- Released: 2026-07-20 08:41 KST
 
 This release aligns the registered unit for the Apps in Toss contacts-share
 reward and restores reward claims after returning from the native share screen
@@ -32,16 +33,16 @@ same share/ad reward actions shown on the `READY` screen.
 
 The console-issued live rewarded-ad group ID is configured only in the
 root-owned production server environment. QA continues to use the official
-Apps in Toss rewarded test ID. Version `1.1.0` remains the production baseline;
-cut over the reviewed `1.1.1` server candidate before releasing the matching
-client update, and do not create tag `v1.1.1` until the Apps in Toss update is
-actually released.
+Apps in Toss rewarded test ID. Production was cut over server-first at
+08:40 KST, and public readiness then exposed `shareRewardEnabled: true` and
+`adRewardEnabled: true`. The reviewed client bundle was released one minute
+later.
 
-The same server candidate also introduces analytics schema v2 and the
-privacy-safe daily email report infrastructure. These changes do not alter the
-client protocol. Stage-reach and DAU reporting becomes authoritative only after
-the first complete Korean calendar day on the v2 server; SMTP remains disabled
-until the sender credential is configured and a dry-run is reviewed.
+The production server also introduces analytics schema v2 and the privacy-safe
+daily email report infrastructure without changing the client protocol. The
+2026-07-20 report day is partial because the server changed at 08:40 KST. The
+first authoritative full-day v2 metrics are for 2026-07-21 and are mailed on
+2026-07-22. SMTP and the deduplicating systemd timer are enabled.
 
 ## Numbering
 
@@ -65,6 +66,12 @@ only changes through `5ceaf1a` are release documentation and the production
 deployment helper; client and server application sources are identical across
 that range. Later commits contain game analytics work that was not part of the
 released client or server and must not be included in the tag.
+
+Tag `v1.1.1` at `2b09640`. The reviewed client artifact was built at
+`397d226`; client application sources are unchanged from that commit through
+`2b09640`. The later commit is the exact source of the live production server
+and includes the privacy-safe analytics and daily report infrastructure shipped
+with this service release.
 
 For every version change:
 
