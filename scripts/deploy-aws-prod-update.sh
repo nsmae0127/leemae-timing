@@ -318,11 +318,20 @@ run_prepare() {
   rm -f "$release_root/prod.env.bak"
   install -m 0644 "$release_root/prod.env" "$release_root/candidate-prod.env"
   sed -i.bak \
-    -e 's|127\\.0\\.0\\.1:5091|127.0.0.1:5094|' \
+    -e 's|http://127\.0\.0\.1:5091|http://127.0.0.1:5094|' \
     -e 's|Storage__PointLedgerMode="Postgres"|Storage__PointLedgerMode="Redis"|' \
     -e "s|timing:prod:|timing:prod-candidate:$release_id:|g" \
     "$release_root/candidate-prod.env"
   rm -f "$release_root/candidate-prod.env.bak"
+  grep -Fqx 'ASPNETCORE_URLS="http://127.0.0.1:5094"' \
+    "$release_root/candidate-prod.env"
+  grep -Fqx 'Storage__PointLedgerMode="Redis"' \
+    "$release_root/candidate-prod.env"
+  if grep -Fq 'http://127.0.0.1:5091' "$release_root/candidate-prod.env" ||
+     grep -Fq 'timing:prod:' "$release_root/candidate-prod.env"; then
+    echo "The isolated candidate environment still contains active-production settings." >&2
+    exit 65
+  fi
   install -m 0644 "$repo_root/deploy/aws/backup-data.sh" "$release_root/ops/backup-data.sh"
   install -m 0644 "$repo_root/deploy/aws/timing-server-prod.service" "$release_root/ops/timing-server-prod.service"
   install -m 0644 "$repo_root/deploy/aws/timing-server-prod-candidate.service" "$release_root/ops/timing-server-prod-candidate.service"
