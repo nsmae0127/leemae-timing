@@ -118,6 +118,30 @@ uses an unsigned development receipt, so production continues to hide the
 button and reject share-ticket claims until an approved reward module and a
 server-verifiable callback or receipt are available.
 
+### Version 1.1.0 client candidate evidence
+
+- Source commit: `0bde868349d1577256f265ac4e803a3e7107d498`
+  (`feat(release): prepare 1.1.0 game update`).
+- File: `src/client/leemae-timing.prod-20260719-01.ait`.
+- Deployment ID: `019f787b-1db8-7c6b-8ec5-5cbc47a2c585`.
+- SHA-256: `67ade39bf6bff5d223f9894beb22b24a67a80caa925bd640d89e9165a753b8b6`.
+- Compressed size: `4,310,748` bytes.
+- Expanded entry size: `22,900,227` bytes across 16 entries.
+- SDK: `@apps-in-toss/web-framework` `2.10.6`; RN runtimes `0.84.0` and
+  `0.72.6`.
+
+The AIT reader confirmed the stable `1.1.0` version, Toss Login, production
+WSS endpoint, and public app share origin. Its web payload contains no QA
+version, QA WSS endpoint, insecure WebSocket URL, localhost URL, development
+auth-token variable, certificate, or private key. The native framework source
+maps may contain upstream development strings; they are not application
+configuration.
+
+Candidate verification passed client version validation, typecheck, production
+Vite build, 60 client tests, and both Debug and Release server suites (4
+contract tests plus 149 server tests in each configuration). NuGet reported no
+known vulnerable direct or transitive packages.
+
 The repository-pinned `@apps-in-toss/web-framework` (`2.10.6`) still brings 29 unresolved audit findings through its Granite/React Native build-tool tree (1 critical, 12 high, 4 moderate, 12 low). None of those Fastify/Granite services are exposed as application runtime routes in the Vite bundle. Keep the build runner isolated and re-audit when Toss publishes a patched SDK; do not force incompatible transitive major-version overrides into this reviewed release.
 
 ## Pre-release verification

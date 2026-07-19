@@ -119,7 +119,7 @@ forward-incompatible schema change. The real QA cutover verifies
 `redis+postgres` readiness and rolls the binary symlink back, but it does not
 reverse database DDL.
 
-## Production activation
+## First production activation
 
 The server can and should be deployed to QA before the mini-app is released.
 Only the public production route and production authentication service stay
@@ -233,6 +233,64 @@ release ID:
 ```bash
 ./scripts/deploy-aws-prod.sh rollback <release-id>
 ```
+
+`deploy-aws-prod.sh` is intentionally limited to the first, closed-production
+activation flow. It must not be used to update an already active/enabled
+production service.
+
+## Subsequent production updates
+
+Use the separate update helper after the first release is live. Start only from
+a reviewed, pushed commit with a completely clean worktree:
+
+```bash
+./scripts/deploy-aws-prod-update.sh prepare
+```
+
+`prepare` leaves the active service, `current-prod` link, and Caddy route
+unchanged. It runs Release tests, publishes and hashes a versioned artifact,
+backs up PostgreSQL and Redis, verifies the off-host copy, then runs the new
+binary on isolated loopback port `5094`. The candidate uses its own Redis
+prefixes and Redis point-ledger mode, but the real production authentication
+mode and mTLS files. Candidate readiness must report `redis+mtls`, both Toss
+origins must upgrade, and an untrusted origin must be rejected. The existing
+production process must remain active and its Caddy configuration and
+`redis+postgres+mtls` readiness must remain unchanged throughout staging.
+
+Review the printed release ID and the migration diff before cutover. Every
+schema change must be expand/contract compatible with the previous binary.
+Then provide the exact ID twice as the non-interactive confirmation gate:
+
+```bash
+./scripts/deploy-aws-prod-update.sh cutover <release-id> \
+  --confirm-release <release-id>
+```
+
+The helper arms a remote rollback timer before the controlled
+stop/symlink/start cutover. It verifies the new release ID,
+`redis+postgres+mtls` readiness, public/private Toss WebSocket upgrades, and
+untrusted-origin rejection before disarming that timer. A failed check,
+interruption, or lost local connection restores the previous binary symlink
+and starts the previous service. Caddy stays on the production route during
+both cutover and rollback.
+
+This is a single-instance restart, not a connection-draining rolling update.
+Run it during a low-traffic, short maintenance window: in-flight WebSockets and
+rounds are disconnected, and a ticket already consumed for an interrupted
+round is not automatically refunded.
+
+If the transition is still in flight, an operator can request the same binary
+rollback explicitly:
+
+```bash
+./scripts/deploy-aws-prod-update.sh rollback <release-id> \
+  --confirm-release <release-id>
+```
+
+Update rollback never restores PostgreSQL or Redis snapshots. Restoring live
+data would discard legitimate writes accepted after cutover, so the backups
+are for deliberate disaster recovery only. If the previous binary cannot run
+against the forward schema, do not cut over.
 
 ### Request budget and certificate rotation
 
