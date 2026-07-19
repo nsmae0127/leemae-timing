@@ -7,6 +7,7 @@ import { HomeScreen } from "./HomeScreen";
 import { StorySelectScreen } from "./StorySelectScreen";
 import { StopwatchLCD } from "./StopwatchLCD";
 import { RankingPointsSheet } from "./RankingPointsSheet";
+import { RankingTicketRewardActions } from "./RankingTicketRewardActions";
 import { isStoryStageLocked } from "../game/progressionRules";
 import {
   getDailyGimmickBadgeClass,
@@ -24,8 +25,6 @@ import {
   writeSoundEnabled,
   type SoundEffectName,
 } from "../sound/soundEffects";
-
-const spring = { type: "spring", stiffness: 400, damping: 15 } as const;
 
 export function TimingGame() {
   const game = useTimingGame();
@@ -262,6 +261,30 @@ export function TimingGame() {
     previousTicketsRef.current = tickets;
   }, [game.bootstrap?.playerState.remainingTickets, playSound]);
 
+  const rankingTicketRewardActions = remainingTickets <= 0 ? (
+    <RankingTicketRewardActions
+      remainingTickets={remainingTickets}
+      canClaimShareTicket={game.canClaimShareTicket}
+      shareTicketClaiming={game.shareTicketClaiming}
+      hasClaimedShareTicketToday={hasClaimedShareTicketToday}
+      onClaimShareTicket={() => {
+        activateAudio();
+        playSound("tap");
+        void game.claimShareTicket();
+      }}
+      canClaimAdTicket={game.canClaimAdTicket}
+      adTicketClaiming={game.adTicketClaiming}
+      adTicketStatus={game.adTicketStatus}
+      adTicketRewardPending={game.adTicketRewardPending}
+      hasClaimedAdTicketToday={hasClaimedAdTicketToday}
+      onClaimAdTicket={() => {
+        activateAudio();
+        playSound("tap");
+        void game.claimAdTicket();
+      }}
+    />
+  ) : undefined;
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md select-none flex-col overflow-hidden bg-transparent text-white relative">
       
@@ -490,80 +513,9 @@ export function TimingGame() {
               </div>
 
               {/* Main Action trigger button */}
-              <div className="space-y-3">
-                {game.gameMode === "ranking" && remainingTickets <= 0 ? (
-                  <>
-                    {game.canClaimShareTicket && (
-                      <motion.button
-                        whileTap={{ scale: 0.96 }}
-                        transition={spring}
-                        disabled={game.shareTicketClaiming || game.adTicketClaiming}
-                        onClick={() => {
-                          activateAudio();
-                          playSound("tap");
-                          void game.claimShareTicket();
-                        }}
-                        aria-label="친구에게 공유하고 랭킹 반영 티켓 1장 받기"
-                        className="clay-button-blue cursor-pointer flex min-h-11 items-center justify-center gap-2 disabled:pointer-events-none disabled:opacity-60"
-                      >
-                        <span>{game.shareTicketClaiming ? "공유 확인 중…" : "공유하고 티켓 받기"}</span>
-                        <span className="flex items-center gap-1 bg-white/10 px-2 py-0.5 rounded-full text-xs font-bold border border-white/15">
-                          <span>🎟️</span>
-                          <span>+1</span>
-                        </span>
-                      </motion.button>
-                    )}
-
-                    {game.canClaimAdTicket && (
-                      <motion.button
-                        whileTap={{ scale: 0.96 }}
-                        transition={spring}
-                        disabled={
-                          game.shareTicketClaiming ||
-                          game.adTicketClaiming ||
-                          (!game.adTicketRewardPending &&
-                            (game.adTicketStatus === "loading" ||
-                              game.adTicketStatus === "showing"))
-                        }
-                        onClick={() => {
-                          activateAudio();
-                          playSound("tap");
-                          void game.claimAdTicket();
-                        }}
-                        aria-label="보상형 광고를 보고 랭킹전 티켓 1장 받기"
-                        className={`${game.canClaimShareTicket ? "clay-button-dark" : "clay-button-blue"} cursor-pointer flex min-h-11 items-center justify-center gap-2 disabled:pointer-events-none disabled:opacity-60`}
-                      >
-                        <span>
-                          {game.adTicketClaiming
-                            ? "광고 보상 확인 중…"
-                            : game.adTicketRewardPending
-                            ? "광고 보상 티켓 받기"
-                            : game.adTicketStatus === "loading"
-                            ? "광고 준비 중…"
-                            : game.adTicketStatus === "idle"
-                            ? "광고 다시 불러오기"
-                            : "광고 보고 티켓 받기"}
-                        </span>
-                        <span className="flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-xs font-bold">
-                          <span>🎟️</span>
-                          <span>+1</span>
-                        </span>
-                      </motion.button>
-                    )}
-
-                    {!game.canClaimShareTicket && !game.canClaimAdTicket && (
-                      <motion.button
-                        disabled
-                        className="clay-button-blue cursor-not-allowed opacity-60 disabled:pointer-events-none"
-                      >
-                        {hasClaimedShareTicketToday && hasClaimedAdTicketToday
-                          ? "오늘 보상 티켓 모두 받음"
-                          : hasClaimedShareTicketToday
-                          ? "오늘 공유 보상 받음"
-                          : "오늘 티켓 소진"}
-                      </motion.button>
-                    )}
-                  </>
+              <div>
+                {game.gameMode === "ranking" && rankingTicketRewardActions ? (
+                  rankingTicketRewardActions
                 ) : (
                   <motion.button
                     whileTap={{ scale: 0.96 }}
@@ -658,6 +610,9 @@ export function TimingGame() {
                 selectedStageDetails={currentStage || undefined}
                 onRetry={game.retry}
                 onNextStage={nextStageId ? () => game.selectMode("story", nextStageId) : undefined}
+                rankingTicketRewardActions={
+                  game.gameMode === "ranking" ? rankingTicketRewardActions : undefined
+                }
                 equipTitle={game.equipTitle}
                 playSound={playSound}
               />

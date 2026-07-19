@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
@@ -24,6 +31,7 @@ interface ResultViewProps {
   };
   onRetry: () => void;
   onNextStage?: () => void;
+  rankingTicketRewardActions?: ReactNode;
   equipTitle?: (titleName: string, titleId: string) => void;
   playSound?: (effect: SoundEffectName) => void;
 }
@@ -48,6 +56,7 @@ export function ResultView({
   selectedStageDetails,
   onRetry,
   onNextStage,
+  rankingTicketRewardActions,
   equipTitle,
   playSound,
 }: ResultViewProps) {
@@ -392,7 +401,9 @@ export function ResultView({
 
         {/* Footer controls */}
         <div className="mt-auto w-full">
-          {gameMode === "story" && starCount >= 1 && onNextStage ? (
+          {gameMode === "ranking" && rankingTicketRewardActions ? (
+            rankingTicketRewardActions
+          ) : gameMode === "story" && starCount >= 1 && onNextStage ? (
             <div className="grid grid-cols-2 gap-3 w-full">
               <motion.button
                 whileTap={{ scale: 0.95 }}

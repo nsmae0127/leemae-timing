@@ -17,7 +17,7 @@ validates the deployable client version without requiring parent directories.
 
 ## Current QA candidate
 
-- Candidate version: `1.1.1-qa.1`
+- Candidate version: `1.1.1-qa.2`
 - Prepared: 2026-07-19
 - Released baseline: `1.1.0`
 - Channel: Vercel QA
@@ -26,7 +26,9 @@ This candidate aligns the registered unit for the Apps in Toss contacts-share
 reward and restores reward claims after returning from the native share screen
 or reconnecting to the server. It also removes duplicate guidance from the
 ranking `READY` screen and adds one rewarded-ad ticket per Korean date after
-the daily ranking tickets are exhausted.
+the daily ranking tickets are exhausted. After the final ranking ticket is
+consumed, the result screen now replaces the unusable retry action with the
+same share/ad reward actions shown on the `READY` screen.
 
 The rewarded-ad flow remains disabled unless the production ad group ID is
 configured. Version `1.1.0` remains the production baseline; do not tag or
