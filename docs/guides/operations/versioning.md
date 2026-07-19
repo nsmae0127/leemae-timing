@@ -15,14 +15,14 @@ validates the deployable client version without requiring parent directories.
 - Production server release: `20260719T072132Z-5ceaf1a90e19-clean`
 - Released: 2026-07-19 21:35 KST
 
-## Current QA candidate
+## Current release candidate
 
-- Candidate version: `1.1.1-qa.2`
-- Prepared: 2026-07-19
+- Candidate version: `1.1.1`
+- Prepared: 2026-07-20
 - Released baseline: `1.1.0`
-- Channel: Vercel QA
+- Channel: Apps in Toss update review
 
-This candidate aligns the registered unit for the Apps in Toss contacts-share
+This release aligns the registered unit for the Apps in Toss contacts-share
 reward and restores reward claims after returning from the native share screen
 or reconnecting to the server. It also removes duplicate guidance from the
 ranking `READY` screen and adds one rewarded-ad ticket per Korean date after
@@ -30,10 +30,12 @@ the daily ranking tickets are exhausted. After the final ranking ticket is
 consumed, the result screen now replaces the unusable retry action with the
 same share/ad reward actions shown on the `READY` screen.
 
-The rewarded-ad flow remains disabled unless the production ad group ID is
-configured. Version `1.1.0` remains the production baseline; do not tag or
-publish this candidate as `v1.1.1` until it has passed QA and the Apps in Toss
-update is actually released.
+The console-issued live rewarded-ad group ID is configured only in the
+root-owned production server environment. QA continues to use the official
+Apps in Toss rewarded test ID. Version `1.1.0` remains the production baseline;
+cut over the reviewed `1.1.1` server candidate before releasing the matching
+client update, and do not create tag `v1.1.1` until the Apps in Toss update is
+actually released.
 
 ## Numbering
 
