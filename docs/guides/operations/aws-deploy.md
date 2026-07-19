@@ -258,22 +258,26 @@ production process must remain active and its Caddy configuration and
 `redis+postgres+mtls` readiness must remain unchanged throughout staging.
 
 The helper also requires the candidate and, after cutover, the public
-`/health/ready` response to expose the expected `shareRewardEnabled` boolean.
-The expectation defaults to `true`. Set the same explicit value on both
-commands when intentionally staging the server-side kill switch:
+`/health/ready` response to expose the expected `shareRewardEnabled` and
+`adRewardEnabled` booleans. Both expectations default to `true`. Set the same
+explicit values on both commands when intentionally staging either server-side
+kill switch:
 
 ```bash
 TIMING_EXPECT_SHARE_REWARD_ENABLED=false \
+TIMING_EXPECT_AD_REWARD_ENABLED=false \
   ./scripts/deploy-aws-prod-update.sh prepare
 
 TIMING_EXPECT_SHARE_REWARD_ENABLED=false \
+TIMING_EXPECT_AD_REWARD_ENABLED=false \
   ./scripts/deploy-aws-prod-update.sh cutover <release-id> \
     --confirm-release <release-id>
 ```
 
-A mismatch fails candidate preparation or triggers binary rollback during
-cutover. The expectation variable is a deployment assertion; the actual
-feature state still comes from the root-owned production environment.
+A mismatch in either flag fails candidate preparation or triggers binary
+rollback during cutover. The expectation variables are deployment assertions;
+the actual feature states still come from the root-owned production
+environment.
 
 Review the printed release ID and the migration diff before cutover. Every
 schema change must be expand/contract compatible with the previous binary.
@@ -314,11 +318,11 @@ TIMING_ALLOW_MIDDAY_RANKING_CUTOVER=true \
 
 The helper arms a remote rollback timer before the controlled
 stop/symlink/start cutover. It verifies the new release ID,
-`redis+postgres+mtls` readiness, expected share-reward state, public/private
-Toss WebSocket upgrades, and untrusted-origin rejection before disarming that
-timer. A failed check, interruption, or lost local connection restores the
-previous binary symlink and starts the previous service. Caddy stays on the
-production route during both cutover and rollback.
+`redis+postgres+mtls` readiness, expected share/ad-reward states,
+public/private Toss WebSocket upgrades, and untrusted-origin rejection before
+disarming that timer. A failed check, interruption, or lost local connection
+restores the previous binary symlink and starts the previous service. Caddy
+stays on the production route during both cutover and rollback.
 
 This is a single-instance restart, not a connection-draining rolling update.
 Within the permitted KST boundary, use the lowest-traffic short maintenance

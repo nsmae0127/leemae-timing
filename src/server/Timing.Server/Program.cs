@@ -227,6 +227,8 @@ builder.Services
         "PlayTickets:DailyBaseTickets must be between 1 and 100.")
     .Validate(options => options.MaximumShareBonusTickets is >= 0 and <= 100,
         "PlayTickets:MaximumShareBonusTickets must be between 0 and 100.")
+    .Validate(options => options.MaximumAdBonusTickets == 1,
+        "PlayTickets:MaximumAdBonusTickets must be 1.")
     .Validate(options => options.RetentionDays is >= 1 and <= 30,
         "PlayTickets:RetentionDays must be between 1 and 30.")
     .ValidateOnStart();
@@ -238,6 +240,14 @@ builder.Services
 builder.Services.AddSingleton<
     IValidateOptions<ContactsViralRewardOptions>,
     ContactsViralRewardOptionsValidator>();
+
+builder.Services
+    .AddOptions<AdRewardOptions>()
+    .BindConfiguration(AdRewardOptions.SectionName)
+    .ValidateOnStart();
+builder.Services.AddSingleton<
+    IValidateOptions<AdRewardOptions>,
+    AdRewardOptionsValidator>();
 
 builder.Services
     .AddOptions<TimingTierOptions>()
@@ -319,6 +329,9 @@ builder.Services.AddSingleton<IShareRewardVerifier>(services =>
         ? services.GetRequiredService<DevelopmentShareRewardVerifier>()
         : services.GetRequiredService<ContactsViralShareRewardVerifier>();
 });
+builder.Services.AddSingleton<AppsInTossAdRewardVerifier>();
+builder.Services.AddSingleton<IAdRewardVerifier>(
+    services => services.GetRequiredService<AppsInTossAdRewardVerifier>());
 builder.Services.AddSingleton<RedisAchievementRepository>();
 builder.Services.AddSingleton<InMemoryAchievementRepository>();
 builder.Services.AddSingleton<RedisStageProgressRepository>();
@@ -458,6 +471,7 @@ app.MapGet("/health/ready", async (
     PostgresReadinessCheck postgres,
     IOptions<StorageOptions> storage,
     IOptions<ContactsViralRewardOptions> contactsViralReward,
+    IOptions<AdRewardOptions> adReward,
     AppsInTossMtlsCertificate mtlsCertificate,
     TimeProvider timeProvider,
     CancellationToken cancellationToken) =>
@@ -474,6 +488,7 @@ app.MapGet("/health/ready", async (
         Dependency = ResolveReadinessDependency(storage.Value, mtlsCertificate.Enabled),
         ReleaseId = releaseId,
         ShareRewardEnabled = contactsViralReward.Value.Enabled,
+        AdRewardEnabled = adReward.Value.IsEnabled,
     };
 
     return isReady ? Results.Ok(response) : Results.Json(response, statusCode: StatusCodes.Status503ServiceUnavailable);

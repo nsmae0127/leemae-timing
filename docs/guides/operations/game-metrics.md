@@ -46,6 +46,7 @@ daily HLL이 없으면 실제 값은 0으로 출력한다. 배포 당일에는 �
 | `round.completed.gimmick.*` / `round.enriched.tier.*` | 기믹·티어별 결과 분포 |
 | `ticket.consumed.daily` | 랭킹전 시작으로 소비된 티켓 수 |
 | `ticket.share.*` | 공유 보상 승인·거절·중복·제한 상태 |
+| `ticket.ad.*` | 리워드 광고 보상 승인·거절·중복·제한 상태 |
 | `ticket.star_milestone.granted` | 별 마일스톤 티켓 지급 수 |
 | `leaderboard.recorded` | 랭킹에 정상 기록된 결과 수 |
 | `daily_leaderboard_participants` | 기존 일일 랭킹의 고유 기록 보유자 수 |

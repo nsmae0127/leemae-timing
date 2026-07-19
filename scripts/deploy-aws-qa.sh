@@ -366,7 +366,9 @@ for _ in $(seq 1 80); do
   sleep 0.25
 done
 if ! printf '%s' "$candidate_body" | grep -q '"status":"ready"' ||
-   ! printf '%s' "$candidate_body" | grep -q '"dependency":"redis"'; then
+   ! printf '%s' "$candidate_body" | grep -q '"dependency":"redis"' ||
+   ! printf '%s' "$candidate_body" | grep -Eq \
+     '"adRewardEnabled"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]'; then
   journalctl -u timing-server-candidate.service --no-pager -n 100 -p warning || true
   exit 1
 fi
@@ -463,7 +465,9 @@ for _ in $(seq 1 80); do
   sleep 0.25
 done
 if ! printf '%s' "$ready_body" | grep -q '"status":"ready"' ||
-   ! printf '%s' "$ready_body" | grep -q '"dependency":"redis+postgres"'; then
+   ! printf '%s' "$ready_body" | grep -q '"dependency":"redis+postgres"' ||
+   ! printf '%s' "$ready_body" | grep -Eq \
+     '"adRewardEnabled"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]'; then
   rollback
   exit 1
 fi
@@ -499,7 +503,9 @@ REMOTE
 }
 
 public_body="$(curl -fsS --max-time 10 "$public_ready_url" 2>/dev/null || true)"
-if ! printf '%s' "$public_body" | grep -q "\"releaseId\":\"$release_id\""; then
+if ! printf '%s' "$public_body" | grep -q "\"releaseId\":\"$release_id\"" ||
+   ! printf '%s' "$public_body" | grep -Eq \
+     '"adRewardEnabled"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]'; then
   echo "Public readiness did not report the new release; rolling back." >&2
   rollback_public_release
   exit 1

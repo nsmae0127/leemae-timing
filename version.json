@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
-  "channel": "release",
+  "version": "1.1.1-qa.1",
+  "channel": "qa",
   "releasedBaseline": {
     "version": "1.1.0",
     "appsInTossBundle": "20260719-7",

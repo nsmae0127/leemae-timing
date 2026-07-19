@@ -42,6 +42,19 @@ public sealed class HealthEndpointTests
         Assert.Equal("redis", payload?.Dependency);
         Assert.Equal("test-release", payload?.ReleaseId);
         Assert.False(payload?.ShareRewardEnabled);
+        Assert.False(payload?.AdRewardEnabled);
+    }
+
+    [Fact]
+    public async Task ReadyReportsWhetherAdRewardConfigurationIsEnabled()
+    {
+        await using var factory = new TestApplicationFactory(
+            adRewardAdGroupId: Timing.Server.Tickets.AdRewardOptions.TestAdGroupId);
+        using var client = factory.CreateClient();
+
+        var payload = await client.GetFromJsonAsync<HealthStatusResponse>("/health/ready");
+
+        Assert.True(payload?.AdRewardEnabled);
     }
 
     [Fact]

@@ -32,6 +32,8 @@ namespace Timing.Contracts
         public const string Bootstrap = "bootstrap";
         public const string ClaimShareReward = "claimShareReward";
         public const string ShareRewardGranted = "shareRewardGranted";
+        public const string ClaimAdReward = "claimAdReward";
+        public const string AdRewardGranted = "adRewardGranted";
         public const string GetAchievementProfile = "getAchievementProfile";
         public const string AchievementProfile = "achievementProfile";
         public const string EquipTitle = "equipTitle";
@@ -57,6 +59,9 @@ namespace Timing.Contracts
         public const string ShareAlreadyClaimed = "shareAlreadyClaimed";
         public const string ShareRequiresNoTickets = "shareRequiresNoTickets";
         public const string ShareBonusLimitReached = "shareBonusLimitReached";
+        public const string InvalidAdRewardClaim = "invalidAdRewardClaim";
+        public const string AdRequiresNoTickets = "adRequiresNoTickets";
+        public const string AdBonusLimitReached = "adBonusLimitReached";
         public const string AchievementsUnavailable = "achievementsUnavailable";
         public const string AchievementNotUnlocked = "achievementNotUnlocked";
         public const string ProgressionUnavailable = "progressionUnavailable";
@@ -364,6 +369,12 @@ namespace Timing.Contracts
 
         public bool ShareRewardEnabled { get; set; }
 
+        public int AdBonusTicketsGrantedToday { get; set; }
+
+        public bool AdRewardEnabled { get; set; }
+
+        public string? AdRewardAdGroupId { get; set; }
+
         public int RankedAttemptsRemaining { get; set; }
 
         public string SeasonId { get; set; } = string.Empty;
@@ -435,6 +446,30 @@ namespace Timing.Contracts
         public int ShareBonusTicketsGrantedToday { get; set; }
     }
 
+    public sealed class ClaimAdRewardPayload
+    {
+        public string DayId { get; set; } = string.Empty;
+
+        public string ClaimId { get; set; } = string.Empty;
+
+        public string ReceiptToken { get; set; } = string.Empty;
+
+        public string AdGroupId { get; set; } = string.Empty;
+
+        public int RewardAmount { get; set; }
+
+        public string RewardUnit { get; set; } = string.Empty;
+    }
+
+    public sealed class AdRewardGrantedPayload
+    {
+        public string DayId { get; set; } = string.Empty;
+
+        public int RemainingTickets { get; set; }
+
+        public int AdBonusTicketsGrantedToday { get; set; }
+    }
+
     public sealed class GetAchievementProfilePayload
     {
     }
@@ -491,5 +526,7 @@ namespace Timing.Contracts
         public string ReleaseId { get; set; } = string.Empty;
 
         public bool ShareRewardEnabled { get; set; }
+
+        public bool AdRewardEnabled { get; set; }
     }
 }

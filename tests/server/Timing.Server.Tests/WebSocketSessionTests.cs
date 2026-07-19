@@ -1364,11 +1364,155 @@ public sealed class WebSocketSessionTests
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
     }
 
+    [Fact]
+    public async Task RewardedAdClaimAllowsOneIndependentRankedTicketPerDay()
+    {
+        const string dayId = "20260719";
+        const string firstClaimId = "0123456789abcdef0123456789abcdef";
+        const string secondClaimId = "fedcba9876543210fedcba9876543210";
+        var clock = new ManualTimeProvider(
+            new DateTimeOffset(2026, 7, 19, 6, 0, 0, TimeSpan.Zero));
+        var analytics = new FakeGameAnalyticsRecorder();
+        await using var factory = new TestApplicationFactory(
+            timeProvider: clock,
+            adRewardAdGroupId: AdRewardOptions.TestAdGroupId,
+            gameAnalyticsRecorder: analytics);
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:ad-player", "auth-1");
+
+        await SendAsync(socket, new ProtocolEnvelope<GetPlayerStatePayload>
+        {
+            Type = MessageTypes.GetPlayerState,
+            RequestId = "ad-player-state",
+            SentAtUnixMs = 0,
+            Payload = new GetPlayerStatePayload(),
+        });
+        var playerState = await ReceiveAsync<PlayerStatePayload>(socket);
+        Assert.True(playerState.Payload?.AdRewardEnabled);
+        Assert.Equal(AdRewardOptions.TestAdGroupId, playerState.Payload?.AdRewardAdGroupId);
+        Assert.Equal(0, playerState.Payload?.AdBonusTicketsGrantedToday);
+
+        for (var index = 0; index < 5; index++)
+        {
+            _ = await PlayImmediateRoundAsync(socket, index);
+        }
+
+        await SendAsync(socket, new ProtocolEnvelope<ClaimAdRewardPayload>
+        {
+            Type = MessageTypes.ClaimAdReward,
+            RequestId = "ad-reward-1",
+            SentAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+            Payload = CreateAdRewardClaim(dayId, firstClaimId),
+        });
+        var reward = await ReceiveAsync<AdRewardGrantedPayload>(socket);
+        Assert.Equal(dayId, reward.Payload?.DayId);
+        Assert.Equal(1, reward.Payload?.RemainingTickets);
+        Assert.Equal(1, reward.Payload?.AdBonusTicketsGrantedToday);
+
+        var bonusRound = await PlayImmediateRoundAsync(socket, 6);
+        Assert.Equal(0, bonusRound.Started.RemainingTickets);
+        Assert.True(bonusRound.Started.IsRankedAttempt);
+        Assert.True(bonusRound.Result.LeaderboardRecorded);
+
+        await SendAsync(socket, new ProtocolEnvelope<ClaimAdRewardPayload>
+        {
+            Type = MessageTypes.ClaimAdReward,
+            RequestId = "ad-reward-duplicate",
+            SentAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+            Payload = CreateAdRewardClaim(dayId, firstClaimId),
+        });
+        var duplicate = await ReceiveAsync<AdRewardGrantedPayload>(socket);
+        Assert.Equal(0, duplicate.Payload?.RemainingTickets);
+        Assert.Equal(1, duplicate.Payload?.AdBonusTicketsGrantedToday);
+
+        await SendAsync(socket, new ProtocolEnvelope<ClaimAdRewardPayload>
+        {
+            Type = MessageTypes.ClaimAdReward,
+            RequestId = "ad-reward-limit",
+            SentAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+            Payload = CreateAdRewardClaim(dayId, secondClaimId),
+        });
+        var dailyLimit = await ReceiveAsync<ErrorPayload>(socket);
+        Assert.Equal(ProtocolErrorCodes.AdBonusLimitReached, dailyLimit.Payload?.Code);
+        Assert.Equal(
+            ["granted", "idempotent", "DailyLimitReached"],
+            analytics.AdRewardClaims.Select(claim => claim.Status).ToArray());
+
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task RewardedAdClaimRejectsTicketsRemainingAndDisabledConfiguration()
+    {
+        const string dayId = "20260719";
+        const string claimId = "0123456789abcdef0123456789abcdef";
+        var clock = new ManualTimeProvider(
+            new DateTimeOffset(2026, 7, 19, 6, 0, 0, TimeSpan.Zero));
+
+        await using (var enabledFactory = new TestApplicationFactory(
+            timeProvider: clock,
+            adRewardAdGroupId: AdRewardOptions.TestAdGroupId))
+        {
+            using var socket = await ConnectAsync(enabledFactory);
+            _ = await ReceiveAsync<HelloPayload>(socket);
+            await AuthenticateAsync(socket, "dev:ad-tickets-player", "auth-1");
+
+            await SendAsync(socket, new ProtocolEnvelope<ClaimAdRewardPayload>
+            {
+                Type = MessageTypes.ClaimAdReward,
+                RequestId = "ad-tickets-remaining",
+                SentAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+                Payload = CreateAdRewardClaim(dayId, claimId),
+            });
+            var ticketsRemaining = await ReceiveAsync<ErrorPayload>(socket);
+            Assert.Equal(ProtocolErrorCodes.AdRequiresNoTickets, ticketsRemaining.Payload?.Code);
+
+            await socket.CloseAsync(
+                WebSocketCloseStatus.NormalClosure,
+                "Test complete",
+                CancellationToken.None);
+        }
+
+        await using (var disabledFactory = new TestApplicationFactory(timeProvider: clock))
+        {
+            using var socket = await ConnectAsync(disabledFactory);
+            _ = await ReceiveAsync<HelloPayload>(socket);
+            await AuthenticateAsync(socket, "dev:ad-disabled-player", "auth-1");
+
+            await SendAsync(socket, new ProtocolEnvelope<ClaimAdRewardPayload>
+            {
+                Type = MessageTypes.ClaimAdReward,
+                RequestId = "ad-disabled",
+                SentAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+                Payload = CreateAdRewardClaim(dayId, claimId),
+            });
+            var disabled = await ReceiveAsync<ErrorPayload>(socket);
+            Assert.Equal(ProtocolErrorCodes.InvalidAdRewardClaim, disabled.Payload?.Code);
+
+            await socket.CloseAsync(
+                WebSocketCloseStatus.NormalClosure,
+                "Test complete",
+                CancellationToken.None);
+        }
+    }
+
     private static async Task<WebSocket> ConnectAsync(TestApplicationFactory factory)
     {
         var client = factory.Server.CreateWebSocketClient();
         return await client.ConnectAsync(new Uri("ws://localhost/ws"), CancellationToken.None);
     }
+
+    private static ClaimAdRewardPayload CreateAdRewardClaim(string dayId, string claimId) =>
+        new()
+        {
+            DayId = dayId,
+            ClaimId = claimId,
+            ReceiptToken = $"ait-rewarded-ad:{claimId}",
+            AdGroupId = AdRewardOptions.TestAdGroupId,
+            RewardAmount = 1,
+            RewardUnit = "랭킹전 티켓",
+        };
 
     private static async Task AuthenticateAsync(WebSocket socket, string token, string requestId)
     {
@@ -1542,6 +1686,13 @@ public sealed class WebSocketSessionTests
             string receiptId,
             CancellationToken cancellationToken) =>
             _inner.GrantShareBonusAsync(userId, dayId, receiptId, cancellationToken);
+
+        public Task<AdTicketGrant> GrantAdBonusAsync(
+            string userId,
+            string dayId,
+            string receiptId,
+            CancellationToken cancellationToken) =>
+            _inner.GrantAdBonusAsync(userId, dayId, receiptId, cancellationToken);
 
         public Task<StageStarMilestoneTicketGrant> GrantStageStarMilestoneBonusAsync(
             string userId,

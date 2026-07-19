@@ -120,6 +120,9 @@ public sealed class GameAnalyticsTests
         Assert.Equal(
             "daily_limit_reached",
             RedisGameAnalyticsRecorder.NormalizeShareRewardStatus("DailyLimitReached"));
+        Assert.Equal(
+            "tickets_remaining",
+            RedisGameAnalyticsRecorder.NormalizeAdRewardStatus("TicketsRemaining"));
     }
 
     [Theory]
@@ -171,6 +174,7 @@ public sealed class GameAnalyticsTests
         for (var index = 0; index < 256; index++)
         {
             recorder.AuthenticationSucceeded("20260719", $"user-{index}");
+            recorder.AdRewardClaim("20260719", "granted");
         }
 
         Assert.Equal(0, connectionProvider.CallCount);

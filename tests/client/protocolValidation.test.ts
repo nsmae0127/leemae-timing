@@ -119,6 +119,91 @@ describe("server message runtime validation", () => {
     })).toBeUndefined();
   });
 
+  it("accepts additive ad reward state while remaining compatible with the legacy bootstrap", () => {
+    const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
+    const payload = createFallbackBootstrap({
+      tickets: 5,
+      leaderboard,
+      equippedTitle: "첫 발걸음",
+      points: 0,
+    });
+    Object.assign(payload.playerState, {
+      adBonusTicketsGrantedToday: 0,
+      adRewardEnabled: true,
+      adRewardAdGroupId: "ait-ad-test-rewarded-id",
+    });
+
+    expect(parseServerMessageEnvelope({
+      type: "bootstrap",
+      requestId: "bootstrap-ad-enabled",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload,
+    })?.type).toBe("bootstrap");
+
+    delete payload.playerState.adBonusTicketsGrantedToday;
+    delete payload.playerState.adRewardEnabled;
+    delete payload.playerState.adRewardAdGroupId;
+    expect(parseServerMessageEnvelope({
+      type: "bootstrap",
+      requestId: "bootstrap-ad-legacy",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload,
+    })?.type).toBe("bootstrap");
+  });
+
+  it.each([
+    { adBonusTicketsGrantedToday: -1 },
+    { adBonusTicketsGrantedToday: "0" },
+    { adRewardEnabled: "true" },
+    { adRewardAdGroupId: "" },
+    { adRewardAdGroupId: "invalid ad group" },
+  ])("rejects malformed additive ad reward state: %o", invalidState => {
+    const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
+    const payload = createFallbackBootstrap({
+      tickets: 5,
+      leaderboard,
+      equippedTitle: "첫 발걸음",
+      points: 0,
+    });
+    Object.assign(payload.playerState, {
+      adBonusTicketsGrantedToday: 0,
+      adRewardEnabled: true,
+      adRewardAdGroupId: "ait-ad-test-rewarded-id",
+      ...invalidState,
+    });
+
+    expect(parseServerMessageEnvelope({
+      type: "bootstrap",
+      requestId: "bootstrap-ad-invalid",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload,
+    })).toBeUndefined();
+  });
+
+  it("validates the additive ad reward grant response", () => {
+    expect(parseServerMessageEnvelope({
+      type: "adRewardGranted",
+      requestId: "ad-reward-success",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload: {
+        dayId: "20260719",
+        remainingTickets: 1,
+        adBonusTicketsGrantedToday: 1,
+      },
+    })?.type).toBe("adRewardGranted");
+
+    expect(parseServerMessageEnvelope({
+      type: "adRewardGranted",
+      requestId: "ad-reward-invalid",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload: {
+        dayId: "20260719",
+        remainingTickets: 1,
+        adBonusTicketsGrantedToday: -1,
+      },
+    })).toBeUndefined();
+  });
+
   it("rejects a malformed next-day challenge", () => {
     const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
     const payload = createFallbackBootstrap({

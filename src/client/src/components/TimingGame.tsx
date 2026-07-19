@@ -184,6 +184,9 @@ export function TimingGame() {
   const shareBonusTicketsGrantedToday =
     game.bootstrap?.playerState.shareBonusTicketsGrantedToday ?? 0;
   const hasClaimedShareTicketToday = shareBonusTicketsGrantedToday >= 1;
+  const adBonusTicketsGrantedToday =
+    game.bootstrap?.playerState.adBonusTicketsGrantedToday ?? 0;
+  const hasClaimedAdTicketToday = adBonusTicketsGrantedToday >= 1;
   const isServerReady = game.connected && game.clockSynchronized;
   const dailyRankingPointPolicy = game.dailyRankingPointPolicy;
 
@@ -469,9 +472,6 @@ export function TimingGame() {
                     <span className={`inline-block mt-3 text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full ${getDailyGimmickBadgeClass(dailyChallenge?.gimmickType)}`}>
                       {dailyChallenge?.title ?? "블라인드"} : {(dailyGimmickStartMs / 1000).toFixed(1)}초부터 발동
                     </span>
-                    <p className="mt-3 text-xs font-bold text-slate-300">
-                      보유 티켓 {remainingTickets}장
-                    </p>
                     {nextDailyChallenge && (
                       <div className="mx-auto mt-4 w-full max-w-[17rem] rounded-2xl border border-violet-300/15 bg-violet-300/[0.06] px-3.5 py-3 text-left">
                         <p className="text-[10px] font-black uppercase tracking-[0.14em] text-violet-200">
@@ -490,52 +490,80 @@ export function TimingGame() {
               </div>
 
               {/* Main Action trigger button */}
-              <div className="space-y-4">
-                {game.gameMode === "ranking" && remainingTickets <= 0 && (
-                  <div
-                    className="mx-auto max-w-xs rounded-2xl border border-white/10 bg-white/[0.045] px-4 py-3 text-left"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <p className="text-sm font-extrabold text-white">
-                      오늘의 티켓을 모두 사용했어요
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                      {hasClaimedShareTicketToday
-                        ? "오늘 공유 보상은 이미 받았어요. 한국 시간 자정에 기본 티켓 5장이 다시 지급돼요."
-                        : game.canClaimShareTicket
-                        ? "친구에게 공유하면 랭킹에 반영되는 티켓 1장을 받을 수 있어요. 하루 한 번만 가능해요."
-                        : "기본 랭킹 티켓은 한국 시간 자정에 다시 5장 지급돼요."}
-                    </p>
-                  </div>
-                )}
+              <div className="space-y-3">
+                {game.gameMode === "ranking" && remainingTickets <= 0 ? (
+                  <>
+                    {game.canClaimShareTicket && (
+                      <motion.button
+                        whileTap={{ scale: 0.96 }}
+                        transition={spring}
+                        disabled={game.shareTicketClaiming || game.adTicketClaiming}
+                        onClick={() => {
+                          activateAudio();
+                          playSound("tap");
+                          void game.claimShareTicket();
+                        }}
+                        aria-label="친구에게 공유하고 랭킹 반영 티켓 1장 받기"
+                        className="clay-button-blue cursor-pointer flex min-h-11 items-center justify-center gap-2 disabled:pointer-events-none disabled:opacity-60"
+                      >
+                        <span>{game.shareTicketClaiming ? "공유 확인 중…" : "공유하고 티켓 받기"}</span>
+                        <span className="flex items-center gap-1 bg-white/10 px-2 py-0.5 rounded-full text-xs font-bold border border-white/15">
+                          <span>🎟️</span>
+                          <span>+1</span>
+                        </span>
+                      </motion.button>
+                    )}
 
-                {game.gameMode === "ranking" && remainingTickets <= 0 && game.canClaimShareTicket ? (
-                  <motion.button
-                    whileTap={{ scale: 0.96 }}
-                    transition={spring}
-                    disabled={game.shareTicketClaiming}
-                    onClick={() => {
-                      activateAudio();
-                      playSound("tap");
-                      void game.claimShareTicket();
-                    }}
-                    aria-label="친구에게 공유하고 랭킹 반영 티켓 1장 받기"
-                    className="clay-button-blue cursor-pointer flex min-h-11 items-center justify-center gap-2 disabled:pointer-events-none disabled:opacity-60"
-                  >
-                    <span>{game.shareTicketClaiming ? "공유 확인 중…" : "공유하고 티켓 받기"}</span>
-                    <span className="flex items-center gap-1 bg-white/10 px-2 py-0.5 rounded-full text-xs font-bold border border-white/15">
-                      <span>🎟️</span>
-                      <span>+1</span>
-                    </span>
-                  </motion.button>
-                ) : game.gameMode === "ranking" && remainingTickets <= 0 ? (
-                  <motion.button
-                    disabled
-                    className="clay-button-blue cursor-not-allowed opacity-60 disabled:pointer-events-none"
-                  >
-                    {hasClaimedShareTicketToday ? "오늘 공유 보상 받음" : "오늘 티켓 소진"}
-                  </motion.button>
+                    {game.canClaimAdTicket && (
+                      <motion.button
+                        whileTap={{ scale: 0.96 }}
+                        transition={spring}
+                        disabled={
+                          game.shareTicketClaiming ||
+                          game.adTicketClaiming ||
+                          (!game.adTicketRewardPending &&
+                            (game.adTicketStatus === "loading" ||
+                              game.adTicketStatus === "showing"))
+                        }
+                        onClick={() => {
+                          activateAudio();
+                          playSound("tap");
+                          void game.claimAdTicket();
+                        }}
+                        aria-label="보상형 광고를 보고 랭킹전 티켓 1장 받기"
+                        className={`${game.canClaimShareTicket ? "clay-button-dark" : "clay-button-blue"} cursor-pointer flex min-h-11 items-center justify-center gap-2 disabled:pointer-events-none disabled:opacity-60`}
+                      >
+                        <span>
+                          {game.adTicketClaiming
+                            ? "광고 보상 확인 중…"
+                            : game.adTicketRewardPending
+                            ? "광고 보상 티켓 받기"
+                            : game.adTicketStatus === "loading"
+                            ? "광고 준비 중…"
+                            : game.adTicketStatus === "idle"
+                            ? "광고 다시 불러오기"
+                            : "광고 보고 티켓 받기"}
+                        </span>
+                        <span className="flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-xs font-bold">
+                          <span>🎟️</span>
+                          <span>+1</span>
+                        </span>
+                      </motion.button>
+                    )}
+
+                    {!game.canClaimShareTicket && !game.canClaimAdTicket && (
+                      <motion.button
+                        disabled
+                        className="clay-button-blue cursor-not-allowed opacity-60 disabled:pointer-events-none"
+                      >
+                        {hasClaimedShareTicketToday && hasClaimedAdTicketToday
+                          ? "오늘 보상 티켓 모두 받음"
+                          : hasClaimedShareTicketToday
+                          ? "오늘 공유 보상 받음"
+                          : "오늘 티켓 소진"}
+                      </motion.button>
+                    )}
+                  </>
                 ) : (
                   <motion.button
                     whileTap={{ scale: 0.96 }}

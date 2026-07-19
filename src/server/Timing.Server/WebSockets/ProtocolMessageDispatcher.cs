@@ -18,6 +18,7 @@ internal static class ProtocolMessageDispatcher
             [MessageTypes.GetAchievementProfile] = ProtocolMessageKind.GetAchievementProfile,
             [MessageTypes.EquipTitle] = ProtocolMessageKind.EquipTitle,
             [MessageTypes.ClaimShareReward] = ProtocolMessageKind.ClaimShareReward,
+            [MessageTypes.ClaimAdReward] = ProtocolMessageKind.ClaimAdReward,
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     public static bool TryResolve(string messageType, out ProtocolMessageKind messageKind) =>
@@ -36,4 +37,5 @@ internal enum ProtocolMessageKind
     GetAchievementProfile,
     EquipTitle,
     ClaimShareReward,
+    ClaimAdReward,
 }

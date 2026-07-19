@@ -99,7 +99,7 @@ supports daily uniques without creating a cross-day analytics identifier.
 
 The aggregates cover authentication, round starts/completions, mode, stage,
 gimmick, tier, score buckets, story clear/star distributions, ranked
-leaderboard recording, and share/star ticket grants. Core round completion is
+leaderboard recording, and share/ad/star ticket grants. Core round completion is
 recorded immediately after the server accepts a valid stop; leaderboard and
 progression dimensions arrive as a separate enrichment event. The aggregates
 do not replace a raw round or ticket ledger and cannot produce exact user

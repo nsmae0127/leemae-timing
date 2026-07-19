@@ -150,7 +150,7 @@ The v2 key prefixes use Redis hash tags so every multi-key Lua operation remains
 - `timing:leaderboard:v2:{weekly_points:yyyyMMdd}:scores|users`
 - `timing:leaderboard:v2:{monthly_points:yyyyMM}:scores|users`
 - `timing:leaderboard:v2:{alltime_points}:scores|users`
-- `timing:tickets:v2:{userId}:{dayId}:remaining|ranked-remaining|share-count|share-receipt:*` (`ranked-remaining` is a compatibility mirror of `remaining`)
+- `timing:tickets:v2:{userId}:{dayId}:remaining|ranked-remaining|share-count|share-receipt:*|ad-count|ad-receipt:*` (`ranked-remaining` is a compatibility mirror of `remaining`; share and ad limits are independent)
 - `timing:tickets:v2:{userId}:star-milestone:*`
 - `timing:achievements:v2:{userId}:unlocked|stats|title|story-cleared-stages|story-three-star-stages`
 - `timing:stage-progress:v1:{userId}:stars|best-scores`
@@ -166,7 +166,7 @@ Leaderboard title reads issue independent per-user `GET` operations because a cr
 - Five base ranked tickets are available per Korean calendar day.
 - Daily mode consumes one ticket atomically before a round starts. Story mode does not consume a ticket.
 - The next start request is rejected with `noTicketsRemaining` only when no base or bonus ticket remains.
-- Share and story-star milestone bonuses grant ranked tickets. Every consumed daily ticket starts with `isRankedAttempt: true` and can update the daily leaderboard. A 30-stage catalog grants milestones at 10, 20, ... 90 server-recorded stars, each only once.
+- Share, rewarded-ad, and story-star milestone bonuses grant ranked tickets. Every consumed daily ticket starts with `isRankedAttempt: true` and can update the daily leaderboard. Share and ad rewards each have an independent one-ticket Korean-day cap. A 30-stage catalog grants milestones at 10, 20, ... 90 server-recorded stars, each only once.
 - Story stages are unlocked sequentially from server-owned progress. Redis stores each stage's maximum stars and minimum score, and repeated clears cannot inflate unique-stage achievements.
 - Bootstrap returns both the current `dailyChallenge` and a read-only `nextDailyChallenge`. Both are deterministically generated from Korean calendar dates, so the preview shown before midnight is identical to the challenge activated after midnight.
 - Weekly seasons begin every Monday at 00:00 Korean time.
@@ -204,6 +204,40 @@ authenticated custom client can still forge the event fields. The accepted
 risk is bounded to one non-transferable ranked attempt per Toss account and
 Korean day; stronger proof requires a future Toss-signed receipt or server
 callback.
+
+## Rewarded-ad ticket
+
+The server owns the rewarded-ad group ID and exposes it in `playerState` only
+when enabled. Missing or whitespace-only `AdReward__AdGroupId` disables the
+feature. Every non-production environment accepts only the official rewarded
+test group ID:
+
+```bash
+export AdReward__AdGroupId=ait-ad-test-rewarded-id
+```
+
+Production rejects every `ait-ad-test-*` ID at startup. Put the
+console-issued live rewarded-ad ID in
+root-owned `/etc/timing/prod-secrets.env`; do not add it to a client build or
+the versioned production environment file:
+
+```bash
+AdReward__AdGroupId="<console-live-rewarded-ad-group-id>"
+```
+
+The registered server constants are amount `1` and unit `랭킹전 티켓`. A claim
+is valid only after `userEarnedReward`, for an authenticated user, the current
+server Korean day, the exact configured group/amount/unit, and a matching
+`ait-rewarded-ad:<claimId>` compatibility token. Redis requires zero remaining
+tickets and atomically enforces one ad ticket per user/day, with keys separate
+from the share reward.
+
+Apps in Toss currently supplies no signed ad receipt or server callback.
+Accordingly, the claim token prevents duplicate retries but cannot prove that
+an unmodified client watched the ad. The accepted defense is deliberately
+limited to one low-value, non-transferable ranked ticket per authenticated
+account/day. Do not raise this limit without a Toss-signed verification
+mechanism.
 
 ## Authentication
 

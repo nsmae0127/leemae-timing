@@ -1,7 +1,8 @@
 export const CONTACTS_VIRAL_MINIMUM_TOSS_VERSION = "5.223.0";
 export const CONTACTS_VIRAL_REWARD_AMOUNT = 1;
 export const CONTACTS_VIRAL_REWARD_UNIT = "랭킹 티켓";
-export const CONTACTS_VIRAL_VERIFIED_CLOSE_GRACE_MS = 15_000;
+export const CONTACTS_VIRAL_DEFAULT_TIMEOUT_MS = 120_000;
+export const CONTACTS_VIRAL_CLEANUP_TIMEOUT_MS = 300_000;
 
 export type ContactsViralRewardClaim = {
   source: "contactsViral";
@@ -34,7 +35,10 @@ type ContactsViralEvent =
     type: "close";
     data: {
       closeReason: "clickBackButton" | "noReward";
+      sentRewardAmount?: number;
+      sendableRewardsCount?: number;
       sentRewardsCount: number;
+      rewardUnit?: string;
     };
   };
 
@@ -72,7 +76,6 @@ interface CollectContactsViralRewardOptions {
   onVerifiedReward?: (claim: ContactsViralRewardClaim) => void;
   signal?: AbortSignal;
   timeoutMs?: number;
-  verifiedCloseGraceMs?: number;
 }
 
 const moduleIdPattern =
@@ -89,8 +92,7 @@ export function collectContactsViralReward({
   start,
   onVerifiedReward,
   signal,
-  timeoutMs,
-  verifiedCloseGraceMs = CONTACTS_VIRAL_VERIFIED_CLOSE_GRACE_MS,
+  timeoutMs = CONTACTS_VIRAL_DEFAULT_TIMEOUT_MS,
 }: CollectContactsViralRewardOptions): Promise<ContactsViralRewardClaim> {
   if (!isValidContactsViralModuleId(moduleId)) {
     return Promise.reject(new ShareRewardError(
@@ -120,23 +122,22 @@ export function collectContactsViralReward({
     ));
   }
 
-  const resolvedVerifiedCloseGraceMs =
-    Number.isFinite(verifiedCloseGraceMs) && verifiedCloseGraceMs >= 0
-      ? verifiedCloseGraceMs
-      : CONTACTS_VIRAL_VERIFIED_CLOSE_GRACE_MS;
+  const resolvedTimeoutMs =
+    Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? timeoutMs
+      : CONTACTS_VIRAL_DEFAULT_TIMEOUT_MS;
 
   return new Promise((resolve, reject) => {
     let cleanup: (() => void) | undefined;
     let cleanupRequested = false;
     let cleanupCalled = false;
     let settled = false;
-    let verifiedReward: ContactsViralRewardClaim | undefined;
     let timeout: ReturnType<typeof setTimeout> | undefined;
-    let verifiedCloseTimeout: ReturnType<typeof setTimeout> | undefined;
+    let cleanupTimeout: ReturnType<typeof setTimeout> | undefined;
 
     const clearTimers = () => {
       if (timeout !== undefined) clearTimeout(timeout);
-      if (verifiedCloseTimeout !== undefined) clearTimeout(verifiedCloseTimeout);
+      if (cleanupTimeout !== undefined) clearTimeout(cleanupTimeout);
     };
 
     const release = () => {
@@ -147,6 +148,8 @@ export function collectContactsViralReward({
       }
 
       cleanupCalled = true;
+      clearTimers();
+      signal?.removeEventListener("abort", handleAbort);
       try {
         cleanup();
       } catch {
@@ -157,22 +160,24 @@ export function collectContactsViralReward({
     const settleResolve = (claim: ContactsViralRewardClaim) => {
       if (settled) return;
       settled = true;
-      clearTimers();
-      signal?.removeEventListener("abort", handleAbort);
-      release();
+      if (timeout !== undefined) clearTimeout(timeout);
+      cleanupTimeout = setTimeout(release, CONTACTS_VIRAL_CLEANUP_TIMEOUT_MS);
       resolve(claim);
     };
 
     function settleReject(error: ShareRewardError) {
-      if (settled) return;
-      settled = true;
-      clearTimers();
-      signal?.removeEventListener("abort", handleAbort);
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
       release();
-      reject(error);
     }
 
     function handleAbort() {
+      if (settled) {
+        release();
+        return;
+      }
       settleReject(new ShareRewardError(
         "공유를 취소했어요. 공유를 완료하면 티켓을 받을 수 있어요.",
         "cancelled",
@@ -185,31 +190,20 @@ export function collectContactsViralReward({
       return;
     }
 
-    if (timeoutMs !== undefined) {
-      timeout = setTimeout(() => {
-        if (verifiedReward) {
-          settleResolve(verifiedReward);
-          return;
-        }
-        settleReject(new ShareRewardError(
-          "공유 확인 시간이 초과됐어요. 토스 앱에서 다시 시도해 주세요.",
-          "timeout",
-        ));
-      }, timeoutMs);
-    }
+    timeout = setTimeout(() => {
+      settleReject(new ShareRewardError(
+        "공유 확인 시간이 초과됐어요. 토스 앱에서 다시 시도해 주세요.",
+        "timeout",
+      ));
+    }, resolvedTimeoutMs);
 
     try {
       cleanup = start({
         options: { moduleId },
         onEvent: event => {
-          if (settled) return;
-
           if (event.type === "sendViral") {
-            if (verifiedReward) return;
-            if (
-              event.data.rewardAmount !== CONTACTS_VIRAL_REWARD_AMOUNT ||
-              event.data.rewardUnit.trim() !== CONTACTS_VIRAL_REWARD_UNIT
-            ) {
+            if (settled) return;
+            if (!isExpectedReward(event.data.rewardAmount, event.data.rewardUnit)) {
               settleReject(new ShareRewardError(
                 "공유 리워드 설정이 일치하지 않아 티켓을 지급하지 않았어요.",
                 "invalidReward",
@@ -217,28 +211,41 @@ export function collectContactsViralReward({
               return;
             }
 
-            const claimId = createClaimId();
-            verifiedReward = {
-              source: "contactsViral",
-              dayId,
-              claimId,
-              receiptToken: `contacts-viral:${claimId}`,
-              rewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
-              rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
-            };
-            try {
-              onVerifiedReward?.(verifiedReward);
-            } catch {
-              // Local recovery persistence is best-effort and never changes the native result.
-            }
-            verifiedCloseTimeout = setTimeout(() => {
-              if (verifiedReward) settleResolve(verifiedReward);
-            }, resolvedVerifiedCloseGraceMs);
+            settleVerifiedReward(
+              createContactsViralRewardClaim(dayId),
+              onVerifiedReward,
+              settleResolve,
+            );
             return;
           }
 
-          if (verifiedReward) {
-            settleResolve(verifiedReward);
+          if (settled) {
+            release();
+            return;
+          }
+
+          if (
+            event.data.sentRewardsCount > 0 &&
+            isExpectedCloseReward(
+              event.data.sentRewardsCount,
+              event.data.sentRewardAmount,
+              event.data.rewardUnit,
+            )
+          ) {
+            settleVerifiedReward(
+              createContactsViralRewardClaim(dayId),
+              onVerifiedReward,
+              settleResolve,
+            );
+            release();
+            return;
+          }
+
+          if (event.data.sentRewardsCount > 0) {
+            settleReject(new ShareRewardError(
+              "공유 리워드 설정이 일치하지 않아 티켓을 지급하지 않았어요.",
+              "invalidReward",
+            ));
             return;
           }
 
@@ -256,8 +263,8 @@ export function collectContactsViralReward({
           ));
         },
         onError: () => {
-          if (verifiedReward) {
-            settleResolve(verifiedReward);
+          if (settled) {
+            release();
             return;
           }
           settleReject(new ShareRewardError(
@@ -275,6 +282,47 @@ export function collectContactsViralReward({
       ));
     }
   });
+}
+
+function isExpectedReward(rewardAmount: number | undefined, rewardUnit: string | undefined): boolean {
+  return rewardAmount === CONTACTS_VIRAL_REWARD_AMOUNT &&
+    rewardUnit?.trim() === CONTACTS_VIRAL_REWARD_UNIT;
+}
+
+function isExpectedCloseReward(
+  sentRewardsCount: number,
+  sentRewardAmount: number | undefined,
+  rewardUnit: string | undefined,
+): boolean {
+  return Number.isInteger(sentRewardsCount) &&
+    sentRewardsCount > 0 &&
+    sentRewardAmount === sentRewardsCount * CONTACTS_VIRAL_REWARD_AMOUNT &&
+    rewardUnit?.trim() === CONTACTS_VIRAL_REWARD_UNIT;
+}
+
+function createContactsViralRewardClaim(dayId: string): ContactsViralRewardClaim {
+  const claimId = createClaimId();
+  return {
+    source: "contactsViral",
+    dayId,
+    claimId,
+    receiptToken: `contacts-viral:${claimId}`,
+    rewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
+    rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
+  };
+}
+
+function settleVerifiedReward(
+  claim: ContactsViralRewardClaim,
+  onVerifiedReward: ((claim: ContactsViralRewardClaim) => void) | undefined,
+  settleResolve: (claim: ContactsViralRewardClaim) => void,
+): void {
+  try {
+    onVerifiedReward?.(claim);
+  } catch {
+    // Local recovery persistence is best-effort and never changes the native result.
+  }
+  settleResolve(claim);
 }
 
 function createClaimId(): string {

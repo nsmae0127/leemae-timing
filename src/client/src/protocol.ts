@@ -20,6 +20,8 @@ export const messageTypes = {
   playerState: "playerState",
   claimShareReward: "claimShareReward",
   shareRewardGranted: "shareRewardGranted",
+  claimAdReward: "claimAdReward",
+  adRewardGranted: "adRewardGranted",
   getAchievementProfile: "getAchievementProfile",
   achievementProfile: "achievementProfile",
   equipTitle: "equipTitle",
@@ -161,6 +163,9 @@ export interface PlayerStatePayload {
   dailyBaseTickets: number;
   shareBonusTicketsGrantedToday: number;
   shareRewardEnabled?: boolean;
+  adBonusTicketsGrantedToday?: number;
+  adRewardEnabled?: boolean;
+  adRewardAdGroupId?: string | null;
   seasonId: string;
   seasonEndsAtUnixMs: number;
   personalBestScoreMs?: number | null;
@@ -246,6 +251,21 @@ export type ClaimShareRewardPayload =
     rewardUnit: string;
   };
 
+export interface ClaimAdRewardPayload {
+  dayId: string;
+  claimId: string;
+  receiptToken: string;
+  adGroupId: string;
+  rewardAmount: number;
+  rewardUnit: string;
+}
+
+export interface AdRewardGrantedPayload {
+  dayId: string;
+  remainingTickets: number;
+  adBonusTicketsGrantedToday: number;
+}
+
 export interface TitleEquippedPayload {
   achievementId: string;
   title: string;
@@ -267,6 +287,7 @@ export interface ServerMessagePayloads {
   bootstrap: BootstrapPayload;
   playerState: PlayerStatePayload;
   shareRewardGranted: ShareRewardGrantedPayload;
+  adRewardGranted: AdRewardGrantedPayload;
   achievementProfile: AchievementProfilePayload;
   titleEquipped: TitleEquippedPayload;
   error: ErrorPayload;
@@ -350,6 +371,10 @@ const serverPayloadValidators: Record<ServerMessageType, PayloadValidator> = {
     isNonEmptyString(payload.dayId) &&
     isFiniteInteger(payload.remainingTickets) &&
     isFiniteInteger(payload.shareBonusTicketsGrantedToday),
+  adRewardGranted: payload => isObject(payload) &&
+    isNonEmptyString(payload.dayId) &&
+    isNonNegativeInteger(payload.remainingTickets) &&
+    isNonNegativeInteger(payload.adBonusTicketsGrantedToday),
   achievementProfile: isAchievementProfilePayload,
   titleEquipped: payload => isObject(payload) &&
     isNonEmptyString(payload.achievementId) &&
@@ -489,6 +514,9 @@ function isPlayerStatePayload(payload: unknown): payload is PlayerStatePayload {
     isFiniteInteger(payload.dailyBaseTickets) &&
     isFiniteInteger(payload.shareBonusTicketsGrantedToday) &&
     isOptional(payload.shareRewardEnabled, isBoolean) &&
+    isOptional(payload.adBonusTicketsGrantedToday, isNonNegativeInteger) &&
+    isOptional(payload.adRewardEnabled, isBoolean) &&
+    isOptionalNullable(payload.adRewardAdGroupId, isCanonicalAdGroupId) &&
     isNonEmptyString(payload.seasonId) &&
     isFiniteInteger(payload.seasonEndsAtUnixMs) &&
     isOptionalNullable(payload.personalBestScoreMs, isFiniteNumber) &&
@@ -570,6 +598,14 @@ function isFiniteNumber(value: unknown): value is number {
 
 function isFiniteInteger(value: unknown): value is number {
   return isFiniteNumber(value) && Number.isSafeInteger(value);
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return isFiniteInteger(value) && value >= 0;
+}
+
+function isCanonicalAdGroupId(value: unknown): value is string {
+  return isString(value) && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value);
 }
 
 function isTimingTier(value: unknown): value is TimingTier {

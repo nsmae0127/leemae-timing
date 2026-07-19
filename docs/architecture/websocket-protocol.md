@@ -35,7 +35,9 @@ Every application message uses this envelope:
 10. The client may send `getAchievementProfile` and `equipTitle` for persistent achievements and a representative title.
 11. An exhausted client may send `claimShareReward` after a valid share-reward
     event.
-12. The authenticated client may also send `ping`; the server responds with `pong`.
+12. An exhausted client may send `claimAdReward` only after the rewarded-ad
+    SDK emits `userEarnedReward`.
+13. The authenticated client may also send `ping`; the server responds with `pong`.
 
 Development authentication payload:
 
@@ -143,7 +145,7 @@ Request the authenticated player's main-screen state:
 }
 ```
 
-`playerState` contains the Korean business-day ID, total remaining tickets, `rankedAttemptsRemaining`, base tickets, today's share bonus count, the server-owned `shareRewardEnabled` feature flag, current season end, personal best, daily rank/tier, equipped title, and weekly/monthly/all-time point totals with ranks. `rankedAttemptsRemaining` is retained for protocol compatibility and always equals `remainingTickets`: every base, star, and share ticket starts a ranked daily round that can update the daily leaderboard, daily point settlement, and `rankingAce` progress. A production client must hide the share action unless both its registered module ID and the server flag are present.
+`playerState` contains the Korean business-day ID, total remaining tickets, `rankedAttemptsRemaining`, base tickets, today's independent share/ad bonus counts, the server-owned `shareRewardEnabled` and `adRewardEnabled` feature flags, the configured `adRewardAdGroupId` when enabled, current season end, personal best, daily rank/tier, equipped title, and weekly/monthly/all-time point totals with ranks. `rankedAttemptsRemaining` is retained for protocol compatibility and always equals `remainingTickets`: every base, star, share, and ad ticket starts a ranked daily round that can update the daily leaderboard, daily point settlement, and `rankingAce` progress. A client must hide each reward action unless its corresponding server flag is enabled. The client loads the rewarded-ad group ID from this server payload rather than a client build-time setting.
 
 For initial screen loading, request all required data with one message:
 
@@ -225,6 +227,40 @@ so `claimId` and `receiptToken` are compatibility/idempotency fields, not
 cryptographic proof that a share occurred. Toss Login, the fixed
 non-transferable reward, and the per-user/day limit bound the accepted
 client-trust risk.
+
+After the Apps in Toss SDK emits `userEarnedReward`, claim the separately
+limited ad ticket with the server-provided ad group ID:
+
+```json
+{
+  "type": "claimAdReward",
+  "requestId": "ad-reward-1",
+  "sentAtUnixMs": 1710000010123,
+  "payload": {
+    "dayId": "20260719",
+    "claimId": "f1729ab840e94e01a78e2cd57dc2915b",
+    "receiptToken": "ait-rewarded-ad:f1729ab840e94e01a78e2cd57dc2915b",
+    "adGroupId": "ait-ad-test-rewarded-id",
+    "rewardAmount": 1,
+    "rewardUnit": "랭킹전 티켓"
+  }
+}
+```
+
+`adRewardGranted` returns `dayId`, `remainingTickets`, and
+`adBonusTicketsGrantedToday`. The server accepts only its current Korean day,
+configured ad group ID, lowercase 128-bit claim ID, matching compatibility
+token, amount `1`, and unit `랭킹전 티켓`. Redis atomically requires zero
+remaining tickets, grants a fixed `+1`, makes retries idempotent, and enforces
+one ad ticket per authenticated user and Korean day. The ad count and receipt
+keys are independent from the daily share-reward limit.
+
+The SDK event is not a signed receipt and Apps in Toss does not currently
+provide a server callback for this flow. `claimId` and `receiptToken` therefore
+provide retry idempotency, not cryptographic proof of ad completion. The
+accepted risk is bounded by Toss authentication, a low-value non-transferable
+ticket, exact server-owned configuration, and the independent one-per-day cap.
+Never claim from `dismissed`; only `userEarnedReward` may create a claim.
 
 Tier defaults are `timeMaster` (≤10 ms), `gold` (≤50 ms), `silver` (≤100 ms), `bronze` (≤250 ms), and `participant`.
 

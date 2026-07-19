@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   collectContactsViralReward,
+  CONTACTS_VIRAL_CLEANUP_TIMEOUT_MS,
+  CONTACTS_VIRAL_DEFAULT_TIMEOUT_MS,
   CONTACTS_VIRAL_REWARD_AMOUNT,
   CONTACTS_VIRAL_REWARD_UNIT,
-  CONTACTS_VIRAL_VERIFIED_CLOSE_GRACE_MS,
   ShareRewardError,
   type ContactsViralStarter,
 } from "../../src/client/src/bridge/shareReward";
@@ -30,7 +31,7 @@ function createBridge() {
 }
 
 describe("contactsViral reward lifecycle", () => {
-  it("waits for close after the first verified sendViral event and cleans up once", async () => {
+  it("resolves immediately after the first verified sendViral event and cleans up once", async () => {
     const bridge = createBridge();
     const onVerifiedReward = vi.fn();
     const reward = collectContactsViralReward({
@@ -48,6 +49,9 @@ describe("contactsViral reward lifecycle", () => {
         rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
       },
     });
+
+    const claim = await reward;
+
     bridge.callbacks.onEvent({
       type: "sendViral",
       data: {
@@ -55,15 +59,7 @@ describe("contactsViral reward lifecycle", () => {
         rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
       },
     });
-    expect(bridge.cleanup).not.toHaveBeenCalled();
     expect(onVerifiedReward).toHaveBeenCalledTimes(1);
-
-    bridge.callbacks.onEvent({
-      type: "close",
-      data: { closeReason: "clickBackButton", sentRewardsCount: 1 },
-    });
-
-    const claim = await reward;
     expect(claim).toMatchObject({
       source: "contactsViral",
       dayId,
@@ -72,13 +68,50 @@ describe("contactsViral reward lifecycle", () => {
     });
     expect(claim.claimId).toMatch(/^[0-9a-f]{32}$/);
     expect(claim.receiptToken).toBe(`contacts-viral:${claim.claimId}`);
+    expect(bridge.cleanup).not.toHaveBeenCalled();
+
+    bridge.callbacks.onEvent({
+      type: "close",
+      data: {
+        closeReason: "clickBackButton",
+        sentRewardsCount: 1,
+        sentRewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
+        rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
+      },
+    });
     expect(bridge.cleanup).toHaveBeenCalledTimes(1);
 
     bridge.callbacks.onError(new Error("late error"));
     expect(bridge.cleanup).toHaveBeenCalledTimes(1);
   });
 
-  it("recovers a verified sendViral result when the bridge errors before close", async () => {
+  it("accepts an exact official close summary when sendViral is lost", async () => {
+    const bridge = createBridge();
+    const onVerifiedReward = vi.fn();
+    const reward = collectContactsViralReward({
+      moduleId,
+      dayId,
+      isSupported: true,
+      start: bridge.start,
+      onVerifiedReward,
+    });
+
+    bridge.callbacks.onEvent({
+      type: "close",
+      data: {
+        closeReason: "clickBackButton",
+        sentRewardsCount: 1,
+        sentRewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
+        rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
+      },
+    });
+
+    await expect(reward).resolves.toMatchObject({ source: "contactsViral" });
+    expect(onVerifiedReward).toHaveBeenCalledTimes(1);
+    expect(bridge.cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts an exact multi-send close summary when sendViral is lost", async () => {
     const bridge = createBridge();
     const reward = collectContactsViralReward({
       moduleId,
@@ -86,44 +119,19 @@ describe("contactsViral reward lifecycle", () => {
       isSupported: true,
       start: bridge.start,
     });
+
     bridge.callbacks.onEvent({
-      type: "sendViral",
+      type: "close",
       data: {
-        rewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
+        closeReason: "clickBackButton",
+        sentRewardsCount: 2,
+        sentRewardAmount: 2 * CONTACTS_VIRAL_REWARD_AMOUNT,
         rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
       },
     });
-    bridge.callbacks.onError(new Error("close event lost"));
 
-    await expect(reward).resolves.toMatchObject({ source: "contactsViral" });
+    await expect(reward).resolves.toMatchObject({ rewardAmount: 1 });
     expect(bridge.cleanup).toHaveBeenCalledTimes(1);
-  });
-
-  it("recovers a verified result when the native close event is lost", async () => {
-    vi.useFakeTimers();
-    try {
-      const bridge = createBridge();
-      const reward = collectContactsViralReward({
-        moduleId,
-        dayId,
-        isSupported: true,
-        start: bridge.start,
-      });
-      bridge.callbacks.onEvent({
-        type: "sendViral",
-        data: {
-          rewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
-          rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
-        },
-      });
-
-      await vi.advanceTimersByTimeAsync(CONTACTS_VIRAL_VERIFIED_CLOSE_GRACE_MS);
-
-      await expect(reward).resolves.toMatchObject({ source: "contactsViral" });
-      expect(bridge.cleanup).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it.each([
@@ -146,6 +154,37 @@ describe("contactsViral reward lifecycle", () => {
     await expect(reward).rejects.toMatchObject({ code });
     expect(bridge.cleanup).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    [2, CONTACTS_VIRAL_REWARD_UNIT],
+    [CONTACTS_VIRAL_REWARD_AMOUNT, "티켓"],
+    [undefined, CONTACTS_VIRAL_REWARD_UNIT],
+    [CONTACTS_VIRAL_REWARD_AMOUNT, undefined],
+  ])(
+    "rejects an inexact close reward summary (%s, %s)",
+    async (sentRewardAmount, rewardUnit) => {
+      const bridge = createBridge();
+      const reward = collectContactsViralReward({
+        moduleId,
+        dayId,
+        isSupported: true,
+        start: bridge.start,
+      });
+
+      bridge.callbacks.onEvent({
+        type: "close",
+        data: {
+          closeReason: "clickBackButton",
+          sentRewardsCount: 1,
+          sentRewardAmount,
+          rewardUnit,
+        },
+      });
+
+      await expect(reward).rejects.toMatchObject({ code: "invalidReward" });
+      expect(bridge.cleanup).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it.each([
     [2, CONTACTS_VIRAL_REWARD_UNIT],
@@ -222,6 +261,57 @@ describe("contactsViral reward lifecycle", () => {
       await vi.advanceTimersByTimeAsync(1_000);
 
       await rejection;
+      expect(bridge.cleanup).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("uses a finite default timeout when the caller does not provide one", async () => {
+    vi.useFakeTimers();
+    try {
+      const bridge = createBridge();
+      const reward = collectContactsViralReward({
+        moduleId,
+        dayId,
+        isSupported: true,
+        start: bridge.start,
+      });
+      const rejection = expect(reward).rejects.toMatchObject({ code: "timeout" });
+
+      await vi.advanceTimersByTimeAsync(CONTACTS_VIRAL_DEFAULT_TIMEOUT_MS);
+
+      await rejection;
+      expect(bridge.cleanup).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("eventually cleans up after a verified reward when the native close event is lost", async () => {
+    vi.useFakeTimers();
+    try {
+      const bridge = createBridge();
+      const reward = collectContactsViralReward({
+        moduleId,
+        dayId,
+        isSupported: true,
+        start: bridge.start,
+      });
+
+      bridge.callbacks.onEvent({
+        type: "sendViral",
+        data: {
+          rewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
+          rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
+        },
+      });
+
+      await expect(reward).resolves.toMatchObject({ source: "contactsViral" });
+      expect(bridge.cleanup).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(CONTACTS_VIRAL_CLEANUP_TIMEOUT_MS);
+
       expect(bridge.cleanup).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();

@@ -13,6 +13,7 @@ local_backup_root="${TIMING_LOCAL_BACKUP_ROOT:-$HOME/timing-backups}"
 backup_retention="${TIMING_BACKUP_RETENTION:-10}"
 rollback_timeout="${TIMING_PROD_UPDATE_ROLLBACK_SECONDS:-120}"
 expected_share_reward_enabled="${TIMING_EXPECT_SHARE_REWARD_ENABLED:-true}"
+expected_ad_reward_enabled="${TIMING_EXPECT_AD_REWARD_ENABLED:-true}"
 allow_midday_ranking_cutover="${TIMING_ALLOW_MIDDAY_RANKING_CUTOVER:-false}"
 
 usage() {
@@ -98,6 +99,11 @@ fi
 if [ "$expected_share_reward_enabled" != true ] &&
    [ "$expected_share_reward_enabled" != false ]; then
   echo "TIMING_EXPECT_SHARE_REWARD_ENABLED must be either true or false." >&2
+  exit 64
+fi
+if [ "$expected_ad_reward_enabled" != true ] &&
+   [ "$expected_ad_reward_enabled" != false ]; then
+  echo "TIMING_EXPECT_AD_REWARD_ENABLED must be either true or false." >&2
   exit 64
 fi
 if [ "$allow_midday_ranking_cutover" != true ] &&
@@ -252,8 +258,10 @@ verify_public_release() {
      ! printf '%s' "$ready_body" | grep -Fq "\"releaseId\":\"$expected_release_id\"" ||
      ! printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"' ||
      ! printf '%s' "$ready_body" | grep -Eq \
-       "\"shareRewardEnabled\"[[:space:]]*:[[:space:]]*$expected_share_reward_enabled[[:space:]]*[,}]"; then
-    echo "Production readiness did not match the expected release, dependencies, or share-reward state." >&2
+       "\"shareRewardEnabled\"[[:space:]]*:[[:space:]]*$expected_share_reward_enabled[[:space:]]*[,}]" ||
+     ! printf '%s' "$ready_body" | grep -Eq \
+       "\"adRewardEnabled\"[[:space:]]*:[[:space:]]*$expected_ad_reward_enabled[[:space:]]*[,}]"; then
+    echo "Production readiness did not match the expected release, dependencies, or reward states." >&2
     return 1
   fi
   public_status="$(websocket_http_status "$public_origin")"
@@ -417,7 +425,7 @@ run_prepare() {
   }
 
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' EXPECTED_DLL_SHA='$dll_sha' EXPECTED_PROD_ENV_SHA='$prod_env_sha' EXPECTED_CANDIDATE_ENV_SHA='$candidate_env_sha' EXPECTED_CANDIDATE_SERVICE_SHA='$candidate_service_sha' EXPECTED_ROLLBACK_SHA='$rollback_sha' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' LOCK_TOKEN='$lock_token' UPLOAD_ROOT='$remote_upload' PUBLIC_ORIGIN='$public_origin' PRIVATE_ORIGIN='$private_origin' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' EXPECTED_DLL_SHA='$dll_sha' EXPECTED_PROD_ENV_SHA='$prod_env_sha' EXPECTED_CANDIDATE_ENV_SHA='$candidate_env_sha' EXPECTED_CANDIDATE_SERVICE_SHA='$candidate_service_sha' EXPECTED_ROLLBACK_SHA='$rollback_sha' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' LOCK_TOKEN='$lock_token' UPLOAD_ROOT='$remote_upload' PUBLIC_ORIGIN='$public_origin' PRIVATE_ORIGIN='$private_origin' bash -s" <<'REMOTE'
 set -euo pipefail
 release_root="/opt/timing/releases/$RELEASE_ID"
 lock_path=/run/lock/timing-prod-deploy.lock
@@ -512,6 +520,11 @@ if ! printf '%s' "$candidate_ready" | grep -Eq \
   echo "Candidate shareRewardEnabled did not match the deployment expectation." >&2
   exit 65
 fi
+if ! printf '%s' "$candidate_ready" | grep -Eq \
+  "\"adRewardEnabled\"[[:space:]]*:[[:space:]]*$EXPECTED_AD_REWARD_ENABLED[[:space:]]*[,}]"; then
+  echo "Candidate adRewardEnabled did not match the deployment expectation." >&2
+  exit 65
+fi
 
 ws_status() {
   curl --http1.1 -sS -o /dev/null -w '%{http_code}' --max-time 3 \
@@ -537,8 +550,9 @@ REMOTE
   release_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" "rm -rf -- '$remote_upload'"
   remote_upload=""
-  printf 'Production update staged without changing live traffic.\nrelease_id=%s\nbackup_id=%s\nartifact_sha256=%s\nshare_reward_expected=%s\n' \
-    "$release_id" "$backup_id" "$artifact_sha" "$expected_share_reward_enabled"
+  printf 'Production update staged without changing live traffic.\nrelease_id=%s\nbackup_id=%s\nartifact_sha256=%s\nshare_reward_expected=%s\nad_reward_expected=%s\n' \
+    "$release_id" "$backup_id" "$artifact_sha" "$expected_share_reward_enabled" \
+    "$expected_ad_reward_enabled"
   printf 'Next: %s cutover %s --confirm-release %s\n' "$0" "$release_id" "$release_id"
 }
 
@@ -618,7 +632,7 @@ REMOTE
 run_cutover() {
   acquire_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' ROLLBACK_SECONDS='$rollback_timeout' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' ALLOW_MIDDAY_RANKING_CUTOVER='$allow_midday_ranking_cutover' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' ROLLBACK_SECONDS='$rollback_timeout' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' ALLOW_MIDDAY_RANKING_CUTOVER='$allow_midday_ranking_cutover' bash -s" <<'REMOTE'
 set -euo pipefail
 lock_path=/run/lock/timing-prod-deploy.lock
 for command_name in caddy chmod cmp curl date grep ln mv readlink rm sha256sum sleep systemctl systemd-run; do
@@ -732,6 +746,11 @@ if ! printf '%s' "$ready_body" | grep -Eq \
   echo "Cutover shareRewardEnabled did not match the deployment expectation." >&2
   exit 65
 fi
+if ! printf '%s' "$ready_body" | grep -Eq \
+  "\"adRewardEnabled\"[[:space:]]*:[[:space:]]*$EXPECTED_AD_REWARD_ENABLED[[:space:]]*[,}]"; then
+  echo "Cutover adRewardEnabled did not match the deployment expectation." >&2
+  exit 65
+fi
 
 rm -f "$lock_path/owner"
 rmdir "$lock_path"
@@ -751,7 +770,7 @@ REMOTE
 
   acquire_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' bash -s" <<'REMOTE'
 set -euo pipefail
 lock_path=/run/lock/timing-prod-deploy.lock
 test -f "$lock_path/owner"
@@ -766,6 +785,11 @@ printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redi
 if ! printf '%s' "$ready_body" | grep -Eq \
   "\"shareRewardEnabled\"[[:space:]]*:[[:space:]]*$EXPECTED_SHARE_REWARD_ENABLED[[:space:]]*[,}]"; then
   echo "Final shareRewardEnabled did not match the deployment expectation." >&2
+  exit 65
+fi
+if ! printf '%s' "$ready_body" | grep -Eq \
+  "\"adRewardEnabled\"[[:space:]]*:[[:space:]]*$EXPECTED_AD_REWARD_ENABLED[[:space:]]*[,}]"; then
+  echo "Final adRewardEnabled did not match the deployment expectation." >&2
   exit 65
 fi
 rollback_unit="$(cat /etc/timing/prod-update-rollback-unit)"
@@ -787,8 +811,8 @@ rmdir "$lock_path"
 REMOTE
   remote_lock_acquired=false
   cutover_open=false
-  printf 'Production update complete.\nrelease_id=%s\nshare_reward_expected=%s\n' \
-    "$release_id" "$expected_share_reward_enabled"
+  printf 'Production update complete.\nrelease_id=%s\nshare_reward_expected=%s\nad_reward_expected=%s\n' \
+    "$release_id" "$expected_share_reward_enabled" "$expected_ad_reward_enabled"
 }
 
 run_rollback() {

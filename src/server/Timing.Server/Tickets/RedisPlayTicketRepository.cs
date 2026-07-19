@@ -30,7 +30,7 @@ public sealed class RedisPlayTicketRepository(
         return {1, remaining, remaining, 1}
         """;
 
-    private const string GrantShareScript = """
+    private const string GrantLimitedBonusScript = """
         local current = redis.call('GET', KEYS[1])
         if not current then
             current = tonumber(ARGV[1])
@@ -99,7 +99,8 @@ public sealed class RedisPlayTicketRepository(
             var values = await database.StringGetAsync(
                     [
                         RemainingKey(userId, dayId),
-                        BonusKey(userId, dayId),
+                        ShareBonusKey(userId, dayId),
+                        AdBonusKey(userId, dayId),
                     ])
                 .WaitAsync(OperationTimeout, cancellationToken);
 
@@ -110,6 +111,7 @@ public sealed class RedisPlayTicketRepository(
             return new PlayTicketState(
                 RemainingTickets: remaining,
                 ShareBonusTicketsGrantedToday: values[1].HasValue ? (int)values[1] : 0,
+                AdBonusTicketsGrantedToday: values[2].HasValue ? (int)values[2] : 0,
                 RankedAttemptsRemaining: remaining);
         }
         catch (Exception exception) when (IsDependencyFailure(exception, cancellationToken))
@@ -155,11 +157,11 @@ public sealed class RedisPlayTicketRepository(
         {
             var database = await GetDatabaseAsync(cancellationToken);
             var result = await database.ScriptEvaluateAsync(
-                    GrantShareScript,
+                    GrantLimitedBonusScript,
                     [
                         RemainingKey(userId, dayId),
-                        BonusKey(userId, dayId),
-                        ReceiptKey(userId, dayId, receiptId),
+                        ShareBonusKey(userId, dayId),
+                        ShareReceiptKey(userId, dayId, receiptId),
                         RankedRemainingKey(userId, dayId),
                     ],
                     [
@@ -182,6 +184,43 @@ public sealed class RedisPlayTicketRepository(
         }
     }
 
+    public async Task<AdTicketGrant> GrantAdBonusAsync(
+        string userId,
+        string dayId,
+        string receiptId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var database = await GetDatabaseAsync(cancellationToken);
+            var result = await database.ScriptEvaluateAsync(
+                    GrantLimitedBonusScript,
+                    [
+                        RemainingKey(userId, dayId),
+                        AdBonusKey(userId, dayId),
+                        AdReceiptKey(userId, dayId, receiptId),
+                        RankedRemainingKey(userId, dayId),
+                    ],
+                    [
+                        options.Value.DailyBaseTickets,
+                        options.Value.MaximumAdBonusTickets,
+                        RetentionSeconds,
+                    ])
+                .WaitAsync(OperationTimeout, cancellationToken);
+            var values = (RedisResult[]?)result ??
+                throw new RedisServerException("Unexpected ad ticket response.");
+
+            return new AdTicketGrant(
+                Status: (AdTicketGrantStatus)(long)values[0],
+                RemainingTickets: checked((int)(long)values[1]),
+                AdBonusTicketsGrantedToday: checked((int)(long)values[2]));
+        }
+        catch (Exception exception) when (IsDependencyFailure(exception, cancellationToken))
+        {
+            throw new PlayTicketStoreUnavailableException("Redis ad ticket grant failed.", exception);
+        }
+    }
+
     public async Task<StageStarMilestoneTicketGrant> GrantStageStarMilestoneBonusAsync(
         string userId,
         string dayId,
@@ -196,7 +235,7 @@ public sealed class RedisPlayTicketRepository(
             var keys = new List<RedisKey>
             {
                 RemainingKey(userId, dayId),
-                BonusKey(userId, dayId),
+                ShareBonusKey(userId, dayId),
                 RankedRemainingKey(userId, dayId),
             };
             keys.AddRange(orderedThresholds.Select(
@@ -238,16 +277,25 @@ public sealed class RedisPlayTicketRepository(
     private string RemainingKey(string userId, string dayId) =>
         $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:{dayId}:remaining";
 
-    private string BonusKey(string userId, string dayId) =>
+    private string ShareBonusKey(string userId, string dayId) =>
         $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:{dayId}:share-count";
+
+    private string AdBonusKey(string userId, string dayId) =>
+        $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:{dayId}:ad-count";
 
     private string RankedRemainingKey(string userId, string dayId) =>
         $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:{dayId}:ranked-remaining";
 
-    private string ReceiptKey(string userId, string dayId, string receiptId)
+    private string ShareReceiptKey(string userId, string dayId, string receiptId)
     {
         var receiptHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(receiptId)));
         return $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:{dayId}:share-receipt:{receiptHash}";
+    }
+
+    private string AdReceiptKey(string userId, string dayId, string receiptId)
+    {
+        var receiptHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(receiptId)));
+        return $"{options.Value.KeyPrefix}:{UserHashTag(userId)}:{dayId}:ad-receipt:{receiptHash}";
     }
 
     private string StarMilestoneRewardKey(string userId, int threshold) =>

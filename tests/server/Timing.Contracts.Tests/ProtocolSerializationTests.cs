@@ -134,4 +134,33 @@ public sealed class ProtocolSerializationTests
             "contacts-viral:0123456789abcdef0123456789abcdef",
             root.GetProperty("receiptToken").GetString());
     }
+
+    [Fact]
+    public void AdRewardClaimSerializesWithServerValidatedFields()
+    {
+        var payload = new ClaimAdRewardPayload
+        {
+            DayId = "20260719",
+            ClaimId = "0123456789abcdef0123456789abcdef",
+            ReceiptToken = "ait-rewarded-ad:0123456789abcdef0123456789abcdef",
+            AdGroupId = "ait-ad-test-rewarded-id",
+            RewardAmount = 1,
+            RewardUnit = "랭킹전 티켓",
+        };
+
+        var json = JsonSerializer.Serialize(payload, JsonOptions);
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        Assert.Equal("20260719", root.GetProperty("dayId").GetString());
+        Assert.Equal(
+            "0123456789abcdef0123456789abcdef",
+            root.GetProperty("claimId").GetString());
+        Assert.Equal(
+            "ait-rewarded-ad:0123456789abcdef0123456789abcdef",
+            root.GetProperty("receiptToken").GetString());
+        Assert.Equal("ait-ad-test-rewarded-id", root.GetProperty("adGroupId").GetString());
+        Assert.Equal(1, root.GetProperty("rewardAmount").GetInt32());
+        Assert.Equal("랭킹전 티켓", root.GetProperty("rewardUnit").GetString());
+    }
 }

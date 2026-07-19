@@ -15,6 +15,24 @@ validates the deployable client version without requiring parent directories.
 - Production server release: `20260719T072132Z-5ceaf1a90e19-clean`
 - Released: 2026-07-19 21:35 KST
 
+## Current QA candidate
+
+- Candidate version: `1.1.1-qa.1`
+- Prepared: 2026-07-19
+- Released baseline: `1.1.0`
+- Channel: Vercel QA
+
+This candidate aligns the registered unit for the Apps in Toss contacts-share
+reward and restores reward claims after returning from the native share screen
+or reconnecting to the server. It also removes duplicate guidance from the
+ranking `READY` screen and adds one rewarded-ad ticket per Korean date after
+the daily ranking tickets are exhausted.
+
+The rewarded-ad flow remains disabled unless the production ad group ID is
+configured. Version `1.1.0` remains the production baseline; do not tag or
+publish this candidate as `v1.1.1` until it has passed QA and the Apps in Toss
+update is actually released.
+
 ## Numbering
 
 Use Semantic Versioning:

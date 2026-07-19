@@ -11,6 +11,7 @@ public sealed class TimingServerMetrics : IDisposable
     private readonly Counter<long> _messages;
     private readonly Counter<long> _failures;
     private readonly Counter<long> _shareRewardClaims;
+    private readonly Counter<long> _adRewardClaims;
     private readonly Histogram<double> _roundTripMs;
     private readonly Histogram<double> _scoreMs;
 
@@ -21,6 +22,7 @@ public sealed class TimingServerMetrics : IDisposable
         _messages = _meter.CreateCounter<long>("timing.websocket.messages");
         _failures = _meter.CreateCounter<long>("timing.server.failures");
         _shareRewardClaims = _meter.CreateCounter<long>("timing.share_reward.claims");
+        _adRewardClaims = _meter.CreateCounter<long>("timing.ad_reward.claims");
         _roundTripMs = _meter.CreateHistogram<double>(
             "timing.network.round_trip",
             "ms");
@@ -39,6 +41,9 @@ public sealed class TimingServerMetrics : IDisposable
 
     public void ShareRewardClaim(string status) =>
         _shareRewardClaims.Add(1, new("status", status), new("reward", "rankingTicket"));
+
+    public void AdRewardClaim(string status) =>
+        _adRewardClaims.Add(1, new("status", status), new("reward", "rankingTicket"));
 
     public void RoundCompleted(double scoreMs, double? roundTripMs)
     {

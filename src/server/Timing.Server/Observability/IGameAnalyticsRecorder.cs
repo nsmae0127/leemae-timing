@@ -17,6 +17,8 @@ public interface IGameAnalyticsRecorder
     void RoundEnriched(GameAnalyticsRoundEnrichedRecord record);
 
     void ShareRewardClaim(string dayId, string status);
+
+    void AdRewardClaim(string dayId, string status);
 }
 
 /// <summary>

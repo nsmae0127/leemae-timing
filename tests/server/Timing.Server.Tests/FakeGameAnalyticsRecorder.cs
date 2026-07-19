@@ -17,6 +17,8 @@ public sealed class FakeGameAnalyticsRecorder : IGameAnalyticsRecorder
 
     public ConcurrentQueue<(string DayId, string Status)> ShareRewardClaims { get; } = new();
 
+    public ConcurrentQueue<(string DayId, string Status)> AdRewardClaims { get; } = new();
+
     public void AuthenticationSucceeded(string dayId, string userId) =>
         AuthenticationSuccesses.Enqueue((dayId, userId));
 
@@ -34,4 +36,7 @@ public sealed class FakeGameAnalyticsRecorder : IGameAnalyticsRecorder
 
     public void ShareRewardClaim(string dayId, string status) =>
         ShareRewardClaims.Enqueue((dayId, status));
+
+    public void AdRewardClaim(string dayId, string status) =>
+        AdRewardClaims.Enqueue((dayId, status));
 }

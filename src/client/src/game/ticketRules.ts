@@ -1,8 +1,12 @@
 export const SHARE_TICKET_DAILY_LIMIT = 1;
+export const AD_TICKET_DAILY_LIMIT = 1;
 
-interface ShareTicketEligibility {
+interface TicketRewardEligibility {
   rewardEnabled: boolean;
   remainingTickets: number;
+}
+
+interface ShareTicketEligibility extends TicketRewardEligibility {
   shareBonusTicketsGrantedToday: number;
 }
 
@@ -14,4 +18,18 @@ export function canClaimShareTicketReward({
   return rewardEnabled &&
     remainingTickets === 0 &&
     shareBonusTicketsGrantedToday < SHARE_TICKET_DAILY_LIMIT;
+}
+
+interface AdTicketEligibility extends TicketRewardEligibility {
+  adBonusTicketsGrantedToday: number;
+}
+
+export function canClaimAdTicketReward({
+  rewardEnabled,
+  remainingTickets,
+  adBonusTicketsGrantedToday,
+}: AdTicketEligibility): boolean {
+  return rewardEnabled &&
+    remainingTickets === 0 &&
+    adBonusTicketsGrantedToday < AD_TICKET_DAILY_LIMIT;
 }

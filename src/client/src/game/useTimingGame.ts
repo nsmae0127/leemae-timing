@@ -7,6 +7,14 @@ import {
   shareForTicketReward,
 } from "../bridge/toss";
 import {
+  clearPendingRankingTicketAdRewardClaim,
+  createPendingRankingTicketAdRewardClaim,
+  RankingTicketRewardedAdController,
+  readPendingRankingTicketAdRewardClaim,
+  type RewardedAdRecoveryContext,
+  type RewardedAdStatus,
+} from "../bridge/rewardedAd";
+import {
   resolveServerWebSocketUrl,
   TimingSocket,
   TimingSocketError,
@@ -16,12 +24,18 @@ import {
   hasActiveGimmick,
   messageTypes,
   type BootstrapPayload,
+  type ClaimAdRewardPayload,
   type DailyRankingPointPolicyPayload,
   type LeaderboardPayload,
   type RoundResultPayload,
   type RoundStartedPayload,
   type StageProgressPayload,
 } from "../protocol";
+import {
+  readSoundEnabled,
+  resumeAudioAfterForeground,
+  suspendAudioForBackground,
+} from "../sound/soundEffects";
 import { recordClientTelemetry } from "../telemetry";
 import {
   createFallbackBootstrap,
@@ -51,7 +65,12 @@ import {
   writeStars,
 } from "./clientStateStore";
 import type { Stage, World } from "./stageTypes";
-import { canClaimShareTicketReward, SHARE_TICKET_DAILY_LIMIT } from "./ticketRules";
+import {
+  AD_TICKET_DAILY_LIMIT,
+  canClaimAdTicketReward,
+  canClaimShareTicketReward,
+  SHARE_TICKET_DAILY_LIMIT,
+} from "./ticketRules";
 import { useRoundTimer } from "./useRoundTimer";
 import { useStageCatalog } from "./useStageCatalog";
 import { useTitleCatalog } from "./useTitleCatalog";
@@ -83,6 +102,11 @@ export interface TimingGameModel {
   claimShareTicket: () => Promise<void>;
   canClaimShareTicket: boolean;
   shareTicketClaiming: boolean;
+  claimAdTicket: () => Promise<void>;
+  canClaimAdTicket: boolean;
+  adTicketClaiming: boolean;
+  adTicketStatus: RewardedAdStatus;
+  adTicketRewardPending: boolean;
   gameMode: "ranking" | "story";
   selectedStage: number; // stageId, e.g. 101
   goHome: () => void;
@@ -131,11 +155,17 @@ export function useTimingGame(): TimingGameModel {
   const dayIdRef = useRef<string | undefined>(undefined);
   const authenticatedUserIdRef = useRef<string | undefined>(undefined);
   const rankingReturnStateRef = useRef<RankingReturnState>("HOME");
+  const rewardActionInFlightRef = useRef<"share" | "ad" | undefined>(undefined);
   const shareClaimInFlightRef = useRef(false);
   const shareRewardAbortControllerRef = useRef<AbortController | undefined>(undefined);
+  const rewardedAdControllerRef = useRef<RankingTicketRewardedAdController | undefined>(undefined);
+  const pendingAdRewardClaimRef = useRef<ClaimAdRewardPayload | undefined>(undefined);
+  const adClaimInFlightRef = useRef(false);
+  const adRewardAbortControllerRef = useRef<AbortController | undefined>(undefined);
 
   const [gameMode, setGameMode] = useState<"ranking" | "story">("story");
   const [selectedStage, setSelectedStage] = useState<number>(101); // Default to stage 101
+  const [authenticatedUserId, setAuthenticatedUserId] = useState<string>();
 
   const [activeLeaderboardId, setActiveLeaderboardId] = useState<string>("daily");
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
@@ -149,6 +179,9 @@ export function useTimingGame(): TimingGameModel {
   const [tickets, setTickets] = useState<number>(() => readFallbackTickets());
   const [fallbackShareBonusCount, setFallbackShareBonusCount] = useState(0);
   const [shareTicketClaiming, setShareTicketClaiming] = useState(false);
+  const [adTicketClaiming, setAdTicketClaiming] = useState(false);
+  const [adTicketStatus, setAdTicketStatus] = useState<RewardedAdStatus>("disabled");
+  const [adTicketRewardPending, setAdTicketRewardPending] = useState(false);
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardPayload>(() => {
     return createFallbackLeaderboard("daily", readEquippedTitle(), readPoints());
@@ -169,6 +202,23 @@ export function useTimingGame(): TimingGameModel {
     );
   const dailyRankingPointPolicy = serverBootstrap?.dailyRankingPointPolicy ??
     (isClientFallbackEnabled() ? fallbackBootstrap.dailyRankingPointPolicy : undefined);
+  const adRewardContext = useMemo<RewardedAdRecoveryContext | undefined>(() => {
+    const playerState = serverBootstrap?.playerState;
+    const adGroupId = playerState?.adRewardEnabled === true
+      ? playerState.adRewardAdGroupId?.trim()
+      : undefined;
+    if (!authenticatedUserId || !playerState?.dayId || !adGroupId) return undefined;
+    return {
+      userId: authenticatedUserId,
+      dayId: playerState.dayId,
+      adGroupId,
+    };
+  }, [
+    authenticatedUserId,
+    serverBootstrap?.playerState.adRewardAdGroupId,
+    serverBootstrap?.playerState.adRewardEnabled,
+    serverBootstrap?.playerState.dayId,
+  ]);
   const { elapsedMs, setElapsedMs } = useRoundTimer({
     gameState,
     activeRound,
@@ -296,6 +346,7 @@ export function useTimingGame(): TimingGameModel {
       socket.on(messageTypes.authenticated, payload => {
         if (disposed) return;
         authenticatedUserIdRef.current = payload.userId;
+        setAuthenticatedUserId(payload.userId);
       }),
       socket.on(messageTypes.bootstrap, payload => {
         if (disposed) return;
@@ -408,6 +459,19 @@ export function useTimingGame(): TimingGameModel {
           },
         }));
       }),
+      socket.on(messageTypes.adRewardGranted, payload => {
+        if (disposed) return;
+        setTickets(payload.remainingTickets);
+        updateServerBootstrap(current => ({
+          ...current,
+          playerState: {
+            ...current.playerState,
+            dayId: payload.dayId,
+            remainingTickets: payload.remainingTickets,
+            adBonusTicketsGrantedToday: payload.adBonusTicketsGrantedToday,
+          },
+        }));
+      }),
       socket.on(messageTypes.titleEquipped, payload => {
         if (disposed) return;
         setEquippedTitle(payload.title);
@@ -491,12 +555,66 @@ export function useTimingGame(): TimingGameModel {
       unsubscribers.forEach(unsubscribe => unsubscribe());
       shareRewardAbortControllerRef.current?.abort();
       shareRewardAbortControllerRef.current = undefined;
+      adRewardAbortControllerRef.current?.abort();
+      adRewardAbortControllerRef.current = undefined;
+      rewardActionInFlightRef.current = undefined;
       socket.disconnect();
       if (socketRef.current === socket) socketRef.current = undefined;
       authenticatedUserIdRef.current = undefined;
+      setAuthenticatedUserId(undefined);
       setConnected(false);
     };
   }, [applyRoundResultProgress, applyServerStageProgress, setElapsedMs]);
+
+  useEffect(() => {
+    const grantedToday =
+      (serverBootstrap?.playerState.adBonusTicketsGrantedToday ?? 0) >= AD_TICKET_DAILY_LIMIT;
+    rewardedAdControllerRef.current?.dispose();
+    rewardedAdControllerRef.current = undefined;
+    pendingAdRewardClaimRef.current = undefined;
+    setAdTicketRewardPending(false);
+    setAdTicketStatus("disabled");
+
+    if (!adRewardContext) return;
+    if (grantedToday) {
+      clearPendingRankingTicketAdRewardClaim(adRewardContext);
+      return;
+    }
+
+    const pendingClaim = readPendingRankingTicketAdRewardClaim(adRewardContext);
+    pendingAdRewardClaimRef.current = pendingClaim;
+    setAdTicketRewardPending(Boolean(pendingClaim));
+
+    const controller = new RankingTicketRewardedAdController({
+      adGroupId: adRewardContext.adGroupId,
+      onVerifiedReward: reward => {
+        const claim = createPendingRankingTicketAdRewardClaim(adRewardContext, reward);
+        pendingAdRewardClaimRef.current = claim;
+        setAdTicketRewardPending(true);
+      },
+      onDiagnostic: (phase, diagnosticError) => {
+        recordClientTelemetry("client_error", {
+          code: `rewardedAd.${phase}`,
+          message: diagnosticError instanceof Error
+            ? diagnosticError.message
+            : "unknown rewarded ad error",
+        });
+      },
+    });
+    rewardedAdControllerRef.current = controller;
+    const syncStatus = () => setAdTicketStatus(controller.currentStatus);
+    const unsubscribe = controller.subscribe(syncStatus);
+    syncStatus();
+    if (!pendingClaim) controller.preload();
+
+    return () => {
+      unsubscribe();
+      controller.dispose();
+      if (rewardedAdControllerRef.current === controller) {
+        rewardedAdControllerRef.current = undefined;
+      }
+    };
+  }, [adRewardContext, serverBootstrap?.playerState.adBonusTicketsGrantedToday]);
 
   const loadLeaderboard = useCallback((leaderboardId?: string, overrideTitle?: string) => {
     const id = leaderboardId ?? activeLeaderboardId;
@@ -652,7 +770,7 @@ export function useTimingGame(): TimingGameModel {
   }, []);
 
   const claimShareTicket = useCallback(async () => {
-    if (shareClaimInFlightRef.current) return;
+    if (shareClaimInFlightRef.current || rewardActionInFlightRef.current) return;
 
     setError(undefined);
 
@@ -689,6 +807,7 @@ export function useTimingGame(): TimingGameModel {
     }
 
     shareClaimInFlightRef.current = true;
+    rewardActionInFlightRef.current = "share";
     setShareTicketClaiming(true);
     const shareAbortController = new AbortController();
     shareRewardAbortControllerRef.current = shareAbortController;
@@ -697,7 +816,10 @@ export function useTimingGame(): TimingGameModel {
       const claim = readPendingContactsViralRewardClaim(rewardContext) ??
         await shareForTicketReward(rewardContext, shareAbortController.signal);
       if (connected && socket) {
-        await socket.claimShareReward(claim);
+        await socket.claimShareRewardWhenConnected(claim, {
+          timeoutMs: 20_000,
+          signal: shareAbortController.signal,
+        });
         clearPendingContactsViralRewardClaim(rewardContext);
         return;
       }
@@ -727,6 +849,9 @@ export function useTimingGame(): TimingGameModel {
         shareRewardAbortControllerRef.current = undefined;
       }
       shareClaimInFlightRef.current = false;
+      if (rewardActionInFlightRef.current === "share") {
+        rewardActionInFlightRef.current = undefined;
+      }
       setShareTicketClaiming(false);
     }
   }, [
@@ -735,6 +860,135 @@ export function useTimingGame(): TimingGameModel {
     connected,
     shareRewardAvailable,
     tickets,
+  ]);
+
+  const claimAdTicket = useCallback(async () => {
+    if (adClaimInFlightRef.current || rewardActionInFlightRef.current) return;
+
+    setError(undefined);
+    if (!adRewardContext) {
+      setError("광고 보상은 아직 준비되지 않았어요.");
+      return;
+    }
+
+    if (bootstrap.playerState.remainingTickets > 0) {
+      setError("남은 티켓을 모두 사용한 뒤 광고 보상을 받을 수 있어요.");
+      return;
+    }
+
+    if (
+      (bootstrap.playerState.adBonusTicketsGrantedToday ?? 0) >= AD_TICKET_DAILY_LIMIT
+    ) {
+      clearPendingRankingTicketAdRewardClaim(adRewardContext);
+      pendingAdRewardClaimRef.current = undefined;
+      setAdTicketRewardPending(false);
+      setError("오늘의 광고 티켓은 이미 받았어요. 내일 다시 받을 수 있어요.");
+      return;
+    }
+
+    const socket = socketRef.current;
+    if (!socket) {
+      setError("서버 연결 후 이용할 수 있어요.");
+      return;
+    }
+
+    adClaimInFlightRef.current = true;
+    rewardActionInFlightRef.current = "ad";
+    setAdTicketClaiming(true);
+    const adAbortController = new AbortController();
+    adRewardAbortControllerRef.current = adAbortController;
+
+    try {
+      let claim = pendingAdRewardClaimRef.current ??
+        readPendingRankingTicketAdRewardClaim(adRewardContext);
+
+      if (!claim) {
+        const controller = rewardedAdControllerRef.current;
+        if (!controller || controller.currentStatus === "disabled") {
+          setError("현재 기기에서는 광고를 불러올 수 없어요.");
+          return;
+        }
+        if (controller.currentStatus === "idle") {
+          controller.preload();
+          setError("광고를 준비하고 있어요. 잠시 후 다시 눌러 주세요.");
+          return;
+        }
+        if (controller.currentStatus === "loading") {
+          setError("광고를 준비하고 있어요. 잠시만 기다려 주세요.");
+          return;
+        }
+        if (controller.currentStatus !== "ready") {
+          setError("광고 화면이 닫힌 뒤 다시 시도해 주세요.");
+          return;
+        }
+
+        try {
+          await suspendAudioForBackground();
+        } catch {
+          // Audio lifecycle failures must not block an explicitly requested ad.
+        }
+        let showResult: Awaited<ReturnType<RankingTicketRewardedAdController["showIfReady"]>>;
+        const showPromise = controller.showIfReady();
+        const nativeLifecycle = controller.waitForNativeLifecycle();
+        void nativeLifecycle.then(async () => {
+          if (document.visibilityState !== "visible") return;
+          try {
+            await resumeAudioAfterForeground(readSoundEnabled());
+          } catch {
+            // The next user gesture can unlock audio again if the WebView denied resume.
+          }
+        });
+        showResult = await showPromise;
+
+        claim = pendingAdRewardClaimRef.current ??
+          readPendingRankingTicketAdRewardClaim(adRewardContext);
+        if (!claim) {
+          controller.preload();
+          if (showResult === "dismissed") {
+            setError("광고 시청을 완료하면 티켓을 받을 수 있어요.");
+          } else if (showResult === "failed") {
+            setError("광고를 재생하지 못했어요. 잠시 후 다시 시도해 주세요.");
+          } else {
+            setError("광고 보상을 확인하지 못했어요. 다시 시도해 주세요.");
+          }
+          return;
+        }
+      }
+
+      await socket.claimAdRewardWhenConnected(claim, {
+        timeoutMs: 20_000,
+        signal: adAbortController.signal,
+      });
+      clearPendingRankingTicketAdRewardClaim(adRewardContext);
+      pendingAdRewardClaimRef.current = undefined;
+      setAdTicketRewardPending(false);
+    } catch (claimError) {
+      if (
+        claimError instanceof TimingSocketError &&
+        (
+          claimError.code === "adBonusLimitReached" ||
+          claimError.code === "invalidAdRewardClaim"
+        )
+      ) {
+        clearPendingRankingTicketAdRewardClaim(adRewardContext);
+        pendingAdRewardClaimRef.current = undefined;
+        setAdTicketRewardPending(false);
+      }
+      setError(getAdRewardErrorMessage(claimError));
+    } finally {
+      if (adRewardAbortControllerRef.current === adAbortController) {
+        adRewardAbortControllerRef.current = undefined;
+      }
+      adClaimInFlightRef.current = false;
+      if (rewardActionInFlightRef.current === "ad") {
+        rewardActionInFlightRef.current = undefined;
+      }
+      setAdTicketClaiming(false);
+    }
+  }, [
+    adRewardContext,
+    bootstrap.playerState.adBonusTicketsGrantedToday,
+    bootstrap.playerState.remainingTickets,
   ]);
 
   const goHome = useCallback(() => {
@@ -808,6 +1062,15 @@ export function useTimingGame(): TimingGameModel {
     remainingTickets: bootstrap.playerState.remainingTickets,
     shareBonusTicketsGrantedToday: bootstrap.playerState.shareBonusTicketsGrantedToday,
   });
+  const canClaimAdTicket = canClaimAdTicketReward({
+    rewardEnabled: Boolean(
+      adRewardContext &&
+      (adTicketRewardPending || adTicketStatus !== "disabled"),
+    ),
+    remainingTickets: bootstrap.playerState.remainingTickets,
+    adBonusTicketsGrantedToday:
+      bootstrap.playerState.adBonusTicketsGrantedToday ?? 0,
+  });
 
   return {
     gameState,
@@ -834,6 +1097,11 @@ export function useTimingGame(): TimingGameModel {
     claimShareTicket,
     canClaimShareTicket,
     shareTicketClaiming,
+    claimAdTicket,
+    canClaimAdTicket,
+    adTicketClaiming,
+    adTicketStatus,
+    adTicketRewardPending,
     gameMode,
     selectedStage,
     goHome,
@@ -884,4 +1152,22 @@ function getShareRewardErrorMessage(error: unknown): string {
   }
 
   return error instanceof Error ? error.message : "공유 보상을 처리하지 못했습니다.";
+}
+
+function getAdRewardErrorMessage(error: unknown): string {
+  if (error instanceof TimingSocketError) {
+    switch (error.code) {
+      case "adBonusLimitReached":
+        return "오늘의 광고 티켓은 이미 받았어요. 내일 다시 받을 수 있어요.";
+      case "adRequiresNoTickets":
+        return "남은 티켓을 모두 사용한 뒤 광고 보상을 받을 수 있어요.";
+      case "invalidAdRewardClaim":
+        return "광고 완료를 확인하지 못했어요. 다시 시도해 주세요.";
+      case "adRewardClaimTimeout":
+      case "connectionClosed":
+        return "광고 보상은 저장했어요. 서버 연결 후 버튼을 다시 눌러 받아 주세요.";
+    }
+  }
+
+  return error instanceof Error ? error.message : "광고 보상을 처리하지 못했습니다.";
 }

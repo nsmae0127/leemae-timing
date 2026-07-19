@@ -91,6 +91,119 @@ public sealed class PlayTicketFlowTests
     }
 
     [Fact]
+    public async Task AdRewardRequiresExhaustionAndIsIdempotent()
+    {
+        var repository = new FakePlayTicketRepository();
+        var beforeExhaustion = await repository.GrantAdBonusAsync(
+            "player",
+            "20260622",
+            "ad-operation-1",
+            CancellationToken.None);
+
+        for (var index = 0; index < 5; index++)
+        {
+            _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
+        }
+
+        var granted = await repository.GrantAdBonusAsync(
+            "player",
+            "20260622",
+            "ad-operation-1",
+            CancellationToken.None);
+        var duplicate = await repository.GrantAdBonusAsync(
+            "player",
+            "20260622",
+            "ad-operation-1",
+            CancellationToken.None);
+        var adAttempt = await repository.ConsumeAsync(
+            "player",
+            "20260622",
+            CancellationToken.None);
+        var secondAd = await repository.GrantAdBonusAsync(
+            "player",
+            "20260622",
+            "ad-operation-2",
+            CancellationToken.None);
+
+        Assert.Equal(AdTicketGrantStatus.TicketsRemaining, beforeExhaustion.Status);
+        Assert.Equal(AdTicketGrantStatus.Granted, granted.Status);
+        Assert.Equal(1, granted.RemainingTickets);
+        Assert.Equal(1, granted.AdBonusTicketsGrantedToday);
+        Assert.Equal(AdTicketGrantStatus.AlreadyClaimed, duplicate.Status);
+        Assert.True(adAttempt.IsRankedAttempt);
+        Assert.Equal(AdTicketGrantStatus.DailyLimitReached, secondAd.Status);
+    }
+
+    [Fact]
+    public async Task ShareAndAdRewardsHaveIndependentDailyLimits()
+    {
+        var repository = new FakePlayTicketRepository();
+        for (var index = 0; index < 5; index++)
+        {
+            _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
+        }
+
+        var share = await repository.GrantShareBonusAsync(
+            "player",
+            "20260622",
+            "share-operation-1",
+            CancellationToken.None);
+        _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
+        var ad = await repository.GrantAdBonusAsync(
+            "player",
+            "20260622",
+            "ad-operation-1",
+            CancellationToken.None);
+        _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
+
+        var secondShare = await repository.GrantShareBonusAsync(
+            "player",
+            "20260622",
+            "share-operation-2",
+            CancellationToken.None);
+        var secondAd = await repository.GrantAdBonusAsync(
+            "player",
+            "20260622",
+            "ad-operation-2",
+            CancellationToken.None);
+        var state = await repository.GetStateAsync(
+            "player",
+            "20260622",
+            CancellationToken.None);
+
+        Assert.Equal(ShareTicketGrantStatus.Granted, share.Status);
+        Assert.Equal(AdTicketGrantStatus.Granted, ad.Status);
+        Assert.Equal(ShareTicketGrantStatus.DailyLimitReached, secondShare.Status);
+        Assert.Equal(AdTicketGrantStatus.DailyLimitReached, secondAd.Status);
+        Assert.Equal(1, state.ShareBonusTicketsGrantedToday);
+        Assert.Equal(1, state.AdBonusTicketsGrantedToday);
+    }
+
+    [Fact]
+    public async Task ConcurrentAdClaimsGrantExactlyOneTicket()
+    {
+        var repository = new InMemoryPlayTicketRepository(Options.Create(new PlayTicketOptions
+        {
+            DailyBaseTickets = 1,
+            MaximumShareBonusTickets = 1,
+            MaximumAdBonusTickets = 1,
+        }));
+        _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
+
+        var grants = await Task.WhenAll(Enumerable.Range(0, 20).Select(index =>
+            repository.GrantAdBonusAsync(
+                "player",
+                "20260622",
+                $"ad-operation-{index}",
+                CancellationToken.None)));
+        var state = await repository.GetStateAsync("player", "20260622", CancellationToken.None);
+
+        Assert.Single(grants, grant => grant.Status == AdTicketGrantStatus.Granted);
+        Assert.Equal(1, state.RemainingTickets);
+        Assert.Equal(1, state.AdBonusTicketsGrantedToday);
+    }
+
+    [Fact]
     public async Task StarMilestoneRewardsAreGrantedOnceWhenThresholdsAreReached()
     {
         var repository = new FakePlayTicketRepository();

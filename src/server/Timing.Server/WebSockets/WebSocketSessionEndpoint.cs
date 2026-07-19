@@ -24,8 +24,10 @@ public sealed class WebSocketSessionEndpoint(
     LeaderboardPayloadFactory leaderboardPayloadFactory,
     IPlayTicketRepository ticketRepository,
     IShareRewardVerifier shareRewardVerifier,
+    IAdRewardVerifier adRewardVerifier,
     IOptions<PlayTicketOptions> ticketOptions,
     IOptions<ContactsViralRewardOptions> contactsViralRewardOptions,
+    IOptions<AdRewardOptions> adRewardOptions,
     GameCalendar gameCalendar,
     TimingTierEvaluator tierEvaluator,
     IActivePlayerRoundLeaseStore activeRoundLeaseStore,
@@ -951,6 +953,11 @@ public sealed class WebSocketSessionEndpoint(
                             DailyBaseTickets = ticketOptions.Value.DailyBaseTickets,
                             ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
                             ShareRewardEnabled = contactsViralRewardOptions.Value.Enabled,
+                            AdBonusTicketsGrantedToday = ticketState.AdBonusTicketsGrantedToday,
+                            AdRewardEnabled = adRewardOptions.Value.IsEnabled,
+                            AdRewardAdGroupId = adRewardOptions.Value.IsEnabled
+                                ? adRewardOptions.Value.AdGroupId
+                                : null,
                             RankedAttemptsRemaining = ticketState.RankedAttemptsRemaining,
                             SeasonId = calendar.SeasonId,
                             SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
@@ -1169,6 +1176,11 @@ public sealed class WebSocketSessionEndpoint(
                         DailyBaseTickets = ticketOptions.Value.DailyBaseTickets,
                         ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
                         ShareRewardEnabled = contactsViralRewardOptions.Value.Enabled,
+                        AdBonusTicketsGrantedToday = ticketState.AdBonusTicketsGrantedToday,
+                        AdRewardEnabled = adRewardOptions.Value.IsEnabled,
+                        AdRewardAdGroupId = adRewardOptions.Value.IsEnabled
+                            ? adRewardOptions.Value.AdGroupId
+                            : null,
                         RankedAttemptsRemaining = ticketState.RankedAttemptsRemaining,
                         SeasonId = calendar.SeasonId,
                         SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
@@ -1416,6 +1428,119 @@ public sealed class WebSocketSessionEndpoint(
                         DayId = calendar.DayId,
                         RemainingTickets = grant.RemainingTickets,
                         ShareBonusTicketsGrantedToday = grant.ShareBonusTicketsGrantedToday,
+                    },
+                }, cancellationToken);
+                continue;
+            }
+
+            if (messageKind == ProtocolMessageKind.ClaimAdReward)
+            {
+                ProtocolEnvelope<ClaimAdRewardPayload>? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<ProtocolEnvelope<ClaimAdRewardPayload>>(json.Span, jsonOptions);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request?.Payload is null)
+                {
+                    await CloseIfNeededAsync(
+                        socket,
+                        (WebSocketCloseStatus)ProtocolCloseStatus.InvalidMessage,
+                        "Invalid ad reward message");
+                    return;
+                }
+
+                var calendar = gameCalendar.GetCurrent();
+                var verification = await adRewardVerifier.VerifyAsync(
+                    userId,
+                    calendar.DayId,
+                    request.Payload,
+                    cancellationToken);
+                if (!verification.Succeeded || verification.OperationId is null)
+                {
+                    var status = adRewardOptions.Value.IsEnabled ? "rejected" : "disabled";
+                    metrics.AdRewardClaim(status);
+                    gameAnalytics.AdRewardClaim(calendar.DayId, status);
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.InvalidAdRewardClaim,
+                        "The ad reward claim is invalid.",
+                        cancellationToken);
+                    continue;
+                }
+
+                AdTicketGrant grant;
+                try
+                {
+                    grant = await ticketRepository.GrantAdBonusAsync(
+                        userId,
+                        calendar.DayId,
+                        verification.OperationId,
+                        cancellationToken);
+                }
+                catch (PlayTicketStoreUnavailableException exception)
+                {
+                    logger.LogWarning(exception, "Ad ticket grant failed for user {UserId}", userId);
+                    await SendErrorAsync(
+                        socket,
+                        metadata.RequestId,
+                        ProtocolErrorCodes.TicketsUnavailable,
+                        "Play tickets are temporarily unavailable.",
+                        cancellationToken);
+                    continue;
+                }
+
+                if (grant.Status == AdTicketGrantStatus.AlreadyClaimed)
+                {
+                    metrics.AdRewardClaim("idempotent");
+                    gameAnalytics.AdRewardClaim(calendar.DayId, "idempotent");
+                    await SendAsync(socket, new ProtocolEnvelope<AdRewardGrantedPayload>
+                    {
+                        Type = MessageTypes.AdRewardGranted,
+                        RequestId = metadata.RequestId,
+                        SentAtUnixMs = GetUnixTimeMilliseconds(),
+                        Payload = new AdRewardGrantedPayload
+                        {
+                            DayId = calendar.DayId,
+                            RemainingTickets = grant.RemainingTickets,
+                            AdBonusTicketsGrantedToday = grant.AdBonusTicketsGrantedToday,
+                        },
+                    }, cancellationToken);
+                    continue;
+                }
+
+                if (grant.Status != AdTicketGrantStatus.Granted)
+                {
+                    metrics.AdRewardClaim(grant.Status.ToString());
+                    gameAnalytics.AdRewardClaim(calendar.DayId, grant.Status.ToString());
+                    var (code, message) = grant.Status switch
+                    {
+                        AdTicketGrantStatus.TicketsRemaining =>
+                            (ProtocolErrorCodes.AdRequiresNoTickets, "Use all remaining tickets before claiming an ad reward."),
+                        _ =>
+                            (ProtocolErrorCodes.AdBonusLimitReached, "The daily ad ticket limit was reached."),
+                    };
+                    await SendErrorAsync(socket, metadata.RequestId, code, message, cancellationToken);
+                    continue;
+                }
+
+                metrics.AdRewardClaim("granted");
+                gameAnalytics.AdRewardClaim(calendar.DayId, "granted");
+                await SendAsync(socket, new ProtocolEnvelope<AdRewardGrantedPayload>
+                {
+                    Type = MessageTypes.AdRewardGranted,
+                    RequestId = metadata.RequestId,
+                    SentAtUnixMs = GetUnixTimeMilliseconds(),
+                    Payload = new AdRewardGrantedPayload
+                    {
+                        DayId = calendar.DayId,
+                        RemainingTickets = grant.RemainingTickets,
+                        AdBonusTicketsGrantedToday = grant.AdBonusTicketsGrantedToday,
                     },
                 }, cancellationToken);
                 continue;

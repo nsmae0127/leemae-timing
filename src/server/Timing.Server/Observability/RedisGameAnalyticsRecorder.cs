@@ -266,6 +266,31 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
         }
     }
 
+    public void AdRewardClaim(string dayId, string status)
+    {
+        if (!_options.Enabled)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!TryNormalizeDayId(dayId, out var normalizedDayId))
+            {
+                _metrics.QueueDropped("invalid");
+                return;
+            }
+
+            Enqueue(new AdRewardClaimEvent(
+                normalizedDayId,
+                NormalizeAdRewardStatus(status)));
+        }
+        catch (Exception)
+        {
+            _metrics.QueueDropped("invalid");
+        }
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!_options.Enabled)
@@ -368,6 +393,7 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
             RoundCompletedEvent => "round_completed",
             RoundEnrichedEvent => "round_enriched",
             ShareRewardClaimEvent => "share_reward",
+            AdRewardClaimEvent => "ad_reward",
             _ => "unknown",
         };
         _metrics.QueueDropped(reason, eventKind: eventKind);
@@ -562,6 +588,9 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
 
                 case ShareRewardClaimEvent share:
                     day.Increment($"ticket.share.{share.Status}");
+                    break;
+                case AdRewardClaimEvent ad:
+                    day.Increment($"ticket.ad.{ad.Status}");
                     break;
             }
 
@@ -776,6 +805,19 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
             _ => "other",
         };
 
+    internal static string NormalizeAdRewardStatus(string? status) =>
+        status?.Trim().ToLowerInvariant() switch
+        {
+            "granted" => "granted",
+            "rejected" => "rejected",
+            "idempotent" => "idempotent",
+            "alreadyclaimed" => "already_claimed",
+            "ticketsremaining" => "tickets_remaining",
+            "dailylimitreached" => "daily_limit_reached",
+            "disabled" => "disabled",
+            _ => "other",
+        };
+
     internal static string ResolveScoreBucket(double scoreMs) =>
         scoreMs <= 10 ? "le_10" :
         scoreMs <= 50 ? "gt_10_le_50" :
@@ -841,6 +883,10 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
         bool StarMilestoneTicketGranted) : AnalyticsEvent(DayId);
 
     private sealed record ShareRewardClaimEvent(
+        string DayId,
+        string Status) : AnalyticsEvent(DayId);
+
+    private sealed record AdRewardClaimEvent(
         string DayId,
         string Status) : AnalyticsEvent(DayId);
 

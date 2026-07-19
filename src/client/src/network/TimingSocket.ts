@@ -3,6 +3,7 @@ import {
   parseServerMessageEnvelope,
   protocolVersion,
   type AuthenticatedPayload,
+  type ClaimAdRewardPayload,
   type ClaimShareRewardPayload,
   type ErrorPayload,
   type HelloPayload,
@@ -38,6 +39,13 @@ export interface TimingSocketOptions {
   reconnectJitterRatio?: number;
   random?: () => number;
 }
+
+export interface ShareRewardClaimOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+export type AdRewardClaimOptions = ShareRewardClaimOptions;
 
 interface ResolvedTimingSocketOptions {
   authenticationTimeoutMs: number;
@@ -81,6 +89,8 @@ const defaultOptions: ResolvedTimingSocketOptions = {
 };
 
 const terminalCloseCodes = new Set([4400, 4401, 4403, 4409]);
+const defaultShareRewardClaimTimeoutMs = 20_000;
+const defaultAdRewardClaimTimeoutMs = 20_000;
 
 export class TimingSocket {
   private socket?: WebSocket;
@@ -242,6 +252,83 @@ export class TimingSocket {
       claim,
       messageTypes.shareRewardGranted,
     );
+  }
+
+  claimAdReward(claim: ClaimAdRewardPayload): Promise<ServerMessagePayloads["adRewardGranted"]> {
+    return this.request(
+      messageTypes.claimAdReward,
+      claim,
+      messageTypes.adRewardGranted,
+    );
+  }
+
+  async claimShareRewardWhenConnected(
+    claim: ClaimShareRewardPayload,
+    options: ShareRewardClaimOptions = {},
+  ): Promise<ServerMessagePayloads["shareRewardGranted"]> {
+    const timeoutMs = Math.max(1, options.timeoutMs ?? defaultShareRewardClaimTimeoutMs);
+    const deadlineUnixMs = Date.now() + timeoutMs;
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await this.waitForConnected(deadlineUnixMs, options.signal);
+      throwIfAborted(options.signal);
+
+      const remainingMs = deadlineUnixMs - Date.now();
+      if (remainingMs <= 0) throw createShareRewardClaimTimeoutError();
+
+      try {
+        return await this.request(
+          messageTypes.claimShareReward,
+          claim,
+          messageTypes.shareRewardGranted,
+          Math.min(this.options.requestTimeoutMs, remainingMs),
+        );
+      } catch (error) {
+        if (!(error instanceof TimingSocketError) || !error.retryable || attempt > 0) {
+          throw error;
+        }
+        if (Date.now() >= deadlineUnixMs) throw createShareRewardClaimTimeoutError();
+      }
+    }
+
+    throw createShareRewardClaimTimeoutError();
+  }
+
+  async claimAdRewardWhenConnected(
+    claim: ClaimAdRewardPayload,
+    options: AdRewardClaimOptions = {},
+  ): Promise<ServerMessagePayloads["adRewardGranted"]> {
+    const timeoutMs = Math.max(1, options.timeoutMs ?? defaultAdRewardClaimTimeoutMs);
+    const deadlineUnixMs = Date.now() + timeoutMs;
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await this.waitForConnected(
+        deadlineUnixMs,
+        options.signal,
+        createAdRewardClaimTimeoutError,
+        createAdRewardClaimAbortError,
+      );
+      throwIfAborted(options.signal, createAdRewardClaimAbortError);
+
+      const remainingMs = deadlineUnixMs - Date.now();
+      if (remainingMs <= 0) throw createAdRewardClaimTimeoutError();
+
+      try {
+        return await this.request(
+          messageTypes.claimAdReward,
+          claim,
+          messageTypes.adRewardGranted,
+          Math.min(this.options.requestTimeoutMs, remainingMs),
+        );
+      } catch (error) {
+        if (!(error instanceof TimingSocketError) || !error.retryable || attempt > 0) {
+          throw error;
+        }
+        if (Date.now() >= deadlineUnixMs) throw createAdRewardClaimTimeoutError();
+      }
+    }
+
+    throw createAdRewardClaimTimeoutError();
   }
 
   equipTitle(achievementId: string): Promise<ServerMessagePayloads["titleEquipped"]> {
@@ -679,6 +766,69 @@ export class TimingSocket {
     this.pendingRequests.clear();
   }
 
+  private waitForConnected(
+    deadlineUnixMs: number,
+    signal?: AbortSignal,
+    createTimeoutError: () => TimingSocketError = createShareRewardClaimTimeoutError,
+    createSignalAbortError: () => TimingSocketError = createAbortError,
+  ): Promise<void> {
+    if (signal?.aborted) return Promise.reject(createSignalAbortError());
+    if (this.isTransportConnected()) return Promise.resolve();
+
+    const remainingMs = deadlineUnixMs - Date.now();
+    if (remainingMs <= 0) return Promise.reject(createTimeoutError());
+
+    return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      let unsubscribe: (() => void) | undefined;
+
+      const cleanup = () => {
+        clearTimeout(timeout);
+        unsubscribe?.();
+        signal?.removeEventListener("abort", handleAbort);
+      };
+      const settleResolve = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+      const settleReject = (error: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      };
+      const handleAbort = () => settleReject(createSignalAbortError());
+      const timeout = setTimeout(
+        () => settleReject(createTimeoutError()),
+        remainingMs,
+      );
+
+      signal?.addEventListener("abort", handleAbort, { once: true });
+      const removeConnectionListener = this.onConnectionState(snapshot => {
+        if (snapshot.state === "connected" && this.isTransportConnected()) {
+          settleResolve();
+          return;
+        }
+        if (snapshot.state === "offline" && !this.shouldReconnect) {
+          settleReject(new TimingSocketError(
+            "서버 연결이 종료되었습니다.",
+            "connectionClosed",
+            false,
+          ));
+        }
+      });
+      unsubscribe = removeConnectionListener;
+      if (settled) removeConnectionListener();
+    });
+  }
+
+  private isTransportConnected(): boolean {
+    return this.connectionStateValue === "connected" &&
+      this.socket?.readyState === WebSocket.OPEN;
+  }
+
   private setConnectionState(state: TimingSocketConnectionState): void {
     if (this.connectionStateValue === state) return;
     this.connectionStateValue = state;
@@ -893,6 +1043,45 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, timeoutError: Er
       },
     );
   });
+}
+
+function createShareRewardClaimTimeoutError(): TimingSocketError {
+  return new TimingSocketError(
+    "서버 재연결 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.",
+    "shareRewardClaimTimeout",
+    true,
+  );
+}
+
+function createAbortError(): TimingSocketError {
+  return new TimingSocketError(
+    "공유 보상 처리가 취소되었습니다.",
+    "shareRewardClaimAborted",
+    true,
+  );
+}
+
+function createAdRewardClaimTimeoutError(): TimingSocketError {
+  return new TimingSocketError(
+    "서버 재연결 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.",
+    "adRewardClaimTimeout",
+    true,
+  );
+}
+
+function createAdRewardClaimAbortError(): TimingSocketError {
+  return new TimingSocketError(
+    "광고 보상 처리가 취소되었습니다.",
+    "adRewardClaimAborted",
+    true,
+  );
+}
+
+function throwIfAborted(
+  signal?: AbortSignal,
+  createError: () => TimingSocketError = createAbortError,
+): void {
+  if (signal?.aborted) throw createError();
 }
 
 export type { AuthenticatedPayload, ErrorPayload };

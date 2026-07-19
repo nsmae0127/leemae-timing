@@ -240,11 +240,17 @@ if isinstance(share_reward, bool):
 else:
     share_reward_text = "unavailable"
 
-print(status, release_id, dependency, share_reward_text, sep="\t")
+ad_reward = payload.get("adRewardEnabled")
+if isinstance(ad_reward, bool):
+    ad_reward_text = str(ad_reward).lower()
+else:
+    ad_reward_text = "unavailable"
+
+print(status, release_id, dependency, share_reward_text, ad_reward_text, sep="\t")
 PYTHON
 )"
-IFS=$'\t' read -r readiness_status release_id readiness_dependency share_reward_enabled \
-  <<< "${readiness_fields:-unavailable	unavailable	unavailable	unavailable}"
+IFS=$'\t' read -r readiness_status release_id readiness_dependency share_reward_enabled ad_reward_enabled \
+  <<< "${readiness_fields:-unavailable	unavailable	unavailable	unavailable	unavailable}"
 unset readiness_body readiness_fields
 
 printf 'readiness_http_status=%s\n' "$readiness_http_status"
@@ -252,6 +258,7 @@ printf 'readiness_status=%s\n' "${readiness_status:-unavailable}"
 printf 'release_id=%s\n' "${release_id:-unavailable}"
 printf 'readiness_dependency=%s\n' "${readiness_dependency:-unavailable}"
 printf 'share_reward_enabled=%s\n' "${share_reward_enabled:-unavailable}"
+printf 'ad_reward_enabled=%s\n' "${ad_reward_enabled:-unavailable}"
 
 trim_whitespace() {
   trimmed_value="$1"

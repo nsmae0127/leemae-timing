@@ -41,15 +41,19 @@ public sealed class TestApplicationFactory(
     IStageProgressRepository? stageProgressRepository = null,
     IClientAuthenticator? clientAuthenticator = null,
     IShareRewardVerifier? shareRewardVerifier = null,
+    IAdRewardVerifier? adRewardVerifier = null,
     string authenticationMode = AuthenticationOptions.DevelopmentMode,
     string? mtlsCertificatePath = null,
     string? mtlsPrivateKeyPath = null,
     bool contactsViralRewardEnabled = false,
-    IGameAnalyticsRecorder? gameAnalyticsRecorder = null) : WebApplicationFactory<Program>
+    string? adRewardAdGroupId = null,
+    IGameAnalyticsRecorder? gameAnalyticsRecorder = null,
+    string environmentName = "Development",
+    IReadOnlyDictionary<string, string?>? configurationOverrides = null) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
+        builder.UseEnvironment(environmentName);
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -63,6 +67,9 @@ public sealed class TestApplicationFactory(
                     "5cf78f1c-d0ab-45c3-a9b4-60b1069defdd",
                 ["ContactsViralReward:RewardAmount"] = "1",
                 ["ContactsViralReward:RewardUnit"] = "랭킹 티켓",
+                ["AdReward:AdGroupId"] = adRewardAdGroupId ?? string.Empty,
+                ["AdReward:RewardAmount"] = "1",
+                ["AdReward:RewardUnit"] = "랭킹전 티켓",
                 ["GameAnalytics:Enabled"] = "false",
                 ["WebSocket:AuthenticationTimeoutMs"] = authenticationTimeoutMs.ToString(),
                 ["WebSocket:MaximumMessageBytes"] = maximumMessageBytes.ToString(),
@@ -82,6 +89,10 @@ public sealed class TestApplicationFactory(
                 ["TimingGame:MaximumLatencyCompensationMs"] =
                     maximumLatencyCompensationMs.ToString(System.Globalization.CultureInfo.InvariantCulture),
             });
+            if (configurationOverrides is not null)
+            {
+                configuration.AddInMemoryCollection(configurationOverrides);
+            }
         });
 
         builder.ConfigureTestServices(services =>
@@ -112,6 +123,12 @@ public sealed class TestApplicationFactory(
             {
                 services.RemoveAll<IShareRewardVerifier>();
                 services.AddSingleton(shareRewardVerifier);
+            }
+
+            if (adRewardVerifier is not null)
+            {
+                services.RemoveAll<IAdRewardVerifier>();
+                services.AddSingleton(adRewardVerifier);
             }
 
             if (gameAnalyticsRecorder is not null)

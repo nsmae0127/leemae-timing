@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  AD_TICKET_DAILY_LIMIT,
+  canClaimAdTicketReward,
   canClaimShareTicketReward,
   SHARE_TICKET_DAILY_LIMIT,
 } from "../../src/client/src/game/ticketRules";
@@ -31,6 +33,37 @@ describe("share ticket reward eligibility", () => {
       rewardEnabled: false,
       remainingTickets: 0,
       shareBonusTicketsGrantedToday: 0,
+    })).toBe(false);
+  });
+});
+
+describe("rewarded-ad ticket eligibility", () => {
+  it("allows one independently limited claim only at zero tickets", () => {
+    expect(AD_TICKET_DAILY_LIMIT).toBe(1);
+    expect(canClaimAdTicketReward({
+      rewardEnabled: true,
+      remainingTickets: 0,
+      adBonusTicketsGrantedToday: 0,
+    })).toBe(true);
+
+    expect(canClaimAdTicketReward({
+      rewardEnabled: true,
+      remainingTickets: 1,
+      adBonusTicketsGrantedToday: 0,
+    })).toBe(false);
+  });
+
+  it("blocks disabled rewards and a second ad claim", () => {
+    expect(canClaimAdTicketReward({
+      rewardEnabled: false,
+      remainingTickets: 0,
+      adBonusTicketsGrantedToday: 0,
+    })).toBe(false);
+
+    expect(canClaimAdTicketReward({
+      rewardEnabled: true,
+      remainingTickets: 0,
+      adBonusTicketsGrantedToday: 1,
     })).toBe(false);
   });
 });

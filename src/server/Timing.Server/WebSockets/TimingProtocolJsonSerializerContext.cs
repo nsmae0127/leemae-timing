@@ -29,5 +29,7 @@ namespace Timing.Server.WebSockets;
 [JsonSerializable(typeof(ProtocolEnvelope<TitleEquippedPayload>))]
 [JsonSerializable(typeof(ProtocolEnvelope<ClaimShareRewardPayload>))]
 [JsonSerializable(typeof(ProtocolEnvelope<ShareRewardGrantedPayload>))]
+[JsonSerializable(typeof(ProtocolEnvelope<ClaimAdRewardPayload>))]
+[JsonSerializable(typeof(ProtocolEnvelope<AdRewardGrantedPayload>))]
 [JsonSerializable(typeof(ProtocolEnvelope<ErrorPayload>))]
 internal sealed partial class TimingProtocolJsonSerializerContext : JsonSerializerContext;

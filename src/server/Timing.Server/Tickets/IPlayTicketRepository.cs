@@ -18,6 +18,12 @@ public interface IPlayTicketRepository
         string receiptId,
         CancellationToken cancellationToken);
 
+    Task<AdTicketGrant> GrantAdBonusAsync(
+        string userId,
+        string dayId,
+        string receiptId,
+        CancellationToken cancellationToken);
+
     Task<StageStarMilestoneTicketGrant> GrantStageStarMilestoneBonusAsync(
         string userId,
         string dayId,
@@ -29,6 +35,7 @@ public interface IPlayTicketRepository
 public sealed record PlayTicketState(
     int RemainingTickets,
     int ShareBonusTicketsGrantedToday,
+    int AdBonusTicketsGrantedToday,
     int RankedAttemptsRemaining = 0);
 
 public sealed record PlayTicketConsumption(
@@ -48,6 +55,19 @@ public sealed record ShareTicketGrant(
     ShareTicketGrantStatus Status,
     int RemainingTickets,
     int ShareBonusTicketsGrantedToday);
+
+public enum AdTicketGrantStatus
+{
+    Granted,
+    AlreadyClaimed,
+    TicketsRemaining,
+    DailyLimitReached,
+}
+
+public sealed record AdTicketGrant(
+    AdTicketGrantStatus Status,
+    int RemainingTickets,
+    int AdBonusTicketsGrantedToday);
 
 public enum StageStarMilestoneTicketGrantStatus
 {
