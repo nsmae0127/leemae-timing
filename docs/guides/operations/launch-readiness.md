@@ -131,16 +131,31 @@ drift is observed.
 ### Version 1.1.0 client candidate evidence
 
 `leemae-timing.prod-20260719-01.ait` is superseded because it intentionally hid
-the production share reward. Do not upload it. The final evidence for the
-replacement `-02` artifact must record its source commit, deployment ID,
-SHA-256, compressed/expanded sizes, and static scan after the implementation
-commit is fixed.
+the production share reward and has been moved outside the repository to the
+local artifact archive. Do not upload it. The replacement evidence is:
 
-The replacement AIT must contain stable version `1.1.0`, Toss Login,
-`contactsViral`, module ID `5cf78f1c-d0ab-45c3-a9b4-60b1069defdd`, the
-production WSS endpoint, and the public share origin. It must not contain a QA
-version or endpoint, insecure/local WebSocket URL, development receipt/auth
-configuration, certificate, or private key.
+- Source commit: `77e57d72f205d0fec28663155f52619c2ef9dafb`
+  (`feat(release): integrate official share ticket reward`).
+- File: `src/client/leemae-timing.prod-20260719-02.ait`.
+- Deployment ID: `019f793a-11d9-7827-b503-3486bbffefd6`.
+- SHA-256: `3d8d649cbafb121aa6118a808cdab7cc83a028a06127137689eaf7cc27d5f839`.
+- Compressed size: `4,312,522` bytes.
+- Expanded entry size: `22,906,158` bytes across 16 entries.
+- SDK: `@apps-in-toss/web-framework` `2.10.6`.
+
+The AIT web payload contains stable version `1.1.0`, Toss Login,
+`contactsViral`, module ID `5cf78f1c-d0ab-45c3-a9b4-60b1069defdd`, amount
+`1`, unit `랭킹 티켓`, the production WSS endpoint, and the public share
+origin. Its application payload contains no QA endpoint, insecure/local
+WebSocket URL, development receipt/auth configuration, certificate, or private
+key.
+
+Candidate verification passed client typecheck and production build, 84 client
+tests, and both Debug and Release server suites (5 contract tests plus 167
+server tests in each configuration). The exact Redis grant Lua passed a
+20-request concurrent test with one grant, 19 blocked claims, idempotent retry,
+and the post-consumption daily-limit result. NuGet reported no known vulnerable
+direct or transitive packages.
 
 The repository-pinned `@apps-in-toss/web-framework` (`2.10.6`) still brings 29 unresolved audit findings through its Granite/React Native build-tool tree (1 critical, 12 high, 3 moderate, 13 low). None of those Fastify/Granite services are exposed as application runtime routes in the Vite bundle. Keep the build runner isolated and re-audit when Toss publishes a patched SDK; do not force incompatible transitive major-version overrides into this reviewed release.
 
