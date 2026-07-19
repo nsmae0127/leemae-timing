@@ -320,12 +320,18 @@ run_prepare() {
   sed -i.bak \
     -e 's|http://127\.0\.0\.1:5091|http://127.0.0.1:5094|' \
     -e 's|Storage__PointLedgerMode="Postgres"|Storage__PointLedgerMode="Redis"|' \
+    -e 's|GameAnalytics__Enabled="true"|GameAnalytics__Enabled="false"|' \
+    -e 's|GameAnalytics__DailyRetentionDays="400"|GameAnalytics__DailyRetentionDays="7"|' \
     -e "s|timing:prod:|timing:prod-candidate:$release_id:|g" \
     "$release_root/candidate-prod.env"
   rm -f "$release_root/candidate-prod.env.bak"
   grep -Fqx 'ASPNETCORE_URLS="http://127.0.0.1:5094"' \
     "$release_root/candidate-prod.env"
   grep -Fqx 'Storage__PointLedgerMode="Redis"' \
+    "$release_root/candidate-prod.env"
+  grep -Fqx 'GameAnalytics__DailyRetentionDays="7"' \
+    "$release_root/candidate-prod.env"
+  grep -Fqx 'GameAnalytics__Enabled="false"' \
     "$release_root/candidate-prod.env"
   if grep -Fq 'http://127.0.0.1:5091' "$release_root/candidate-prod.env" ||
      grep -Fq 'timing:prod:' "$release_root/candidate-prod.env"; then

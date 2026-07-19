@@ -39,6 +39,7 @@ public sealed class WebSocketSessionEndpoint(
     StageProgressProtocolMapper stageProgressProtocolMapper,
     RoundCompletionRecorder roundCompletionRecorder,
     TimingServerMetrics metrics,
+    IGameAnalyticsRecorder gameAnalytics,
     OperationalLogThrottler logThrottler,
     ILogger<WebSocketSessionEndpoint> logger)
 {
@@ -180,6 +181,9 @@ public sealed class WebSocketSessionEndpoint(
         catch (OperationCanceledException) when (!requestCancellationToken.IsCancellationRequested)
         {
             metrics.Failure("authentication", "timeout");
+            gameAnalytics.AuthenticationFailed(
+                gameCalendar.GetCurrent().DayId,
+                "timeout");
             await CloseIfNeededAsync(
                 socket,
                 (WebSocketCloseStatus)ProtocolCloseStatus.AuthenticationTimeout,
@@ -233,6 +237,9 @@ public sealed class WebSocketSessionEndpoint(
         }
         catch (OperationCanceledException) when (!requestCancellationToken.IsCancellationRequested)
         {
+            gameAnalytics.AuthenticationFailed(
+                gameCalendar.GetCurrent().DayId,
+                "timeout");
             await CloseIfNeededAsync(
                 socket,
                 (WebSocketCloseStatus)ProtocolCloseStatus.AuthenticationTimeout,
@@ -251,6 +258,9 @@ public sealed class WebSocketSessionEndpoint(
             metrics.Failure(
                 "authentication",
                 result.Retryable ? "dependencyUnavailable" : "invalidCredentials");
+            gameAnalytics.AuthenticationFailed(
+                gameCalendar.GetCurrent().DayId,
+                result.Retryable ? "dependencyUnavailable" : "invalidCredentials");
             await CloseIfNeededAsync(
                 socket,
                 (WebSocketCloseStatus)closeStatus,
@@ -261,6 +271,9 @@ public sealed class WebSocketSessionEndpoint(
         if (!connectionAdmission.TryBindUser(result.UserId))
         {
             metrics.Failure("admission", "userConnectionLimit");
+            gameAnalytics.AuthenticationFailed(
+                gameCalendar.GetCurrent().DayId,
+                "userConnectionLimit");
             await CloseIfNeededAsync(
                 socket,
                 (WebSocketCloseStatus)ProtocolCloseStatus.TooManyUserSessions,
@@ -268,6 +281,9 @@ public sealed class WebSocketSessionEndpoint(
             return null;
         }
 
+        gameAnalytics.AuthenticationSucceeded(
+            gameCalendar.GetCurrent().DayId,
+            result.UserId);
         await SendAsync(socket, new ProtocolEnvelope<AuthenticatedPayload>
         {
             Type = MessageTypes.Authenticated,
@@ -346,10 +362,9 @@ public sealed class WebSocketSessionEndpoint(
                     "Invalid JSON message");
                 return;
             }
-            metrics.Message("in", metadata.Type);
-
             if (!ProtocolMessageDispatcher.TryResolve(metadata.Type, out var messageKind))
             {
+                metrics.Message("in", "unknown");
                 await SendErrorAsync(
                     socket,
                     metadata.RequestId,
@@ -358,6 +373,7 @@ public sealed class WebSocketSessionEndpoint(
                     cancellationToken);
                 continue;
             }
+            metrics.Message("in", metadata.Type);
 
             if (gameSession.ExpireIfOverdue())
             {
@@ -673,6 +689,14 @@ public sealed class WebSocketSessionEndpoint(
                     continue;
                 }
 
+                gameAnalytics.RoundStarted(new GameAnalyticsRoundStartedRecord(
+                    calendar.DayId,
+                    userId,
+                    gameMode ?? "other",
+                    stageId,
+                    gimmickType,
+                    ticketConsumption.IsRankedAttempt,
+                    gameMode == "daily" && ticketConsumption.Consumed));
                 await SendAsync(socket, new ProtocolEnvelope<RoundStartedPayload>
                 {
                     Type = MessageTypes.RoundStarted,
@@ -742,11 +766,33 @@ public sealed class WebSocketSessionEndpoint(
                     out var roundCalendar)
                     ? roundCalendar
                     : gameCalendar.GetCurrent();
+                gameAnalytics.RoundCompleted(new GameAnalyticsRoundCompletedRecord(
+                    calendar.DayId,
+                    userId,
+                    resultPayload.GameMode ?? "other",
+                    resultPayload.StageId,
+                    resultPayload.GimmickType,
+                    resultPayload.IsRankedAttempt,
+                    resultPayload.ScoreMs,
+                    resultPayload.ElapsedMs,
+                    resultPayload.TargetDurationMs,
+                    resultPayload.NetworkRoundTripMs));
                 await roundCompletionRecorder.RecordAsync(
                     resultPayload,
                     userId,
                     calendar,
                     cancellationToken);
+                gameAnalytics.RoundEnriched(new GameAnalyticsRoundEnrichedRecord(
+                    calendar.DayId,
+                    userId,
+                    resultPayload.GameMode ?? "other",
+                    resultPayload.StageId,
+                    resultPayload.Tier,
+                    resultPayload.StageStars,
+                    resultPayload.StageStars is > 0,
+                    resultPayload.LeaderboardRecorded,
+                    resultPayload.IsPersonalBest,
+                    resultPayload.StarMilestoneTicketGranted));
 
                 await SendAsync(socket, new ProtocolEnvelope<RoundResultPayload>
                 {
@@ -1291,6 +1337,7 @@ public sealed class WebSocketSessionEndpoint(
                 if (!verification.Succeeded || verification.OperationId is null)
                 {
                     metrics.ShareRewardClaim("rejected");
+                    gameAnalytics.ShareRewardClaim(calendar.DayId, "rejected");
                     await SendErrorAsync(
                         socket,
                         metadata.RequestId,
@@ -1324,6 +1371,7 @@ public sealed class WebSocketSessionEndpoint(
                 if (grant.Status == ShareTicketGrantStatus.AlreadyClaimed)
                 {
                     metrics.ShareRewardClaim("idempotent");
+                    gameAnalytics.ShareRewardClaim(calendar.DayId, "idempotent");
                     await SendAsync(socket, new ProtocolEnvelope<ShareRewardGrantedPayload>
                     {
                         Type = MessageTypes.ShareRewardGranted,
@@ -1342,6 +1390,9 @@ public sealed class WebSocketSessionEndpoint(
                 if (grant.Status != ShareTicketGrantStatus.Granted)
                 {
                     metrics.ShareRewardClaim(grant.Status.ToString());
+                    gameAnalytics.ShareRewardClaim(
+                        calendar.DayId,
+                        grant.Status.ToString());
                     var (code, message) = grant.Status switch
                     {
                         ShareTicketGrantStatus.TicketsRemaining =>
@@ -1354,6 +1405,7 @@ public sealed class WebSocketSessionEndpoint(
                 }
 
                 metrics.ShareRewardClaim("granted");
+                gameAnalytics.ShareRewardClaim(calendar.DayId, "granted");
                 await SendAsync(socket, new ProtocolEnvelope<ShareRewardGrantedPayload>
                 {
                     Type = MessageTypes.ShareRewardGranted,

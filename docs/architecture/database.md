@@ -6,7 +6,7 @@ This document describes the current soft-launch persistence layout for Timing.
 
 | Store | Current role |
 | --- | --- |
-| Redis | WebSocket session coordination, active-round leases, daily score leaderboards, point leaderboards, ranked ticket quotas, server-authoritative stage progress, star milestone grants, achievement unlock state |
+| Redis | WebSocket session coordination, active-round leases, daily score leaderboards, point leaderboards, ranked ticket quotas, server-authoritative stage progress, star milestone grants, achievement unlock state, aggregate daily game analytics |
 | Postgres | Optional durable point-award ledger, versioned stage/title content mirror, prepared tables for future persistent player state and audit history |
 | Client localStorage | Stage-selection display cache and offline/development fallback state; never the authority for unlocks |
 
@@ -21,6 +21,9 @@ export Storage__Mode=Redis
 export Storage__PointLedgerMode=Postgres
 export Storage__ContentMode=Postgres
 export PointLedger__KeyPrefix="timing:point-ledger:prod:v1"
+export GameAnalytics__Enabled=true
+export GameAnalytics__KeyPrefix="timing:prod:analytics:v1"
+export GameAnalytics__DailyRetentionDays=400
 export ConnectionStrings__Redis="localhost:6379"
 export ConnectionStrings__Postgres="Host=<rds-endpoint>;Port=5432;Database=<db-name>;Username=<user>;Password=<password>;SSL Mode=VerifyFull;Root Certificate=/path/to/global-bundle.pem"
 ```
@@ -67,6 +70,43 @@ The authoritative runtime stage validation still reads the bundled JSON through 
 | `round_results` | Provisioned | Future durable round-result audit history |
 | `ticket_ledger_entries` | Provisioned | Future durable ticket grant/consume audit history |
 | `leaderboard_point_totals` | Provisioned | Future durable point leaderboard totals |
+
+## Aggregate game analytics
+
+When `GameAnalytics:Enabled` is true, the server records low-cardinality daily
+aggregates in Redis. Request handlers only enqueue an event; a bounded background
+worker batches the Redis writes. Analytics failure never changes a game response.
+
+The day uses the same `Asia/Seoul` calendar snapshot as the accepted round, so a
+round completed shortly after midnight remains paired with its start day.
+
+```text
+<prefix>:{YYYYMMDD}:counters
+<prefix>:{YYYYMMDD}:active-users
+<prefix>:{YYYYMMDD}:round-users
+```
+
+Daily keys expire after the configured retention period. The counters hash
+contains `analytics.schema_version=1`, so a missing lazily-created HLL on a
+present day means zero rather than a partial write. Each day's counter/HLL
+mutations and expiry are issued by one same-slot Lua script, preventing a
+successful daily mutation from being left without its retention TTL.
+
+No user, session, round, or receipt identifier is stored in the counters.
+Before entering the queue, the internal user ID is reduced to a day-scoped
+digest and then added only to non-enumerable HyperLogLog registers. This
+supports daily uniques without creating a cross-day analytics identifier.
+
+The aggregates cover authentication, round starts/completions, mode, stage,
+gimmick, tier, score buckets, story clear/star distributions, ranked
+leaderboard recording, and share/star ticket grants. Core round completion is
+recorded immediately after the server accepts a valid stop; leaderboard and
+progression dimensions arrive as a separate enrichment event. The aggregates
+do not replace a raw round or ticket ledger and cannot produce exact user
+cohorts.
+
+See [Game metrics](../guides/operations/game-metrics.md) for definitions and the
+read-only AWS report.
 
 ## Point settlement
 

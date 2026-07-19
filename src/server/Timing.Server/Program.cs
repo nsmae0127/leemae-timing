@@ -271,6 +271,17 @@ builder.Services
     .ValidateOnStart();
 
 builder.Services
+    .AddOptions<GameAnalyticsOptions>()
+    .BindConfiguration(GameAnalyticsOptions.SectionName)
+    .ValidateOnStart();
+builder.Services.AddSingleton<
+    IValidateOptions<GameAnalyticsOptions>,
+    GameAnalyticsOptionsValidator>();
+builder.Services.AddSingleton<
+    IValidateOptions<GameAnalyticsOptions>,
+    GameAnalyticsStorageOptionsValidator>();
+
+builder.Services
     .AddOptions<StorageOptions>()
     .BindConfiguration(StorageOptions.SectionName)
     .Validate(options => StorageModes.IsPrimaryStorageMode(options.Mode),
@@ -323,7 +334,19 @@ builder.Services.AddSingleton<DailyLeaderboardSettlementService>();
 builder.Services.AddHostedService<DailyLeaderboardSettlementHostedService>();
 builder.Services.AddSingleton<LeaderboardPayloadFactory>();
 builder.Services.AddSingleton<TimingServerMetrics>();
+builder.Services.AddSingleton<GameAnalyticsRuntimeMetrics>();
 builder.Services.AddSingleton<OperationalLogThrottler>();
+builder.Services.AddSingleton<NoopGameAnalyticsRecorder>();
+builder.Services.AddSingleton<RedisGameAnalyticsRecorder>();
+builder.Services.AddSingleton<IGameAnalyticsRecorder>(services =>
+{
+    var analytics = services.GetRequiredService<IOptions<GameAnalyticsOptions>>().Value;
+    return analytics.Enabled && !UseMemoryStorage(services)
+        ? services.GetRequiredService<RedisGameAnalyticsRecorder>()
+        : services.GetRequiredService<NoopGameAnalyticsRecorder>();
+});
+builder.Services.AddHostedService(
+    services => services.GetRequiredService<RedisGameAnalyticsRecorder>());
 builder.Services.AddSingleton<RedisActivePlayerRoundLeaseStore>();
 builder.Services.AddSingleton<InMemoryActivePlayerRoundLeaseStore>();
 builder.Services.AddSingleton<IRedisReadinessCheck>(services =>

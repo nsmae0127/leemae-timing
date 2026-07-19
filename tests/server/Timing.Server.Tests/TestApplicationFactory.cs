@@ -9,8 +9,9 @@ using Timing.Server.Authentication;
 using Timing.Server.Game;
 using Timing.Server.Health;
 using Timing.Server.Leaderboard;
-using Timing.Server.Tickets;
+using Timing.Server.Observability;
 using Timing.Server.Progression;
+using Timing.Server.Tickets;
 
 namespace Timing.Server.Tests;
 
@@ -43,7 +44,8 @@ public sealed class TestApplicationFactory(
     string authenticationMode = AuthenticationOptions.DevelopmentMode,
     string? mtlsCertificatePath = null,
     string? mtlsPrivateKeyPath = null,
-    bool contactsViralRewardEnabled = false) : WebApplicationFactory<Program>
+    bool contactsViralRewardEnabled = false,
+    IGameAnalyticsRecorder? gameAnalyticsRecorder = null) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -61,6 +63,7 @@ public sealed class TestApplicationFactory(
                     "5cf78f1c-d0ab-45c3-a9b4-60b1069defdd",
                 ["ContactsViralReward:RewardAmount"] = "1",
                 ["ContactsViralReward:RewardUnit"] = "랭킹 티켓",
+                ["GameAnalytics:Enabled"] = "false",
                 ["WebSocket:AuthenticationTimeoutMs"] = authenticationTimeoutMs.ToString(),
                 ["WebSocket:MaximumMessageBytes"] = maximumMessageBytes.ToString(),
                 ["WebSocket:IdleTimeoutMs"] = idleTimeoutMs.ToString(),
@@ -109,6 +112,12 @@ public sealed class TestApplicationFactory(
             {
                 services.RemoveAll<IShareRewardVerifier>();
                 services.AddSingleton(shareRewardVerifier);
+            }
+
+            if (gameAnalyticsRecorder is not null)
+            {
+                services.RemoveAll<IGameAnalyticsRecorder>();
+                services.AddSingleton(gameAnalyticsRecorder);
             }
 
             if (timeProvider is not null)

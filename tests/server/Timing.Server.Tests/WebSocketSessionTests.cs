@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Net.WebSockets;
 using System.Text;
@@ -5,6 +7,8 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Timing.Contracts;
 using Timing.Server.Authentication;
+using Timing.Server.Leaderboard;
+using Timing.Server.Observability;
 using Timing.Server.Tickets;
 using Timing.Server.WebSockets;
 
@@ -45,6 +49,173 @@ public sealed class WebSocketSessionTests
         Assert.True(pong.Payload?.ServerReceivedAtUnixMs > 0);
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task UnknownMessageMetricsCollapseAttackerControlledTypes()
+    {
+        var inboundTypes = new ConcurrentQueue<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, currentListener) =>
+        {
+            if (instrument.Meter.Name == TimingServerMetrics.MeterName &&
+                instrument.Name == "timing.websocket.messages")
+            {
+                currentListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+        {
+            string? direction = null;
+            string? type = null;
+            foreach (var tag in tags)
+            {
+                if (tag.Key == "direction")
+                {
+                    direction = tag.Value as string;
+                }
+                else if (tag.Key == "type")
+                {
+                    type = tag.Value as string;
+                }
+            }
+
+            if (direction == "in" && type is not null)
+            {
+                inboundTypes.Enqueue(type);
+            }
+        });
+        listener.Start();
+
+        await using var factory = new TestApplicationFactory();
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:metric-cardinality-player", "auth-1");
+
+        var attackerTypes = Enumerable.Range(0, 5)
+            .Select(index => $"attacker-controlled-{index}")
+            .ToArray();
+        foreach (var attackerType in attackerTypes)
+        {
+            await SendRawAsync(
+                socket,
+                JsonSerializer.Serialize(
+                    new { type = attackerType, sentAtUnixMs = 0, payload = new { } },
+                    JsonOptions));
+            var error = await ReceiveAsync<ErrorPayload>(socket);
+            Assert.Equal(ProtocolErrorCodes.UnknownMessageType, error.Payload?.Code);
+        }
+
+        Assert.True(inboundTypes.Count(type => type == "unknown") >= attackerTypes.Length);
+        Assert.DoesNotContain(inboundTypes, type => attackerTypes.Contains(type));
+
+        await socket.CloseAsync(
+            WebSocketCloseStatus.NormalClosure,
+            "Test complete",
+            CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task RecordsServerAuthoritativeAnalyticsWithoutBlockingTheRound()
+    {
+        var clock = new ManualTimeProvider(
+            DateTimeOffset.Parse(
+                "2026-07-19T03:00:00Z",
+                CultureInfo.InvariantCulture));
+        var analytics = new FakeGameAnalyticsRecorder();
+        await using var factory = new TestApplicationFactory(
+            timeProvider: clock,
+            gameAnalyticsRecorder: analytics);
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:analytics-player", "auth-1");
+
+        await SendAsync(socket, new ProtocolEnvelope<StartRoundPayload>
+        {
+            Type = MessageTypes.StartRound,
+            RequestId = "start-analytics",
+            SentAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+            Payload = new StartRoundPayload { GameMode = "story", StageId = 101 },
+        });
+        var started = await ReceiveAsync<RoundStartedPayload>(socket);
+        clock.Advance(TimeSpan.FromMilliseconds(started.Payload!.TargetDurationMs));
+        await SendAsync(socket, new ProtocolEnvelope<StopRoundPayload>
+        {
+            Type = MessageTypes.StopRound,
+            RequestId = "stop-analytics",
+            SentAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+            Payload = new StopRoundPayload { RoundId = started.Payload.RoundId },
+        });
+
+        var result = await ReceiveAsync<RoundResultPayload>(socket);
+        var authentication = Assert.Single(analytics.AuthenticationSuccesses);
+        var roundStart = Assert.Single(analytics.RoundStarts);
+        var completion = Assert.Single(analytics.RoundCompletions);
+        var enrichment = Assert.Single(analytics.RoundEnrichments);
+
+        Assert.Equal("20260719", authentication.DayId);
+        Assert.Equal(authentication.UserId, roundStart.UserId);
+        Assert.Equal(authentication.UserId, completion.UserId);
+        Assert.Equal(authentication.UserId, enrichment.UserId);
+        Assert.Equal("story", roundStart.GameMode);
+        Assert.Equal(101, roundStart.StageId);
+        Assert.False(roundStart.TicketConsumed);
+        Assert.Equal(result.Payload?.ScoreMs, completion.ScoreMs);
+        Assert.Equal(3, enrichment.Stars);
+        Assert.True(enrichment.StageCleared);
+
+        await socket.CloseAsync(
+            WebSocketCloseStatus.NormalClosure,
+            "Test complete",
+            CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task CoreCompletionIsRecordedBeforeLeaderboardEnrichmentFinishes()
+    {
+        var clock = new ManualTimeProvider(
+            DateTimeOffset.Parse(
+                "2026-07-19T03:00:00Z",
+                CultureInfo.InvariantCulture));
+        var analytics = new FakeGameAnalyticsRecorder();
+        var leaderboard = new GatedLeaderboardRepository();
+        await using var factory = new TestApplicationFactory(
+            timeProvider: clock,
+            leaderboardRepository: leaderboard,
+            gameAnalyticsRecorder: analytics);
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:analytics-order-player", "auth-1");
+
+        await SendAsync(socket, new ProtocolEnvelope<StartRoundPayload>
+        {
+            Type = MessageTypes.StartRound,
+            RequestId = "start-analytics-order",
+            SentAtUnixMs = 0,
+            Payload = new StartRoundPayload { GameMode = "daily" },
+        });
+        var started = await ReceiveAsync<RoundStartedPayload>(socket);
+        clock.Advance(TimeSpan.FromMilliseconds(started.Payload!.TargetDurationMs));
+        await SendAsync(socket, new ProtocolEnvelope<StopRoundPayload>
+        {
+            Type = MessageTypes.StopRound,
+            RequestId = "stop-analytics-order",
+            SentAtUnixMs = 0,
+            Payload = new StopRoundPayload { RoundId = started.Payload.RoundId },
+        });
+
+        await leaderboard.EnrichmentStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Single(analytics.RoundCompletions);
+        Assert.Empty(analytics.RoundEnrichments);
+
+        leaderboard.AllowEnrichment.TrySetResult();
+        _ = await ReceiveAsync<RoundResultPayload>(socket);
+        Assert.Single(analytics.RoundEnrichments);
+
+        await socket.CloseAsync(
+            WebSocketCloseStatus.NormalClosure,
+            "Test complete",
+            CancellationToken.None);
     }
 
     [Fact]
@@ -143,7 +314,9 @@ public sealed class WebSocketSessionTests
     [Fact]
     public async Task InvalidTokenClosesAsUnauthorized()
     {
-        await using var factory = new TestApplicationFactory();
+        var analytics = new FakeGameAnalyticsRecorder();
+        await using var factory = new TestApplicationFactory(
+            gameAnalyticsRecorder: analytics);
         using var socket = await ConnectAsync(factory);
         _ = await ReceiveAsync<HelloPayload>(socket);
 
@@ -157,13 +330,18 @@ public sealed class WebSocketSessionTests
         var close = await ReceiveCloseAsync(socket);
 
         Assert.Equal(ProtocolCloseStatus.Unauthorized, (int?)close.CloseStatus);
+        Assert.Equal(
+            "invalidCredentials",
+            Assert.Single(analytics.AuthenticationFailures).Reason);
     }
 
     [Fact]
     public async Task TemporaryAuthenticationDependencyFailureAsksClientToRetry()
     {
+        var analytics = new FakeGameAnalyticsRecorder();
         await using var factory = new TestApplicationFactory(
-            clientAuthenticator: new RetryableFailureAuthenticator());
+            clientAuthenticator: new RetryableFailureAuthenticator(),
+            gameAnalyticsRecorder: analytics);
         using var socket = await ConnectAsync(factory);
         _ = await ReceiveAsync<HelloPayload>(socket);
 
@@ -177,6 +355,9 @@ public sealed class WebSocketSessionTests
         var close = await ReceiveCloseAsync(socket);
 
         Assert.Equal(ProtocolCloseStatus.TryAgainLater, (int?)close.CloseStatus);
+        Assert.Equal(
+            "dependencyUnavailable",
+            Assert.Single(analytics.AuthenticationFailures).Reason);
     }
 
     [Fact]
@@ -1065,7 +1246,9 @@ public sealed class WebSocketSessionTests
     [Fact]
     public async Task FiveTicketsThenShareRewardAllowsOneAdditionalRound()
     {
-        await using var factory = new TestApplicationFactory();
+        var analytics = new FakeGameAnalyticsRecorder();
+        await using var factory = new TestApplicationFactory(
+            gameAnalyticsRecorder: analytics);
         using var socket = await ConnectAsync(factory);
         _ = await ReceiveAsync<HelloPayload>(socket);
         await AuthenticateAsync(socket, "dev:ticket-player", "auth-1");
@@ -1121,6 +1304,9 @@ public sealed class WebSocketSessionTests
         });
         var dailyLimit = await ReceiveAsync<ErrorPayload>(socket);
         Assert.Equal(ProtocolErrorCodes.ShareBonusLimitReached, dailyLimit.Payload?.Code);
+        Assert.Equal(
+            ["granted", "idempotent", "DailyLimitReached"],
+            analytics.ShareRewardClaims.Select(claim => claim.Status).ToArray());
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
     }
@@ -1380,5 +1566,80 @@ public sealed class WebSocketSessionTests
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.FromResult(ClientAuthenticationResult.Failure(retryable: true));
         }
+    }
+
+    private sealed class GatedLeaderboardRepository : ILeaderboardRepository
+    {
+        private readonly FakeLeaderboardRepository _inner = new();
+
+        public TaskCompletionSource EnrichmentStarted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource AllowEnrichment { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<LeaderboardSubmission> SubmitScoreAsync(
+            string seasonId,
+            string userId,
+            double scoreMs,
+            CancellationToken cancellationToken) =>
+            _inner.SubmitScoreAsync(
+                seasonId,
+                userId,
+                scoreMs,
+                cancellationToken);
+
+        public Task<IReadOnlyList<LeaderboardEntry>> GetTopAsync(
+            string seasonId,
+            int limit,
+            CancellationToken cancellationToken) =>
+            _inner.GetTopAsync(seasonId, limit, cancellationToken);
+
+        public async Task<LeaderboardStanding?> GetPlayerStandingAsync(
+            string seasonId,
+            string userId,
+            CancellationToken cancellationToken)
+        {
+            EnrichmentStarted.TrySetResult();
+            await AllowEnrichment.Task.WaitAsync(cancellationToken);
+            return await _inner.GetPlayerStandingAsync(
+                seasonId,
+                userId,
+                cancellationToken);
+        }
+
+        public Task IncrementPointsAsync(
+            string seasonId,
+            string userId,
+            double points,
+            CancellationToken cancellationToken) =>
+            _inner.IncrementPointsAsync(
+                seasonId,
+                userId,
+                points,
+                cancellationToken);
+
+        public Task<bool> IncrementPointsOnceAsync(
+            string seasonId,
+            string userId,
+            double points,
+            string operationId,
+            CancellationToken cancellationToken) =>
+            _inner.IncrementPointsOnceAsync(
+                seasonId,
+                userId,
+                points,
+                operationId,
+                cancellationToken);
+
+        public Task<bool> TryAcquireSettlementLockAsync(
+            string dayId,
+            CancellationToken cancellationToken) =>
+            _inner.TryAcquireSettlementLockAsync(dayId, cancellationToken);
+
+        public Task ReleaseSettlementLockAsync(
+            string dayId,
+            CancellationToken cancellationToken) =>
+            _inner.ReleaseSettlementLockAsync(dayId, cancellationToken);
     }
 }

@@ -138,7 +138,9 @@ export WebSocketSecurity__RequireOrigin=true
 export WebSocketSecurity__AllowedOrigins__0=https://leemae-timing.apps.tossmini.com
 ```
 
-The `Timing.Server` meter publishes active connections, directional message counts, admission/rate/dependency failures, RTT, and score histograms. Attach an OpenTelemetry or other `System.Diagnostics.Metrics` listener in the deployment host to export them. High-volume success logs are Debug-only, and repeated overload/dependency warnings are throttled while the failure counters retain every event.
+The `Timing.Server` meter publishes active connections, directional message counts, admission/rate/dependency failures, RTT, score histograms, and analytics-pipeline drops. Attach an OpenTelemetry or other `System.Diagnostics.Metrics` listener in the deployment host to export process-level time series; defining a meter alone does not retain values across restarts.
+
+Production game/balance reporting uses the separate `GameAnalytics` Redis aggregates. They record only low-cardinality counters and HyperLogLog unique-user estimates through a bounded background queue. High-volume success logs remain Debug-only, and repeated overload/dependency warnings are throttled. See [Game metrics](../operations/game-metrics.md).
 
 ## Redis Cluster keyspace
 

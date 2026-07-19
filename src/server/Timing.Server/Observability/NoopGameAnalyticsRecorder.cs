@@ -1,0 +1,28 @@
+namespace Timing.Server.Observability;
+
+public sealed class NoopGameAnalyticsRecorder : IGameAnalyticsRecorder
+{
+    public void AuthenticationSucceeded(string dayId, string userId)
+    {
+    }
+
+    public void AuthenticationFailed(string dayId, string reason)
+    {
+    }
+
+    public void RoundStarted(GameAnalyticsRoundStartedRecord record)
+    {
+    }
+
+    public void RoundCompleted(GameAnalyticsRoundCompletedRecord record)
+    {
+    }
+
+    public void RoundEnriched(GameAnalyticsRoundEnrichedRecord record)
+    {
+    }
+
+    public void ShareRewardClaim(string dayId, string status)
+    {
+    }
+}
