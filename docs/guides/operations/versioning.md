@@ -8,10 +8,12 @@ validates the deployable client version without requiring parent directories.
 
 ## Baseline
 
-- Service version: `1.0.0`
-- Apps in Toss bundle: `20260716-6`
-- Source commit: `29755c0`
-- Released: 2026-07-16 19:23 KST
+- Service version: `1.1.0`
+- Apps in Toss bundle: `20260719-7`
+- Release tag target: `5ceaf1a`
+- Client artifact source: `77e57d7`
+- Production server release: `20260719T072132Z-5ceaf1a90e19-clean`
+- Released: 2026-07-19 21:35 KST
 
 ## Numbering
 
@@ -26,8 +28,15 @@ Use Semantic Versioning:
 The Vercel-approved gameplay/UI candidate `1.1.0-qa.3` was promoted to the Apps
 in Toss update line `1.1.0` on 2026-07-19. The subsequently registered official
 `contactsViral` reward changed the production bridge and server contract, so
-the final `.ait` is not byte-identical to `qa.3` and requires a separate console
-QR test. Tag `v1.1.0` only after that update is actually released.
+the final `.ait` is not byte-identical to `qa.3`. The separately reviewed bundle
+`20260719-7` was released on 2026-07-19 at 21:35 KST after the matching server
+cutover.
+
+Tag `v1.1.0` at `5ceaf1a`. The client artifact was built at `77e57d7`, and the
+only changes through `5ceaf1a` are release documentation and the production
+deployment helper; client and server application sources are identical across
+that range. Later commits contain game analytics work that was not part of the
+released client or server and must not be included in the tag.
 
 For every version change:
 

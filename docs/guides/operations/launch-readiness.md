@@ -14,7 +14,8 @@ The browser QA endpoint and the Apps in Toss production endpoint are intentional
 Current server services:
 
 - `timing-server-dev.service`: active/enabled at `127.0.0.1:5092`; clean release `20260716T081025Z-cc72df383677-clean`; Redis/Postgres namespaces under `timing:qa:*`.
-- `timing-server-prod.service`: active/enabled at `127.0.0.1:5091`; clean release `20260716T081203Z-cc72df383677-clean`; readiness dependency `redis+postgres+mtls`; `NRestarts=0` after activation.
+- `timing-server-prod.service`: active/enabled at `127.0.0.1:5091`; clean release `20260719T072132Z-5ceaf1a90e19-clean`; readiness dependency `redis+postgres+mtls`; share reward enabled.
+- `previous-prod`: `20260716T081203Z-cc72df383677-clean`.
 
 The console-issued mTLS pair passed certificate/private-key matching, Client
 Authentication purpose, validity, and the Apps in Toss transport probe on
@@ -80,45 +81,41 @@ the already installed versioned release.
 
 ## Post-release update notes
 
-Apps in Toss bundle `20260716-6` was released on 2026-07-16 at 19:23 KST and is
-the `1.0.0` service baseline.
+Apps in Toss bundle `20260719-7` was released on 2026-07-19 at 21:35 KST and is
+the current `1.1.0` service baseline. It replaced bundle `20260716-6`, the
+`1.0.0` baseline released on 2026-07-16 at 19:23 KST.
 
-1. Release only console version `20260716-6` / deployment ID `019f694b-bd7c-73aa-ab4f-80b7bf6ef55f`.
+1. Current console version: `20260719-7` / deployment ID `019f793a-11d9-7827-b503-3486bbffefd6`.
 2. Keep Toss Login consent limited to the per-app user identifier unless an unlink callback is implemented for broader scopes.
-3. Bundle v6 keeps the share-ticket reward disabled. The `1.1.0` update enables
-   the console-registered `contactsViral` module only after its matching server
-   is deployed with the one-per-user/day kill-switched grant path.
+3. Bundle `20260719-7` enables the console-registered `contactsViral` module
+   against the matching server-side one-per-user/day kill-switched grant path.
 4. Keep only the two app-name-derived WebView origins in `WebSocketSecurity__AllowedOrigins`; do not add wildcard origins:
    - `https://leemae-timing.apps.tossmini.com`
    - `https://leemae-timing.private-apps.tossmini.com`
-5. The released v6 does not contain the ranking-point explanation, ranked
-   bonus-ticket behavior, or locked-stage/tomorrow challenge previews. Those
-   changes were approved in Vercel QA through `1.1.0-qa.3` and promoted to the
-   separately reviewed Apps in Toss update candidate `1.1.0`.
+5. The current release contains the ranking-point explanation, ranked
+   bonus-ticket behavior, locked-stage/tomorrow challenge previews, and the
+   official once-per-day share ticket reward.
 
-### Version 1.1.0 update gate
+### Version 1.1.0 release record
 
-The final `1.1.0` client must not be QR-tested or go live against production server release
-`20260716T081203Z-cc72df383677-clean`. That server still treats star bonus
-tickets as practice attempts, does not send `nextDailyChallenge`, and rejects
-every production share claim.
+The update completed server-first so the `1.1.0` client never went live against
+the incompatible `20260716T081203Z-cc72df383677-clean` server. The two existing
+daily-ranking participants were confirmed as operator-controlled test accounts,
+so the operator explicitly approved the guarded midday ranking-policy exception.
 
-Required order:
+Completed order:
 
-1. stage the matching `1.1.0` server through the active-production-safe
-   procedure, then cut over during the guarded KST 00:00-00:14 window so one
-   daily leaderboard never mixes the old practice-bonus rule with the new
-   all-ticket-ranked rule; this server remains compatible with released v6
-   because protocol v2 is additive and v6 never sends a production share claim;
-2. verify `redis+postgres+mtls` readiness, `shareRewardEnabled: true`, and both
-   allowlisted WebSocket origins;
-3. upload the final `.ait`, then use the console QR in Toss 5.223.0 or newer;
-4. exhaust tickets, complete one real contact share, confirm exactly one ticket,
-   play it, and confirm the result is recorded in the daily ranking;
-5. confirm cancel-without-share grants nothing and a same-day repeat grants
-   nothing;
-6. request review only after those checks; after approval, run a final smoke
-   test and then press release.
+1. The matching server was prepared with production traffic left unchanged.
+2. At 21:32 KST the operator-approved exception cut over production to
+   `20260719T072132Z-5ceaf1a90e19-clean`.
+3. Public readiness returned `redis+postgres+mtls` and
+   `shareRewardEnabled: true`; both Toss WebView origins returned WebSocket
+   `101`, while an untrusted origin returned `403`.
+4. No warning-or-higher server log appeared after cutover, the rollback timer
+   was disarmed, and the previous release remained available through
+   `previous-prod`.
+5. The already reviewed Apps in Toss bundle `20260719-7` was released at
+   21:35 KST and the console showed `현재 출시됨`.
 
 The official event has no signed receipt or callback ID. The accepted production
 risk is explicitly limited to one non-transferable ranked attempt per
@@ -128,13 +125,12 @@ the production service, and verify `/health/ready` reports
 `shareRewardEnabled: false` to stop new grants if abuse or console configuration
 drift is observed.
 
-### Version 1.1.0 server candidate evidence
+### Version 1.1.0 server production evidence
 
-The matching server candidate is staged but not live:
+The matching server is live:
 
-- Active production remains
-  `20260716T081203Z-cc72df383677-clean`.
-- Staged release: `20260719T072132Z-5ceaf1a90e19-clean`.
+- Active production: `20260719T072132Z-5ceaf1a90e19-clean`.
+- Previous production: `20260716T081203Z-cc72df383677-clean`.
 - Source commit: `5ceaf1a90e19b17673ff5aef569ad4e346dec8a1`.
 - Release archive SHA-256:
   `64af8ca19feb055e2f47d81838ec9078e2620472882bb24cb34720ea006ef9cc`.
@@ -146,11 +142,12 @@ The matching server candidate is staged but not live:
   - Redis:
     `b6efa19760ddbc7825e0196174eff9d3fee4c443abb8c98965620749ae450bec`.
 
-The isolated candidate listened only on `127.0.0.1:5094`, reported
+Before cutover, the isolated candidate listened only on `127.0.0.1:5094`, reported
 `redis+mtls` readiness with `shareRewardEnabled: true`, accepted both registered
 Toss origins, rejected an untrusted origin, and then stopped. The stage marker
-matches the release; no candidate symlink remains and the active production
-service stayed active/enabled throughout.
+matched the release and the then-active production service stayed
+active/enabled throughout staging. After the successful cutover, all stage,
+in-flight, rollback, and deployment-lock markers were removed.
 
 An earlier pre-stage attempt
 `20260719T071909Z-40cf915c0b10-clean` exposed an over-escaped candidate-port
@@ -160,7 +157,7 @@ release, candidate link, stage marker, and deployment lock without changing
 fail-closed assertions before the successful stage. Its off-host backup remains
 available as recovery evidence.
 
-### Version 1.1.0 client candidate evidence
+### Version 1.1.0 client release evidence
 
 `leemae-timing.prod-20260719-01.ait` is superseded because it intentionally hid
 the production share reward and has been moved outside the repository to the
@@ -174,6 +171,9 @@ local artifact archive. Do not upload it. The replacement evidence is:
 - Compressed size: `4,312,522` bytes.
 - Expanded entry size: `22,906,158` bytes across 16 entries.
 - SDK: `@apps-in-toss/web-framework` `2.10.6`.
+- Console bundle: `20260719-7`.
+- Console status: `현재 출시됨`.
+- Released: 2026-07-19 21:35 KST.
 
 The AIT web payload contains stable version `1.1.0`, Toss Login,
 `contactsViral`, module ID `5cf78f1c-d0ab-45c3-a9b4-60b1069defdd`, amount
@@ -191,7 +191,7 @@ direct or transitive packages.
 
 The repository-pinned `@apps-in-toss/web-framework` (`2.10.6`) still brings 29 unresolved audit findings through its Granite/React Native build-tool tree (1 critical, 12 high, 3 moderate, 13 low). None of those Fastify/Granite services are exposed as application runtime routes in the Vite bundle. Keep the build runner isolated and re-audit when Toss publishes a patched SDK; do not force incompatible transitive major-version overrides into this reviewed release.
 
-## Pre-release verification
+## Verification
 
 Run from the repository root unless noted otherwise.
 
@@ -203,11 +203,11 @@ npm test
 npm run build
 ```
 
-Final verification passed 54 client tests, client typecheck and production
-build, and both Debug/Release server suites (`3` contract tests plus `149`
-server tests each). The reviewed artifact is:
+The initial `1.0.0` verification passed 54 client tests, client typecheck and
+production build, and both Debug/Release server suites (`3` contract tests plus
+`149` server tests each). Its historical reviewed artifact was:
 
-- Console version/status: `20260716-6` / `출시 준비됨`.
+- Console version/status: `20260716-6` / `출시됨`.
 - SDK: `2.10.6`.
 - File: `src/client/leemae-timing.prod-20260716-04.ait`.
 - Deployment ID: `019f694b-bd7c-73aa-ab4f-80b7bf6ef55f`.
@@ -233,12 +233,12 @@ curl -i https://prod.13.124.169.109.sslip.io/health/ready
 ```
 
 The production request must return `200` with release
-`20260716T081203Z-cc72df383677-clean`.
+`20260719T072132Z-5ceaf1a90e19-clean` and `shareRewardEnabled: true`.
 
 Expected readiness:
 
 ```json
-{"status":"ready","dependency":"redis+postgres+mtls"}
+{"status":"ready","dependency":"redis+postgres+mtls","releaseId":"20260719T072132Z-5ceaf1a90e19-clean","shareRewardEnabled":true}
 ```
 
 The QA development service omits the `+mtls` suffix.
