@@ -51,6 +51,7 @@ daily HLL이 없으면 실제 값은 0으로 출력한다. 배포 당일에는 �
 | `leaderboard.recorded` | 랭킹에 정상 기록된 결과 수 |
 | `daily_leaderboard_participants` | 기존 일일 랭킹의 고유 기록 보유자 수 |
 | `point_award_*` | PostgreSQL의 해당 날짜 랭킹 포인트 정산 결과 |
+| `stage-reached:<id>` | 해당 날짜에 playerState를 받은 사용자 중 해당 스테이지까지 잠금 해제한 고유 사용자 추정치 |
 
 점수 bucket은 서로 겹치지 않는다.
 
@@ -70,6 +71,7 @@ daily HLL이 없으면 실제 값은 0으로 출력한다. 배포 당일에는 �
 timing:<environment>:analytics:v1:{YYYYMMDD}:counters
 timing:<environment>:analytics:v1:{YYYYMMDD}:active-users
 timing:<environment>:analytics:v1:{YYYYMMDD}:round-users
+timing:<environment>:analytics:v1:{YYYYMMDD}:stage-reached:<stageId>
 ```
 
 사용자 ID는 queue에 들어가기 전에 날짜를 domain으로 포함한 SHA-256
@@ -99,3 +101,85 @@ ID, 세션 ID, 라운드 ID, 공유 영수증을 넣지 않는다.
   구조화 로그로, 게임 행동은 이 저카디널리티 집계로 확인한다.
 - queue 포화, Redis 기록 실패, 종료 시 미처리 이벤트는 throttled
   `Warning` 로그와 `timing.analytics.*` 런타임 계측으로 확인한다.
+
+## 데일리 이메일 리포트
+
+운영 AWS에는 게임 서버와 분리된 `timing-daily-report.service`와
+`timing-daily-report.timer`를 설치한다. 기본 발송 대상은 전날 KST 데이터이며
+09:05, 09:20, 10:05, 12:05 KST에 실행한다. 첫 성공 이후에는 일자별
+delivery marker가 후속 실행을 차단한다. SMTP 전송 시작 후 응답이 불명확해진
+경우에는 상태를 `unknown`으로 남기고 자동 재발송하지 않는다.
+
+메일에는 다음 항목을 넣는다.
+
+- DAU와 실제 플레이 고유 사용자 추정치, 플레이 전환율
+- 스토리·랭킹전 시작/완료 판수와 완료율
+- 일일 랭킹에 유효 기록이 남은 고유 인원과 최고 오차
+- 공유·광고·별 마일스톤 티켓 지급 건수
+- 스테이지별 당일 활성 도달 인원, 시작 판수, 클리어 판수와 클리어율
+- readiness, Redis/analytics 상태, 보상 기능 상태, 랭킹 포인트 정산
+
+`stage-reached`는 “그날 새로 도달한 인원”이나 “전체 가입자의 누적 인원”이
+아니다. 해당 날짜에 정상 bootstrap을 받아 playerState를 조회한 사용자 중
+그 단계까지 잠금 해제한 고유 인원의 HLL 추정치다. 반면
+`story.stage.<id>.started`와 `clear`는 사람 수가 아니라 판수다.
+
+analytics schema v2 서버를 하루 중간에 전환한 날짜는 부분 집계다. 서버 전환
+후 처음으로 완전히 지나간 KST 날짜부터 스테이지 도달 수치를 KPI로 사용한다.
+이전 schema v1 날짜는 DAU·판수는 조회할 수 있지만 도달 인원은 `-`로 표시한다.
+집계가 없거나 손상된 경우에는 판수와 티켓을 `0`으로 만들지 않고 모두 `-`와
+`[확인 필요]`로 표시한다.
+
+### 설치와 활성화
+
+SMTP 자격 증명 없이 코드와 unit만 먼저 안전하게 설치한다.
+
+```bash
+./scripts/deploy-aws-daily-report.sh \
+  --recipient owner@example.com \
+  --prepare-only
+```
+
+발신 계정이 준비되면 터미널에서 `--enable`을 실행하고 프롬프트에 SMTP
+비밀번호를 입력한다. 비밀번호는 화면에 표시되지 않으며 shell history,
+명령행 인자, Git 파일에 들어가지 않는다.
+
+```bash
+./scripts/deploy-aws-daily-report.sh \
+  --recipient owner@example.com \
+  --enable
+```
+
+서비스는 systemd `LoadCredential`로 다음 root-only 파일만 전달받는다.
+
+```text
+/etc/timing/daily-report-credentials/redis-connection
+/etc/timing/daily-report-credentials/postgres-connection
+/etc/timing/daily-report-credentials/smtp-password
+```
+
+디렉터리는 `0700 root:root`, 각 파일은 `0600 root:root`로 유지한다. 메일
+프로세스는 `timing-report` 전용 계정과 strict systemd sandbox에서 실행되며
+SMTP 비밀번호와 DB 연결 문자열은 프로세스 환경이나 journal에 출력하지
+않는다.
+
+초기에는 Gmail SMTP를 사용할 수 있다. Google 계정은 2단계 인증과 별도의 앱
+비밀번호가 필요하다. 장기 운영은 검증된 발신 identity와 전용 SMTP credential을
+사용하는 Amazon SES 같은 트랜잭션 메일 서비스가 적합하다.
+
+### 중복 또는 실패 처리
+
+- `sent`: SMTP가 성공했고 해당 날짜의 자동 실행은 끝났다.
+- `sending` 또는 `unknown`: SMTP가 메일을 받았을 가능성이 있으므로 자동으로
+  재시도하지 않는다. 발신함과 수신함을 확인한 뒤에만 `--force`를 수동 사용한다.
+- 연결 또는 인증 단계에서 실패하면 delivery marker를 만들지 않아 다음 timer가
+  재시도할 수 있다.
+- 메일에는 일자별 고정 `Message-ID`를 넣어 같은 보고서를 식별할 수 있게 한다.
+
+로컬 검증은 다음과 같다.
+
+```bash
+python3 -m unittest tests/ops/test_timing_daily_report.py
+python3 -m py_compile scripts/timing_daily_report.py
+bash -n scripts/deploy-aws-daily-report.sh deploy/aws/configure-daily-report.sh
+```

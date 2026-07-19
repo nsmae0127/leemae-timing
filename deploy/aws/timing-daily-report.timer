@@ -1,0 +1,14 @@
+[Unit]
+Description=Send the previous KST day Timing game report
+
+[Timer]
+OnCalendar=*-*-* 09:05:00 Asia/Seoul
+OnCalendar=*-*-* 09:20:00 Asia/Seoul
+OnCalendar=*-*-* 10:05:00 Asia/Seoul
+OnCalendar=*-*-* 12:05:00 Asia/Seoul
+Persistent=true
+AccuracySec=1min
+Unit=timing-daily-report.service
+
+[Install]
+WantedBy=timers.target

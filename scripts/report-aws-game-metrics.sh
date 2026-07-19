@@ -552,7 +552,8 @@ fi
 
 if [ "$redis_status" != "available" ]; then
   analytics_status="unavailable"
-elif [ "$analytics_schema_version" = "1" ]; then
+elif [ "$analytics_schema_version" = "1" ] ||
+     [ "$analytics_schema_version" = "2" ]; then
   # A schema marker makes the counters hash the authoritative presence
   # record. HyperLogLogs are created lazily, so a missing daily HLL is zero.
   if { [ "$active_users_exists" = true ] &&
@@ -579,7 +580,8 @@ if [ "$active_users_exists" = true ] &&
   else
     redis_command_failed=true
   fi
-elif [ "$analytics_schema_version" = "1" ] &&
+elif { [ "$analytics_schema_version" = "1" ] ||
+       [ "$analytics_schema_version" = "2" ]; } &&
      [ "$active_users_exists" = false ]; then
   daily_active_users=0
 fi
@@ -593,7 +595,8 @@ if [ "$round_users_exists" = true ] &&
   else
     redis_command_failed=true
   fi
-elif [ "$analytics_schema_version" = "1" ] &&
+elif { [ "$analytics_schema_version" = "1" ] ||
+       [ "$analytics_schema_version" = "2" ]; } &&
      [ "$round_users_exists" = false ]; then
   daily_round_users=0
 fi

@@ -37,6 +37,12 @@ cut over the reviewed `1.1.1` server candidate before releasing the matching
 client update, and do not create tag `v1.1.1` until the Apps in Toss update is
 actually released.
 
+The same server candidate also introduces analytics schema v2 and the
+privacy-safe daily email report infrastructure. These changes do not alter the
+client protocol. Stage-reach and DAU reporting becomes authoritative only after
+the first complete Korean calendar day on the v2 server; SMTP remains disabled
+until the sender credential is configured and a dry-run is reviewed.
+
 ## Numbering
 
 Use Semantic Versioning:

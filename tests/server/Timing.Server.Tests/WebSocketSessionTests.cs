@@ -152,6 +152,7 @@ public sealed class WebSocketSessionTests
         var roundStart = Assert.Single(analytics.RoundStarts);
         var completion = Assert.Single(analytics.RoundCompletions);
         var enrichment = Assert.Single(analytics.RoundEnrichments);
+        var progress = Assert.Single(analytics.ProgressSnapshots);
 
         Assert.Equal("20260719", authentication.DayId);
         Assert.Equal(authentication.UserId, roundStart.UserId);
@@ -163,6 +164,21 @@ public sealed class WebSocketSessionTests
         Assert.Equal(result.Payload?.ScoreMs, completion.ScoreMs);
         Assert.Equal(3, enrichment.Stars);
         Assert.True(enrichment.StageCleared);
+        Assert.Equal([101, 102], progress.ReachedStageIds);
+
+        await SendAsync(socket, new ProtocolEnvelope<GetBootstrapPayload>
+        {
+            Type = MessageTypes.GetBootstrap,
+            RequestId = "bootstrap-analytics",
+            SentAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+            Payload = new GetBootstrapPayload { LeaderboardLimit = 10 },
+        });
+        _ = await ReceiveAsync<BootstrapPayload>(socket);
+        var snapshots = analytics.ProgressSnapshots.ToArray();
+        Assert.Equal(2, snapshots.Length);
+        Assert.All(
+            snapshots,
+            snapshot => Assert.Equal([101, 102], snapshot.ReachedStageIds));
 
         await socket.CloseAsync(
             WebSocketCloseStatus.NormalClosure,

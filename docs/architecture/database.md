@@ -84,11 +84,14 @@ round completed shortly after midnight remains paired with its start day.
 <prefix>:{YYYYMMDD}:counters
 <prefix>:{YYYYMMDD}:active-users
 <prefix>:{YYYYMMDD}:round-users
+<prefix>:{YYYYMMDD}:stage-reached:<stageId>
 ```
 
 Daily keys expire after the configured retention period. The counters hash
-contains `analytics.schema_version=1`, so a missing lazily-created HLL on a
-present day means zero rather than a partial write. Each day's counter/HLL
+contains `analytics.schema_version=2`. Schema v2 adds the per-stage daily
+active-reach HLL; schema v1 remains readable but has no stage-reach metric.
+A missing lazily-created core HLL on a present day means zero rather than a
+partial write. Each day's counter/HLL
 mutations and expiry are issued by one same-slot Lua script, preventing a
 successful daily mutation from being left without its retention TTL.
 
@@ -96,6 +99,9 @@ No user, session, round, or receipt identifier is stored in the counters.
 Before entering the queue, the internal user ID is reduced to a day-scoped
 digest and then added only to non-enumerable HyperLogLog registers. This
 supports daily uniques without creating a cross-day analytics identifier.
+After a successful playerState bootstrap and after a story clear, the same
+day-scoped digest is added to every currently unlocked stage HLL. Repeated
+bootstrap requests therefore do not overcount a user.
 
 The aggregates cover authentication, round starts/completions, mode, stage,
 gimmick, tier, score buckets, story clear/star distributions, ranked

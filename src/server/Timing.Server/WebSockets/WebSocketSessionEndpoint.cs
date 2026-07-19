@@ -795,6 +795,13 @@ public sealed class WebSocketSessionEndpoint(
                     resultPayload.LeaderboardRecorded,
                     resultPayload.IsPersonalBest,
                     resultPayload.StarMilestoneTicketGranted));
+                if (resultPayload.StageProgress is { } updatedStageProgress)
+                {
+                    RecordProgressSnapshot(
+                        calendar.DayId,
+                        userId,
+                        updatedStageProgress.HighestUnlockedStageId);
+                }
 
                 await SendAsync(socket, new ProtocolEnvelope<RoundResultPayload>
                 {
@@ -933,6 +940,12 @@ public sealed class WebSocketSessionEndpoint(
                 var standing = standingTask.Result;
                 var pointStandings = pointStandingsTask.Result;
                 var achievementProfile = achievementTask.Result;
+                var stageProgressPayload =
+                    stageProgressProtocolMapper.ToPayload(stageProgressTask.Result);
+                RecordProgressSnapshot(
+                    calendar.DayId,
+                    userId,
+                    stageProgressPayload.HighestUnlockedStageId);
                 var leaderboardPayload = await leaderboardPayloadFactory.CreateAsync(
                     leaderboardId,
                     calendar.SeasonEndsAtUnixMs,
@@ -986,7 +999,7 @@ public sealed class WebSocketSessionEndpoint(
                         },
                         DailyChallenge = ToDailyChallengePayload(calendar.DailyChallenge),
                         NextDailyChallenge = ToDailyChallengePayload(calendar.NextDailyChallenge),
-                        StageProgress = stageProgressProtocolMapper.ToPayload(stageProgressTask.Result),
+                        StageProgress = stageProgressPayload,
                     },
                 }, cancellationToken);
                 continue;
@@ -1548,6 +1561,20 @@ public sealed class WebSocketSessionEndpoint(
 
             throw new InvalidOperationException($"No handler was registered for {messageKind}.");
         }
+    }
+
+    private void RecordProgressSnapshot(
+        string dayId,
+        string userId,
+        int highestUnlockedStageId)
+    {
+        var reachedStageIds = stageCatalog.OrderedStageIds
+            .TakeWhile(stageId => stageId <= highestUnlockedStageId)
+            .ToArray();
+        gameAnalytics.ProgressSnapshot(new GameAnalyticsProgressSnapshotRecord(
+            dayId,
+            userId,
+            reachedStageIds));
     }
 
     private Task SendErrorAsync(

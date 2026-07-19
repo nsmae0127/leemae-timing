@@ -60,17 +60,18 @@ public sealed class GameAnalyticsTests
     [Fact]
     public void DailyWriteScriptCarriesSchemaAndExpiryWithEveryDailyKey()
     {
+        Assert.Equal(2, RedisGameAnalyticsRecorder.AnalyticsSchemaVersion);
         Assert.Contains(
             $"'{RedisGameAnalyticsRecorder.AnalyticsSchemaVersionField}'",
             RedisGameAnalyticsRecorder.DailyWriteScript,
             StringComparison.Ordinal);
         Assert.Equal(
-            3,
+            4,
             CountOccurrences(
                 RedisGameAnalyticsRecorder.DailyWriteScript,
                 "redis.call('EXPIRE'"));
         Assert.Equal(
-            2,
+            3,
             CountOccurrences(
                 RedisGameAnalyticsRecorder.DailyWriteScript,
                 "redis.call('PFCOUNT'"));
@@ -86,7 +87,13 @@ public sealed class GameAnalyticsTests
             RedisGameAnalyticsRecorder.DailyWriteScript
                 .Replace("KEYS[1]", string.Empty, StringComparison.Ordinal)
                 .Replace("KEYS[2]", string.Empty, StringComparison.Ordinal)
-                .Replace("KEYS[3]", string.Empty, StringComparison.Ordinal),
+                .Replace("KEYS[3]", string.Empty, StringComparison.Ordinal)
+                .Replace("KEYS[3 + stage_index]", string.Empty, StringComparison.Ordinal)
+                .Replace("#KEYS", string.Empty, StringComparison.Ordinal),
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "analytics stage key count mismatch",
+            RedisGameAnalyticsRecorder.DailyWriteScript,
             StringComparison.Ordinal);
     }
 
@@ -123,6 +130,20 @@ public sealed class GameAnalyticsTests
         Assert.Equal(
             "tickets_remaining",
             RedisGameAnalyticsRecorder.NormalizeAdRewardStatus("TicketsRemaining"));
+    }
+
+    [Fact]
+    public void ProgressStageIdsAreBoundedSortedAndDeduplicated()
+    {
+        Assert.Equal(
+            [101, 102],
+            RedisGameAnalyticsRecorder.NormalizeReachedStageIds(
+                [102, -1, 101, 102, 10_001],
+                1_000));
+        Assert.Empty(
+            RedisGameAnalyticsRecorder.NormalizeReachedStageIds(
+                null,
+                1_000));
     }
 
     [Theory]

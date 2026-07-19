@@ -15,6 +15,8 @@ public sealed class FakeGameAnalyticsRecorder : IGameAnalyticsRecorder
 
     public ConcurrentQueue<GameAnalyticsRoundEnrichedRecord> RoundEnrichments { get; } = new();
 
+    public ConcurrentQueue<GameAnalyticsProgressSnapshotRecord> ProgressSnapshots { get; } = new();
+
     public ConcurrentQueue<(string DayId, string Status)> ShareRewardClaims { get; } = new();
 
     public ConcurrentQueue<(string DayId, string Status)> AdRewardClaims { get; } = new();
@@ -33,6 +35,9 @@ public sealed class FakeGameAnalyticsRecorder : IGameAnalyticsRecorder
 
     public void RoundEnriched(GameAnalyticsRoundEnrichedRecord record) =>
         RoundEnrichments.Enqueue(record);
+
+    public void ProgressSnapshot(GameAnalyticsProgressSnapshotRecord record) =>
+        ProgressSnapshots.Enqueue(record);
 
     public void ShareRewardClaim(string dayId, string status) =>
         ShareRewardClaims.Enqueue((dayId, status));

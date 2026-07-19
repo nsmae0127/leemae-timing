@@ -16,6 +16,8 @@ public interface IGameAnalyticsRecorder
 
     void RoundEnriched(GameAnalyticsRoundEnrichedRecord record);
 
+    void ProgressSnapshot(GameAnalyticsProgressSnapshotRecord record);
+
     void ShareRewardClaim(string dayId, string status);
 
     void AdRewardClaim(string dayId, string status);
@@ -65,3 +67,13 @@ public sealed record GameAnalyticsRoundEnrichedRecord(
     bool LeaderboardRecorded,
     bool IsPersonalBest,
     bool StarMilestoneTicketGranted);
+
+/// <summary>
+/// Privacy-preserving daily progression snapshot. Reached stage identifiers are
+/// converted into per-stage HyperLogLogs, so duplicate bootstraps and later
+/// progress on the same Korean day do not overcount a player.
+/// </summary>
+public sealed record GameAnalyticsProgressSnapshotRecord(
+    string DayId,
+    string UserId,
+    IReadOnlyCollection<int> ReachedStageIds);

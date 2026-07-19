@@ -27,6 +27,8 @@ dist/
 .granite/
 *.ait
 *.tsbuildinfo
+__pycache__/
+*.py[cod]
 
 # Local deployment/browser/tool state.
 tmp/

@@ -22,6 +22,10 @@ public sealed class NoopGameAnalyticsRecorder : IGameAnalyticsRecorder
     {
     }
 
+    public void ProgressSnapshot(GameAnalyticsProgressSnapshotRecord record)
+    {
+    }
+
     public void ShareRewardClaim(string dayId, string status)
     {
     }
