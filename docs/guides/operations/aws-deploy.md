@@ -58,6 +58,11 @@ The helper performs these gates in order:
 8. Internal readiness plus the same authentication/bootstrap smoke through the
    public Caddy `wss` route, both tied to the exact release ID.
 9. Automatic rollback to `previous-qa` if a cutover check fails.
+10. A production guard that records the production route state before the QA
+    deployment and verifies that an active production release ID and WebSocket
+    response, or the legacy closed `503` state, remain unchanged afterward.
+    The remote installation gate likewise accepts only the expected paired
+    service states `active/enabled` or `inactive/disabled`.
 
 Override connection settings only when intentionally targeting another host:
 
@@ -102,8 +107,10 @@ cutover.
 The QA unit does not load ad-hoc environment override files. Its checked-in
 `qa.env` is the only non-secret runtime configuration, and readiness must report
 `redis+postgres`; the Postgres readiness probe also requires migration
-`20260711_003_point_ledger_namespace`. Before and after every QA cutover, both
-production HTTP and WebSocket routes must still return exactly `503`.
+`20260711_003_point_ledger_namespace`. Before and after every QA cutover, the
+production guard must confirm either the same healthy production release ID and
+WebSocket response or, for an unreleased installation, the same closed `503`
+state.
 
 Database migrations must follow an expand/contract strategy and remain backward
 compatible with the previous release. The candidate deliberately does not run

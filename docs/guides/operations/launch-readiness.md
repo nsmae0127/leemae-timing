@@ -78,10 +78,10 @@ but it is not a production authentication boundary. Keep it active only while
 QA/review access is needed; stopping `timing-server-dev.service` does not remove
 the already installed versioned release.
 
-## Remaining release notes
+## Post-release update notes
 
-There is no server-side launch blocker. The only remaining release action is
-for the owner to press `출시하기` on the reviewed Apps in Toss bundle.
+Apps in Toss bundle `20260716-6` was released on 2026-07-16 at 19:23 KST and is
+the `1.0.0` service baseline.
 
 1. Release only console version `20260716-6` / deployment ID `019f694b-bd7c-73aa-ab4f-80b7bf6ef55f`.
 2. Keep Toss Login consent limited to the per-app user identifier unless an unlink callback is implemented for broader scopes.
@@ -91,7 +91,32 @@ for the owner to press `출시하기` on the reviewed Apps in Toss bundle.
 4. Keep only the two app-name-derived WebView origins in `WebSocketSecurity__AllowedOrigins`; do not add wildcard origins:
    - `https://leemae-timing.apps.tossmini.com`
    - `https://leemae-timing.private-apps.tossmini.com`
-5. The reviewed v6 does not contain the newly added ranking-point explanation UI. The server is backward-compatible with v6; ship that UI later as a separately reviewed v7 update.
+5. The released v6 does not contain the ranking-point explanation, ranked
+   bonus-ticket behavior, or locked-stage/tomorrow challenge previews. Those
+   changes were approved in Vercel QA through `1.1.0-qa.3` and promoted to the
+   separately reviewed Apps in Toss update candidate `1.1.0`.
+
+### Version 1.1.0 update gate
+
+The `1.1.0` client must not go live against production server release
+`20260716T081203Z-cc72df383677-clean`. That server still treats star bonus
+tickets as practice attempts and does not send `nextDailyChallenge`, while the
+new client promises ranked bonus tickets and renders the next-day preview.
+
+Before releasing the reviewed `.ait` update:
+
+1. deploy the matching `1.1.0` server through an active-production-safe
+   stage/cutover/binary-rollback procedure;
+2. verify `redis+postgres+mtls` readiness and both allowlisted WebSocket
+   origins;
+3. complete one real Toss Sandbox login, bootstrap, bonus-ticket ranked round,
+   result, and next-day-preview smoke test;
+4. only then release the reviewed `1.1.0` Apps in Toss bundle.
+
+The production share-ticket reward is not part of `1.1.0`. The QA-only flow
+uses an unsigned development receipt, so production continues to hide the
+button and reject share-ticket claims until an approved reward module and a
+server-verifiable callback or receipt are available.
 
 The repository-pinned `@apps-in-toss/web-framework` (`2.10.6`) still brings 29 unresolved audit findings through its Granite/React Native build-tool tree (1 critical, 12 high, 4 moderate, 12 low). None of those Fastify/Granite services are exposed as application runtime routes in the Vite bundle. Keep the build runner isolated and re-audit when Toss publishes a patched SDK; do not force incompatible transitive major-version overrides into this reviewed release.
 

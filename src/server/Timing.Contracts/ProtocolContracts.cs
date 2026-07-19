@@ -286,6 +286,8 @@ namespace Timing.Contracts
 
         public DailyChallengePayload DailyChallenge { get; set; } = new DailyChallengePayload();
 
+        public DailyChallengePayload NextDailyChallenge { get; set; } = new DailyChallengePayload();
+
         public StageProgressPayload StageProgress { get; set; } = new StageProgressPayload();
     }
 

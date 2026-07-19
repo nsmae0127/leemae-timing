@@ -78,4 +78,31 @@ public sealed class ProtocolSerializationTests
         Assert.Equal(0.125, deserialized?.Payload?.ScoreMs);
         Assert.True(deserialized?.Payload?.IsPerfect);
     }
+
+    [Fact]
+    public void BootstrapSerializesNextDailyChallengeInCamelCase()
+    {
+        var payload = new BootstrapPayload
+        {
+            NextDailyChallenge = new DailyChallengePayload
+            {
+                DayId = "20260719",
+                TargetDurationMs = 8_000,
+                BlindStartMs = 8_000,
+                GimmickStartMs = 5_000,
+                GimmickType = DailyGimmickTypes.Shake,
+                Title = "흔들림",
+                Description = "마지막 3초 구간에서 초 표시가 흔들립니다.",
+            },
+        };
+
+        var json = JsonSerializer.Serialize(payload, JsonOptions);
+        using var document = JsonDocument.Parse(json);
+
+        var root = document.RootElement;
+        var nextDailyChallenge = root.GetProperty("nextDailyChallenge");
+        Assert.Equal("20260719", nextDailyChallenge.GetProperty("dayId").GetString());
+        Assert.Equal(8_000, nextDailyChallenge.GetProperty("targetDurationMs").GetInt32());
+        Assert.False(root.TryGetProperty("NextDailyChallenge", out _));
+    }
 }

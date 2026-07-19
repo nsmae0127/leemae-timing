@@ -6,7 +6,7 @@ This document describes the current soft-launch persistence layout for Timing.
 
 | Store | Current role |
 | --- | --- |
-| Redis | WebSocket session coordination, active-round leases, daily score leaderboards, point leaderboards, ranked/practice ticket quotas, server-authoritative stage progress, star milestone grants, achievement unlock state |
+| Redis | WebSocket session coordination, active-round leases, daily score leaderboards, point leaderboards, ranked ticket quotas, server-authoritative stage progress, star milestone grants, achievement unlock state |
 | Postgres | Optional durable point-award ledger, versioned stage/title content mirror, prepared tables for future persistent player state and audit history |
 | Client localStorage | Stage-selection display cache and offline/development fallback state; never the authority for unlocks |
 

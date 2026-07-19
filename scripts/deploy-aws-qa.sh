@@ -63,9 +63,13 @@ ssh_options=(
   -o LogLevel=ERROR
 )
 ssh_target="$remote_user@$remote_host"
+production_guard_mode=""
+production_release_id=""
+production_websocket_status=""
 
-verify_production_is_closed() {
-  local http_status websocket_status
+read_production_state() {
+  local ready_body http_status websocket_status release_id
+  ready_body="$(curl -sS --max-time 10 "$prod_ready_url" 2>/dev/null || true)"
   http_status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
     "$prod_ready_url" 2>/dev/null || true)"
   websocket_status="$(curl --http1.1 -sS -o /dev/null -w '%{http_code}' --max-time 10 \
@@ -74,14 +78,65 @@ verify_production_is_closed() {
     -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
     -H 'Sec-WebSocket-Version: 13' \
     "$prod_ws_url" 2>/dev/null || true)"
-  if [ "$http_status" != 503 ] || [ "$websocket_status" != 503 ]; then
-    echo "Production must remain closed during QA deployment (HTTP=$http_status, WebSocket=$websocket_status)." >&2
-    return 1
+  release_id="$(printf '%s' "$ready_body" |
+    sed -n 's/.*"releaseId":"\([^"]*\)".*/\1/p')"
+  printf '%s\n%s\n%s\n%s\n' \
+    "$http_status" "$websocket_status" "$release_id" "$ready_body"
+}
+
+capture_production_guard() {
+  local state http_status websocket_status release_id ready_body
+  state="$(read_production_state)"
+  http_status="$(printf '%s\n' "$state" | sed -n '1p')"
+  websocket_status="$(printf '%s\n' "$state" | sed -n '2p')"
+  release_id="$(printf '%s\n' "$state" | sed -n '3p')"
+  ready_body="$(printf '%s\n' "$state" | sed -n '4,$p')"
+
+  if [ "$http_status" = 503 ] && [ "$websocket_status" = 503 ]; then
+    production_guard_mode="closed"
+    production_websocket_status="$websocket_status"
+    return
   fi
+  if [ "$http_status" = 200 ] &&
+     [ -n "$release_id" ] &&
+     printf '%s' "$ready_body" | grep -q '"status":"ready"'; then
+    production_guard_mode="active"
+    production_release_id="$release_id"
+    production_websocket_status="$websocket_status"
+    return
+  fi
+
+  echo "Production state is neither safely closed nor healthy (HTTP=$http_status, WebSocket=$websocket_status)." >&2
+  return 1
+}
+
+verify_production_unchanged() {
+  local state http_status websocket_status release_id ready_body
+  state="$(read_production_state)"
+  http_status="$(printf '%s\n' "$state" | sed -n '1p')"
+  websocket_status="$(printf '%s\n' "$state" | sed -n '2p')"
+  release_id="$(printf '%s\n' "$state" | sed -n '3p')"
+  ready_body="$(printf '%s\n' "$state" | sed -n '4,$p')"
+
+  if [ "$production_guard_mode" = "closed" ]; then
+    if [ "$http_status" = 503 ] && [ "$websocket_status" = 503 ]; then
+      return
+    fi
+  elif [ "$production_guard_mode" = "active" ]; then
+    if [ "$http_status" = 200 ] &&
+       [ "$release_id" = "$production_release_id" ] &&
+       [ "$websocket_status" = "$production_websocket_status" ] &&
+       printf '%s' "$ready_body" | grep -q '"status":"ready"'; then
+      return
+    fi
+  fi
+
+  echo "Production changed during QA deployment (mode=$production_guard_mode, HTTP=$http_status, WebSocket=$websocket_status, releaseId=$release_id)." >&2
+  return 1
 }
 
 git -C "$repo_root" diff --check
-verify_production_is_closed
+capture_production_guard
 source_commit="$(git -C "$repo_root" rev-parse HEAD)"
 source_suffix="clean"
 source_dirty=false
@@ -265,8 +320,16 @@ test -f "$lock_path/owner"
 test "$(cat "$lock_path/owner")" = "$LOCK_TOKEN"
 test -s /etc/timing/qa-secrets.env
 test ! -e /etc/timing/qa-overrides.env
-test "$(systemctl is-active timing-server-prod.service 2>/dev/null || true)" = inactive
-test "$(systemctl is-enabled timing-server-prod.service 2>/dev/null || true)" = disabled
+prod_service_state="$(systemctl is-active timing-server-prod.service 2>/dev/null || true)"
+prod_service_boot_state="$(systemctl is-enabled timing-server-prod.service 2>/dev/null || true)"
+case "$prod_service_state:$prod_service_boot_state" in
+  active:enabled|inactive:disabled)
+    ;;
+  *)
+    echo "Production service is in an unexpected state: $prod_service_state/$prod_service_boot_state" >&2
+    exit 65
+    ;;
+esac
 
 if [ -e "$release_root" ]; then
   echo "Release already exists: $release_root" >&2
@@ -449,7 +512,7 @@ if ! public_smoke="$(node "$repo_root/tests/load/websocket-smoke.mjs" \
   exit 1
 fi
 printf 'public_websocket_smoke=%s\n' "$public_smoke"
-verify_production_is_closed
+verify_production_unchanged
 
 run_release_retention() {
   ssh "${ssh_options[@]}" "$ssh_target" \

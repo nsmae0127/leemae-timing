@@ -21,11 +21,14 @@ public sealed class GameCalendar(TimeProvider timeProvider, IOptions<GameCalenda
         var seasonEnd = seasonStart.AddDays(7);
 
         var dayId = localDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        var nextDate = localDate.AddDays(1);
+        var nextDayId = nextDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         return new GameCalendarSnapshot(
             DayId: dayId,
             SeasonId: seasonStart.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
             SeasonEndsAtUnixMs: ToUtc(seasonEnd).ToUnixTimeMilliseconds(),
-            DailyChallenge: CreateDailyChallenge(localDate, dayId));
+            DailyChallenge: CreateDailyChallenge(localDate, dayId),
+            NextDailyChallenge: CreateDailyChallenge(nextDate, nextDayId));
     }
 
     private DateTimeOffset ToUtc(DateOnly localDate)
@@ -121,7 +124,7 @@ public sealed class GameCalendar(TimeProvider timeProvider, IOptions<GameCalenda
             DailyGimmickTypes.Shake => ("흔들림", "마지막 3초 구간에서 초 표시가 흔들립니다."),
             DailyGimmickTypes.Glitch => ("글리치", "마지막 3초 구간에서 초 표시가 불안정하게 왜곡됩니다."),
             DailyGimmickTypes.Pulse => ("맥동", "마지막 3초 구간에서 초 표시가 강하게 맥동합니다."),
-            _ => ("기본", "오늘은 추가 방해 없이 진행됩니다."),
+            _ => ("기본", "추가 방해 없이 진행됩니다."),
         };
 
     private static readonly string[] WeeklyGimmickBag =
@@ -140,7 +143,8 @@ public sealed record GameCalendarSnapshot(
     string DayId,
     string SeasonId,
     long SeasonEndsAtUnixMs,
-    DailyChallengeSnapshot DailyChallenge);
+    DailyChallengeSnapshot DailyChallenge,
+    DailyChallengeSnapshot NextDailyChallenge);
 
 public sealed record DailyChallengeSnapshot(
     string DayId,

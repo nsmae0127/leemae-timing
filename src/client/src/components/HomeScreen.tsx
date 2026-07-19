@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { APP_VERSION, IS_QA_VERSION } from "../version";
 
 const spring = { type: "spring", stiffness: 400, damping: 15 } as const;
 
@@ -91,6 +92,12 @@ export function HomeScreen({ rank, currentStageNumber = 1, onSelectMode }: HomeS
           </div>
         </motion.button>
       </div>
+
+      {IS_QA_VERSION && (
+        <p className="pb-1 text-center text-[10px] font-semibold tracking-wide text-slate-500">
+          QA v{APP_VERSION}
+        </p>
+      )}
     </motion.div>
   );
 }

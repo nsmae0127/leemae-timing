@@ -189,6 +189,7 @@ export interface BootstrapPayload {
   dailyRankingPointPolicy?: DailyRankingPointPolicyPayload;
   achievementProfile: AchievementProfilePayload;
   dailyChallenge: DailyChallengePayload;
+  nextDailyChallenge?: DailyChallengePayload;
   stageProgress: StageProgressPayload;
 }
 
@@ -323,6 +324,8 @@ const serverPayloadValidators: Record<ServerMessageType, PayloadValidator> = {
       isDailyRankingPointPolicyPayload(payload.dailyRankingPointPolicy)) &&
     isAchievementProfilePayload(payload.achievementProfile) &&
     isDailyChallengePayload(payload.dailyChallenge) &&
+    (payload.nextDailyChallenge === undefined ||
+      isDailyChallengePayload(payload.nextDailyChallenge)) &&
     isStageProgressPayload(payload.stageProgress),
   playerState: isPlayerStatePayload,
   shareRewardGranted: payload => isObject(payload) &&

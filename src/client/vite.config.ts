@@ -1,8 +1,12 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
+import { readFileSync } from "node:fs";
 
 const connectSourceToken = "__TIMING_CONNECT_SRC__";
+const clientPackage = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+) as { version: string };
 
 export function createConnectSourceDirective(serverWsUrl: string | undefined, developmentServer = false) {
   const sources = ["'self'"];
@@ -32,6 +36,9 @@ export default defineConfig(({ command, mode }) => {
   const connectSources = createConnectSourceDirective(serverWsUrl, command === "serve");
 
   return {
+    define: {
+      __TIMING_APP_VERSION__: JSON.stringify(clientPackage.version),
+    },
     plugins: [
       {
         name: "timing-csp-connect-src",

@@ -930,6 +930,7 @@ public sealed class WebSocketSessionEndpoint(
                             TotalRoundsPlayed = achievementProfile.TotalRoundsPlayed,
                         },
                         DailyChallenge = ToDailyChallengePayload(calendar.DailyChallenge),
+                        NextDailyChallenge = ToDailyChallengePayload(calendar.NextDailyChallenge),
                         StageProgress = stageProgressProtocolMapper.ToPayload(stageProgressTask.Result),
                     },
                 }, cancellationToken);

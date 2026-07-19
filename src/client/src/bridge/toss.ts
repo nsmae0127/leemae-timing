@@ -1,8 +1,10 @@
 import { appLogin, share } from "@apps-in-toss/web-framework";
 
 const developmentUserKey = "timing.developmentUserId";
+const developmentShareReceiptKeyPrefix = "timing.shareRewardReceipt";
 const randomAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const productionShareUrl = "https://leemae-timing.apps.tossmini.com";
+const developmentShareReceiptPattern = /^dev-share:[A-Za-z0-9._-]{8,128}$/;
 
 type AppsInTossLoginToken = {
   scheme: "appsInTossLogin";
@@ -112,7 +114,7 @@ export async function shareResult(scoreMs: number, rank?: number): Promise<void>
 }
 
 export function isShareTicketRewardEnabled(): boolean {
-  return import.meta.env.VITE_AUTH_MODE === "development";
+  return import.meta.env.VITE_AUTH_MODE !== "toss";
 }
 
 export async function shareForTicketReward(): Promise<string> {
@@ -120,16 +122,24 @@ export async function shareForTicketReward(): Promise<string> {
     throw new Error("운영 공유 보상은 서버 검증 콜백 연동 후 활성화해야 합니다.");
   }
 
-  await shareMessage(withShareUrl("타이밍에서 내 감각으로 목표 시간을 맞춰보세요."));
+  await shareRewardMessage(withShareUrl("타이밍에서 내 감각으로 목표 시간을 맞춰보세요."));
   return createDevelopmentShareReceipt();
 }
 
-export function createDevelopmentShareReceipt(): string {
+export function createDevelopmentShareReceipt(dayId = getKoreanDayId(Date.now())): string {
   if (!isShareTicketRewardEnabled()) {
     throw new Error("운영 공유 보상은 서버 검증 콜백 연동 후 활성화해야 합니다.");
   }
 
-  return `dev-share:${createRandomId(32)}`;
+  const storageKey = `${developmentShareReceiptKeyPrefix}.${dayId}`;
+  const storedReceipt = readLocalStorage(storageKey);
+  if (storedReceipt && developmentShareReceiptPattern.test(storedReceipt)) {
+    return storedReceipt;
+  }
+
+  const receipt = `dev-share:${createRandomId(32)}`;
+  writeLocalStorage(storageKey, receipt);
+  return receipt;
 }
 
 function createRandomId(length: number): string {
@@ -184,4 +194,23 @@ async function shareMessage(message: string): Promise<void> {
   }
 
   throw new Error("공유 기능을 사용할 수 없는 브라우저입니다.");
+}
+
+async function shareRewardMessage(message: string): Promise<void> {
+  if (isAppsInTossWebView()) {
+    await share({ message });
+    return;
+  }
+
+  if (navigator.share) {
+    await navigator.share({ text: message });
+    return;
+  }
+
+  throw new Error("공유 보상은 공유 기능을 지원하는 모바일 브라우저에서 받을 수 있어요.");
+}
+
+function getKoreanDayId(unixMs: number): string {
+  const shifted = new Date(unixMs + 9 * 60 * 60 * 1000);
+  return shifted.toISOString().slice(0, 10).replaceAll("-", "");
 }

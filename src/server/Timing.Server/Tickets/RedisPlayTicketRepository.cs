@@ -14,35 +14,20 @@ public sealed class RedisPlayTicketRepository(
 
     private const string ConsumeScript = """
         local current = redis.call('GET', KEYS[1])
-        local ranked = redis.call('GET', KEYS[2])
         if not current then
             current = tonumber(ARGV[1])
-            if not ranked then
-                ranked = current
-            end
         else
             current = tonumber(current)
-            -- Existing deployments did not track ranked quota. Fail closed for the
-            -- remainder of that business day rather than granting extra ranked attempts.
-            if not ranked then
-                ranked = 0
-            end
         end
-        ranked = tonumber(ranked)
 
         if current <= 0 then
-            return {0, 0, ranked, 0}
+            return {0, 0, 0, 0}
         end
 
         local remaining = current - 1
-        local isRanked = 0
-        if ranked > 0 then
-            ranked = ranked - 1
-            isRanked = 1
-        end
         redis.call('SET', KEYS[1], remaining, 'EX', ARGV[2])
-        redis.call('SET', KEYS[2], ranked, 'EX', ARGV[2])
-        return {1, remaining, ranked, isRanked}
+        redis.call('SET', KEYS[2], remaining, 'EX', ARGV[2])
+        return {1, remaining, remaining, 1}
         """;
 
     private const string GrantShareScript = """
@@ -69,24 +54,16 @@ public sealed class RedisPlayTicketRepository(
         redis.call('SET', KEYS[1], remaining, 'EX', ARGV[3])
         redis.call('SET', KEYS[2], bonusCount, 'EX', ARGV[3])
         redis.call('SET', KEYS[3], '1', 'EX', ARGV[3])
+        redis.call('SET', KEYS[4], remaining, 'EX', ARGV[3])
         return {0, remaining, bonusCount}
         """;
 
     private const string GrantStageStarMilestoneScript = """
         local current = redis.call('GET', KEYS[1])
-        local ranked = redis.call('GET', KEYS[3])
         if not current then
             current = tonumber(ARGV[1])
-            if not ranked then
-                ranked = current
-                redis.call('SET', KEYS[3], ranked, 'EX', ARGV[3])
-            end
         else
             current = tonumber(current)
-            if not ranked then
-                ranked = 0
-                redis.call('SET', KEYS[3], ranked, 'EX', ARGV[3])
-            end
         end
 
         local bonusCount = tonumber(redis.call('GET', KEYS[2]) or '0')
@@ -102,6 +79,7 @@ public sealed class RedisPlayTicketRepository(
             if redis.call('EXISTS', milestoneKey) == 0 then
                 local remaining = current + 1
                 redis.call('SET', KEYS[1], remaining, 'EX', ARGV[3])
+                redis.call('SET', KEYS[3], remaining, 'EX', ARGV[3])
                 redis.call('SET', milestoneKey, '1')
                 return {0, remaining, bonusCount, totalStars, threshold}
             end
@@ -122,23 +100,17 @@ public sealed class RedisPlayTicketRepository(
                     [
                         RemainingKey(userId, dayId),
                         BonusKey(userId, dayId),
-                        RankedRemainingKey(userId, dayId),
                     ])
                 .WaitAsync(OperationTimeout, cancellationToken);
 
             var remaining = values[0].HasValue
                 ? (int)values[0]
                 : options.Value.DailyBaseTickets;
-            var rankedRemaining = values[2].HasValue
-                ? (int)values[2]
-                : values[0].HasValue
-                    ? 0
-                    : options.Value.DailyBaseTickets;
 
             return new PlayTicketState(
                 RemainingTickets: remaining,
                 ShareBonusTicketsGrantedToday: values[1].HasValue ? (int)values[1] : 0,
-                RankedAttemptsRemaining: rankedRemaining);
+                RankedAttemptsRemaining: remaining);
         }
         catch (Exception exception) when (IsDependencyFailure(exception, cancellationToken))
         {
@@ -188,6 +160,7 @@ public sealed class RedisPlayTicketRepository(
                         RemainingKey(userId, dayId),
                         BonusKey(userId, dayId),
                         ReceiptKey(userId, dayId, receiptId),
+                        RankedRemainingKey(userId, dayId),
                     ],
                     [
                         options.Value.DailyBaseTickets,

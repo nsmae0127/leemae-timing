@@ -7,6 +7,7 @@ import { HomeScreen } from "./HomeScreen";
 import { StorySelectScreen } from "./StorySelectScreen";
 import { StopwatchLCD } from "./StopwatchLCD";
 import { RankingPointsSheet } from "./RankingPointsSheet";
+import { isStoryStageLocked } from "../game/progressionRules";
 import {
   getDailyGimmickBadgeClass,
   getGimmickDisplayName,
@@ -125,6 +126,7 @@ export function TimingGame() {
 
   const isBossStage = currentStage ? (currentStage.stageId % 5 === 0) : false;
   const dailyChallenge = game.bootstrap?.dailyChallenge;
+  const nextDailyChallenge = game.bootstrap?.nextDailyChallenge;
   const dailyTargetDurationMs = dailyChallenge?.targetDurationMs ?? 10_000;
   const dailyGimmickStartMs = dailyChallenge?.gimmickStartMs ?? Math.max(0, dailyTargetDurationMs - 3_000);
 
@@ -179,10 +181,10 @@ export function TimingGame() {
     ? Math.min(Math.max(game.currentStageId - 100, 1), totalStageCount)
     : Math.max(game.currentStageId - 100, 1);
   const remainingTickets = game.bootstrap?.playerState.remainingTickets ?? 0;
-  const rankedAttemptsRemaining = game.bootstrap?.playerState.rankedAttemptsRemaining ?? remainingTickets;
+  const shareBonusTicketsGrantedToday =
+    game.bootstrap?.playerState.shareBonusTicketsGrantedToday ?? 0;
+  const hasClaimedShareTicketToday = shareBonusTicketsGrantedToday >= 1;
   const isServerReady = game.connected && game.clockSynchronized;
-  const isPracticeAttempt = game.gameMode === "ranking" &&
-    rankedAttemptsRemaining <= 0 && remainingTickets > 0;
   const dailyRankingPointPolicy = game.dailyRankingPointPolicy;
 
   const rankingSummary = useMemo(() => {
@@ -311,9 +313,9 @@ export function TimingGame() {
             <button
               onClick={() => {
                 playSound("tap");
-                showToast(`플레이 ${remainingTickets}장 · 랭킹 반영 ${rankedAttemptsRemaining}회`);
+                showToast(`보유 티켓 ${remainingTickets}장`);
               }}
-              aria-label={`플레이 티켓 ${remainingTickets}장, 랭킹 반영 기회 ${rankedAttemptsRemaining}회`}
+              aria-label={`플레이 티켓 ${remainingTickets}장`}
               className="clay-card-dark flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-full border border-white/8 px-2 py-2 text-xs font-semibold shadow-sm transition-all hover:bg-white/5 active:scale-95 min-[390px]:w-auto min-[390px]:min-w-11 min-[390px]:px-3.5 cursor-pointer"
             >
               <span>🎟️</span>
@@ -409,6 +411,11 @@ export function TimingGame() {
               currentStageId={game.currentStageId}
               playSound={playSound}
               onSelectStage={(stageId) => {
+                if (isStoryStageLocked(stageId, game.currentStageId)) {
+                  playSound("error");
+                  showToast("이전 단계를 완료하면 도전할 수 있어요.");
+                  return;
+                }
                 activateAudio();
                 game.selectMode("story", stageId);
               }}
@@ -463,12 +470,20 @@ export function TimingGame() {
                       {dailyChallenge?.title ?? "블라인드"} : {(dailyGimmickStartMs / 1000).toFixed(1)}초부터 발동
                     </span>
                     <p className="mt-3 text-xs font-bold text-slate-300">
-                      랭킹 반영 {rankedAttemptsRemaining}회 · 전체 플레이 {remainingTickets}장
+                      보유 티켓 {remainingTickets}장
                     </p>
-                    {isPracticeAttempt && (
-                      <p className="mx-auto mt-2 max-w-[17rem] rounded-xl border border-sky-300/20 bg-sky-300/[0.08] px-3 py-2 text-xs leading-relaxed text-sky-100">
-                        남은 티켓은 연습용이에요. 기록과 업적은 남지만 오늘 순위에는 반영되지 않아요.
-                      </p>
+                    {nextDailyChallenge && (
+                      <div className="mx-auto mt-4 w-full max-w-[17rem] rounded-2xl border border-violet-300/15 bg-violet-300/[0.06] px-3.5 py-3 text-left">
+                        <p className="text-[10px] font-black uppercase tracking-[0.14em] text-violet-200">
+                          🌙 내일의 랭킹전
+                        </p>
+                        <p className="mt-1.5 text-sm font-extrabold text-white">
+                          {(nextDailyChallenge.targetDurationMs / 1000).toFixed(3)}초 · {nextDailyChallenge.title}
+                        </p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
+                          {nextDailyChallenge.description}
+                        </p>
+                      </div>
                     )}
                   </div>
                 )}
@@ -476,29 +491,50 @@ export function TimingGame() {
 
               {/* Main Action trigger button */}
               <div className="space-y-4">
-                {game.gameMode === "ranking" && (game.bootstrap?.playerState.remainingTickets ?? 0) <= 0 && game.canClaimShareTicket ? (
+                {game.gameMode === "ranking" && remainingTickets <= 0 && (
+                  <div
+                    className="mx-auto max-w-xs rounded-2xl border border-white/10 bg-white/[0.045] px-4 py-3 text-left"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <p className="text-sm font-extrabold text-white">
+                      오늘의 티켓을 모두 사용했어요
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                      {hasClaimedShareTicketToday
+                        ? "오늘 공유 보상은 이미 받았어요. 한국 시간 자정에 기본 티켓 5장이 다시 지급돼요."
+                        : game.canClaimShareTicket
+                        ? "친구에게 공유하면 랭킹에 반영되는 티켓 1장을 받을 수 있어요. 하루 한 번만 가능해요."
+                        : "기본 랭킹 티켓은 한국 시간 자정에 다시 5장 지급돼요."}
+                    </p>
+                  </div>
+                )}
+
+                {game.gameMode === "ranking" && remainingTickets <= 0 && game.canClaimShareTicket ? (
                   <motion.button
                     whileTap={{ scale: 0.96 }}
                     transition={spring}
+                    disabled={game.shareTicketClaiming}
                     onClick={() => {
                       activateAudio();
                       playSound("tap");
                       void game.claimShareTicket();
                     }}
-                    className="clay-button-blue cursor-pointer flex items-center justify-center gap-2"
+                    aria-label="친구에게 공유하고 랭킹 반영 티켓 1장 받기"
+                    className="clay-button-blue cursor-pointer flex min-h-11 items-center justify-center gap-2 disabled:pointer-events-none disabled:opacity-60"
                   >
-                    <span>공유하기</span>
+                    <span>{game.shareTicketClaiming ? "공유 확인 중…" : "공유하고 티켓 받기"}</span>
                     <span className="flex items-center gap-1 bg-white/10 px-2 py-0.5 rounded-full text-xs font-bold border border-white/15">
                       <span>🎟️</span>
                       <span>+1</span>
                     </span>
                   </motion.button>
-                ) : game.gameMode === "ranking" && (game.bootstrap?.playerState.remainingTickets ?? 0) <= 0 ? (
+                ) : game.gameMode === "ranking" && remainingTickets <= 0 ? (
                   <motion.button
                     disabled
                     className="clay-button-blue cursor-not-allowed opacity-60 disabled:pointer-events-none"
                   >
-                    오늘 티켓 소진
+                    {hasClaimedShareTicketToday ? "오늘 공유 보상 받음" : "오늘 티켓 소진"}
                   </motion.button>
                 ) : (
                   <motion.button
@@ -511,8 +547,6 @@ export function TimingGame() {
                       ? "시작 신호 기다리는 중…"
                       : !isServerReady
                       ? "서버 연결 후 시작"
-                      : isPracticeAttempt
-                      ? "연습 시작하기"
                       : "게임 시작하기"}
                   </motion.button>
                 )}

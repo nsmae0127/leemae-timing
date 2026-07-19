@@ -55,7 +55,11 @@ Build deployment artifacts with an explicit production WebSocket URL:
 
 ```bash
 cd src/client
-VITE_SERVER_WS_URL=wss://your-api.example.com/ws npm run build:ait
+AIT_BUILD_PROFILE=production \
+VITE_SERVER_WS_URL=wss://prod.13.124.169.109.sslip.io/ws \
+VITE_SHARE_URL=https://leemae-timing.apps.tossmini.com \
+VITE_ENABLE_CLIENT_FALLBACK=false \
+npm run build:ait
 ```
 
 Before mTLS is issued, build the explicitly isolated gameplay-QA artifact with:
@@ -67,10 +71,10 @@ npm run build:ait:qa
 
 This produces `leemae-timing.qa.ait`, points only to
 `wss://13.124.169.109.sslip.io/ws`, and uses a generated `dev:*` identity while
-running inside the Toss QA WebView. It disables client fallback and the
-development share-ticket reward so the gameplay surface stays production-like.
-It does **not** validate Toss Login and must never be promoted or released as the
-production artifact. The script preserves the separately built
+running inside the Toss QA WebView. It disables client fallback while retaining
+the development-only share-ticket flow for QA. It does **not** validate Toss
+Login or a production-verifiable share reward and must never be promoted or
+released as the production artifact. The script preserves the separately built
 `leemae-timing.ait` production file.
 
 The AccessToken and RefreshToken stay server-side and are never persisted in the WebView. Each WebSocket connection or reconnect requests a fresh one-time authorization code; replaying a previously exchanged code is rejected. A client-supplied `getUserKeyForGame()` hash is not accepted as authentication because the session server cannot verify its issuer or signature.
@@ -95,7 +99,11 @@ For a production Apps in Toss artifact build after mTLS activation:
 
 ```bash
 cd src/client
-VITE_SERVER_WS_URL=wss://your-api.example.com/ws npm run build:ait
+AIT_BUILD_PROFILE=production \
+VITE_SERVER_WS_URL=wss://prod.13.124.169.109.sslip.io/ws \
+VITE_SHARE_URL=https://leemae-timing.apps.tossmini.com \
+VITE_ENABLE_CLIENT_FALLBACK=false \
+npm run build:ait
 ```
 
 Use `npm run deploy:ait` only after adding an AIT token and confirming the console app metadata.
@@ -118,4 +126,4 @@ npm run build
 
 ## Dependency note
 
-The client is pinned to the latest verified Apps in Toss Web Framework release (`2.10.5`). Its Granite/React Native build-tool dependency tree still causes `npm audit --omit=dev` to report unresolved upstream advisories, including Fastify middleware packages. Those packages are not shipped as application runtime routes in the Vite bundle. Keep the build runner isolated, never expose Granite development tooling to untrusted networks, and re-audit when Toss publishes a patched SDK.
+The client is pinned to the latest verified Apps in Toss Web Framework release (`2.10.6`). Its Granite/React Native build-tool dependency tree still causes `npm audit --omit=dev` to report unresolved upstream advisories, including Fastify middleware packages. Those packages are not shipped as application runtime routes in the Vite bundle. Keep the build runner isolated, never expose Granite development tooling to untrusted networks, and re-audit when Toss publishes a patched SDK.

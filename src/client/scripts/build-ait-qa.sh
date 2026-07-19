@@ -4,6 +4,8 @@ set -euo pipefail
 client_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$client_root"
 
+node ./scripts/validate-version.mjs
+
 qa_ws_url="${VITE_SERVER_WS_URL:-wss://13.124.169.109.sslip.io/ws}"
 production_artifact="$client_root/leemae-timing.ait"
 qa_artifact="$client_root/leemae-timing.qa.ait"

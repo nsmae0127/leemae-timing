@@ -21,7 +21,7 @@ public sealed class InMemoryPlayTicketRepository(IOptions<PlayTicketOptions> opt
             return Task.FromResult(new PlayTicketState(
                 record.Remaining,
                 record.ShareBonusCount,
-                record.RankedRemaining));
+                record.Remaining));
         }
     }
 
@@ -39,17 +39,12 @@ public sealed class InMemoryPlayTicketRepository(IOptions<PlayTicketOptions> opt
                 return Task.FromResult(new PlayTicketConsumption(false, 0, false));
             }
 
-            var isRankedAttempt = record.RankedRemaining > 0;
             record.Remaining--;
-            if (isRankedAttempt)
-            {
-                record.RankedRemaining--;
-            }
 
             return Task.FromResult(new PlayTicketConsumption(
                 true,
                 record.Remaining,
-                isRankedAttempt));
+                IsRankedAttempt: true));
         }
     }
 
@@ -134,7 +129,6 @@ public sealed class InMemoryPlayTicketRepository(IOptions<PlayTicketOptions> opt
             record = new TicketRecord
             {
                 Remaining = options.Value.DailyBaseTickets,
-                RankedRemaining = options.Value.DailyBaseTickets,
             };
             _tickets[key] = record;
         }
@@ -157,7 +151,5 @@ public sealed class InMemoryPlayTicketRepository(IOptions<PlayTicketOptions> opt
         public int Remaining { get; set; }
 
         public int ShareBonusCount { get; set; }
-
-        public int RankedRemaining { get; set; }
     }
 }

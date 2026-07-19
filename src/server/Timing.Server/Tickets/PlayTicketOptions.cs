@@ -8,8 +8,7 @@ public sealed class PlayTicketOptions
 
     public int DailyBaseTickets { get; set; } = 5;
 
-    public int MaximumShareBonusTickets { get; set; } = 3;
+    public int MaximumShareBonusTickets { get; set; } = 1;
 
     public int RetentionDays { get; set; } = 2;
 }
-

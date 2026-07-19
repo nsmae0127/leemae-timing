@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
+import { isStoryStageLocked } from "../game/progressionRules";
 import type { World } from "../game/useTimingGame";
 import type { SoundEffectName } from "../sound/soundEffects";
 
@@ -68,6 +69,9 @@ export function StorySelectScreen({
     ? ["TotalDarkness", "ComplexGlitch"].includes(selectedStageDetails.gimmickType) ||
       selectedStageDetails.stageId % 5 === 0
     : false;
+  const isSelectedStageLocked = selectedStageDetails
+    ? isStoryStageLocked(selectedStageDetails.stageId, currentStageId)
+    : false;
 
   return (
     <motion.div 
@@ -87,7 +91,7 @@ export function StorySelectScreen({
               <div>
                 <div className="text-xs font-semibold text-slate-300">전체 월드 진행도</div>
                 <div className="mt-1 text-xs font-bold text-amber-200/85">
-                  별 10개마다 추가 플레이 +1 · 추가분은 연습 기록
+                  별 10개마다 랭킹 티켓 +1
                 </div>
               </div>
               <div className="shrink-0 text-right">
@@ -151,13 +155,12 @@ export function StorySelectScreen({
               const isCleared = starCount > 0;
               const isCurrent = stage.stageId === currentStageId;
               const isSelected = stage.stageId === selectedStageId;
-              const isLocked = stage.stageId > currentStageId;
+              const isLocked = isStoryStageLocked(stage.stageId, currentStageId);
 
               return (
                 <button
                   key={stage.stageId}
-                  disabled={isLocked}
-                  aria-label={`${stageNum}단계 ${stage.stageName}${isLocked ? ", 잠김" : `, 별 ${starCount}개`}`}
+                  aria-label={`${stageNum}단계 ${stage.stageName}${isLocked ? ", 잠김, 내용 보기" : `, 별 ${starCount}개`}`}
                   aria-pressed={isSelected}
                   aria-current={isCurrent ? "step" : undefined}
                   onClick={() => {
@@ -165,13 +168,15 @@ export function StorySelectScreen({
                     setSelectedStageId(stage.stageId);
                   }}
                   className={`relative aspect-square rounded-2xl flex flex-col items-center justify-center border text-xs font-black transition-all cursor-pointer ${
-                    isSelected
+                    isSelected && isLocked
+                      ? "bg-cyan-500/10 border-cyan-400/50 text-slate-200 shadow-[0_0_12px_rgba(34,211,238,0.16)]"
+                      : isSelected
                       ? "bg-cyan-500/20 border-cyan-400 text-white font-black shadow-[0_0_12px_rgba(34,211,238,0.4)]"
                       : isCurrent
                       ? "bg-[#3a82f6]/10 border-[#3a82f6]/40 text-[#5ee7ff] hover:bg-white/5"
                       : isCleared
                       ? "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
-                      : "bg-white/[0.01] border-white/5 text-white/20 pointer-events-none"
+                      : "bg-white/[0.025] border-white/10 text-slate-500 hover:border-white/20 hover:bg-white/[0.06] hover:text-slate-300"
                   }`}
                 >
                   <span>{stageNum}</span>
@@ -207,11 +212,16 @@ export function StorySelectScreen({
               <span className="text-xs font-black">
                 {selectedStageDetails.stageId - 100}단계 {isBoss && "👹 BOSS"}
               </span>
+              {isSelectedStageLocked && (
+                <span className="rounded-full border border-slate-500/20 bg-slate-500/10 px-2 py-0.5 text-[10px] font-extrabold text-slate-300">
+                  🔒 미리보기 · 잠김
+                </span>
+              )}
               {getGimmickBadge(selectedStageDetails.gimmickType)}
             </div>
             <h3 className="font-extrabold text-base text-white mt-1">{selectedStageDetails.stageName}</h3>
             <p className="text-xs text-[#a4a4af] mt-1.5 leading-relaxed min-h-[2.5rem]">{selectedStageDetails.guideText}</p>
-            
+
             <div className="flex justify-between items-center mt-3 pt-2.5 border-t border-white/5">
               <div className="text-xs text-[#858594]">
                 목표 시간: <span className="font-mono font-bold text-white">{(selectedStageDetails.targetDurationMs / 1000).toFixed(3)}초</span>
@@ -223,17 +233,22 @@ export function StorySelectScreen({
 
             <motion.button
               whileTap={{ scale: 0.96 }}
+              disabled={isSelectedStageLocked}
               onClick={() => {
                 playSound?.("navigate");
                 onSelectStage(selectedStageDetails.stageId);
               }}
-              className={`mt-4 w-full min-h-[3.25rem] font-bold rounded-2xl flex items-center justify-center transition-all cursor-pointer shadow-md text-sm ${
-                isBoss 
+              className={`mt-4 flex min-h-[3.25rem] w-full items-center justify-center rounded-2xl border text-sm font-bold shadow-md transition-all ${
+                isSelectedStageLocked
+                  ? "cursor-not-allowed border-white/8 bg-white/5 text-slate-400 shadow-none"
+                  : isBoss
                   ? "bg-gradient-to-r from-red-600 to-rose-700 text-white border border-red-400 shadow-red-600/20" 
-                  : "bg-gradient-to-r from-cyan-600 to-blue-700 text-white border border-cyan-400 shadow-cyan-600/20"
+                  : "cursor-pointer bg-gradient-to-r from-cyan-600 to-blue-700 text-white border-cyan-400 shadow-cyan-600/20"
               }`}
             >
-              🎮 {selectedStageDetails.stageId - 100}단계 도전하기
+              {isSelectedStageLocked
+                ? "🔒 이전 단계 완료 후 도전"
+                : `🎮 ${selectedStageDetails.stageId - 100}단계 도전하기`}
             </motion.button>
           </div>
         )}

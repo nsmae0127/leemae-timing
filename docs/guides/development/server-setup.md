@@ -148,7 +148,7 @@ The v2 key prefixes use Redis hash tags so every multi-key Lua operation remains
 - `timing:leaderboard:v2:{weekly_points:yyyyMMdd}:scores|users`
 - `timing:leaderboard:v2:{monthly_points:yyyyMM}:scores|users`
 - `timing:leaderboard:v2:{alltime_points}:scores|users`
-- `timing:tickets:v2:{userId}:{dayId}:remaining|ranked-remaining|share-count|share-receipt:*`
+- `timing:tickets:v2:{userId}:{dayId}:remaining|ranked-remaining|share-count|share-receipt:*` (`ranked-remaining` is a compatibility mirror of `remaining`)
 - `timing:tickets:v2:{userId}:star-milestone:*`
 - `timing:achievements:v2:{userId}:unlocked|stats|title|story-cleared-stages|story-three-star-stages`
 - `timing:stage-progress:v1:{userId}:stars|best-scores`
@@ -158,18 +158,19 @@ On the first progress read after deployment, the server copies any legacy `timin
 
 Leaderboard title reads issue independent per-user `GET` operations because a cross-user `MGET` is not valid across Cluster slots. The v2 prefixes intentionally do not read the old v1 development keyspace; migrate or discard v1 data before deployment.
 
-## Daily ranked attempts, practice tickets, and point seasons
+## Daily ranked tickets and point seasons
 
 - The business timezone is `Asia/Seoul`.
-- Five base ranked attempts are available per Korean calendar day.
+- Five base ranked tickets are available per Korean calendar day.
 - Daily mode consumes one ticket atomically before a round starts. Story mode does not consume a ticket.
-- The sixth start request is rejected with `noTicketsRemaining` when no bonus practice ticket is available; otherwise it starts a practice round with `isRankedAttempt: false`.
-- Share and story-star milestone bonuses grant practice attempts only; they do not increase the five-attempt daily ranking sample. A 30-stage catalog grants milestones at 10, 20, ... 90 server-recorded stars, each only once.
+- The next start request is rejected with `noTicketsRemaining` only when no base or bonus ticket remains.
+- Share and story-star milestone bonuses grant ranked tickets. Every consumed daily ticket starts with `isRankedAttempt: true` and can update the daily leaderboard. A 30-stage catalog grants milestones at 10, 20, ... 90 server-recorded stars, each only once.
 - Story stages are unlocked sequentially from server-owned progress. Redis stores each stage's maximum stars and minimum score, and repeated clears cannot inflate unique-stage achievements.
+- Bootstrap returns both the current `dailyChallenge` and a read-only `nextDailyChallenge`. Both are deterministically generated from Korean calendar dates, so the preview shown before midnight is identical to the challenge activated after midnight.
 - Weekly seasons begin every Monday at 00:00 Korean time.
 - Season IDs use the Monday date in `yyyyMMdd` format.
 
-Development share receipts use `dev-share:<uniqueReceiptId>`. A share reward may only be claimed after all tickets are consumed, each receipt is accepted once, and at most three share tickets may be granted per day. Outside the `Development` environment the server rejects all share receipts until an Apps in Toss share receipt or server callback verifier is implemented.
+Development share receipts use `dev-share:<uniqueReceiptId>`. A share reward may only be claimed after all tickets are consumed, each receipt is accepted once, and at most one share ticket may be granted per user and Korean day. Outside the `Development` environment the server rejects all share receipts until an approved Apps in Toss `contactsViral` reward and a server-verifiable receipt or callback are implemented.
 
 ## Authentication
 

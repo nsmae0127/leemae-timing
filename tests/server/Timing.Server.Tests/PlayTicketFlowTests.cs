@@ -47,11 +47,23 @@ public sealed class PlayTicketFlowTests
             "20260622",
             "receipt-1",
             CancellationToken.None);
+        var shareAttempt = await repository.ConsumeAsync(
+            "player",
+            "20260622",
+            CancellationToken.None);
+        var secondShare = await repository.GrantShareBonusAsync(
+            "player",
+            "20260622",
+            "receipt-2",
+            CancellationToken.None);
 
         Assert.Equal(ShareTicketGrantStatus.TicketsRemaining, beforeExhaustion.Status);
         Assert.Equal(ShareTicketGrantStatus.Granted, granted.Status);
         Assert.Equal(1, granted.RemainingTickets);
+        Assert.Equal(1, granted.ShareBonusTicketsGrantedToday);
         Assert.Equal(ShareTicketGrantStatus.AlreadyClaimed, duplicate.Status);
+        Assert.True(shareAttempt.IsRankedAttempt);
+        Assert.Equal(ShareTicketGrantStatus.DailyLimitReached, secondShare.Status);
     }
 
     [Fact]
@@ -132,7 +144,7 @@ public sealed class PlayTicketFlowTests
     }
 
     [Fact]
-    public async Task MilestoneBonusAddsPracticeAttemptWithoutExpandingRankedQuota()
+    public async Task MilestoneBonusAddsRankedAttempt()
     {
         var repository = new FakePlayTicketRepository();
         var grant = await repository.GrantStageStarMilestoneBonusAsync(
@@ -153,8 +165,8 @@ public sealed class PlayTicketFlowTests
 
         Assert.Equal(StageStarMilestoneTicketGrantStatus.Granted, grant.Status);
         Assert.Equal(6, grant.RemainingTickets);
-        Assert.Equal(5, attempts.Count(attempt => attempt.IsRankedAttempt));
-        Assert.False(attempts[^1].IsRankedAttempt);
+        Assert.Equal(6, attempts.Count(attempt => attempt.IsRankedAttempt));
+        Assert.True(attempts[^1].IsRankedAttempt);
         Assert.Equal(0, attempts[^1].RemainingTickets);
     }
 }

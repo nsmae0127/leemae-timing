@@ -335,10 +335,10 @@ export function ResultView({
             >
               <div>
                 <p className="text-xs font-extrabold text-white">
-                  {result.isPersonalBest ? "🎉 개인 최고 기록" : result.leaderboardRecorded ? "랭킹 기록 반영 완료" : result.isRankedAttempt === false ? "연습 기록" : "참가 기록"}
+                  {result.isPersonalBest ? "🎉 개인 최고 기록" : result.leaderboardRecorded ? "랭킹 기록 반영 완료" : "참가 기록"}
                 </p>
                 <p className="mt-1 text-xs text-[#a4a4af]">
-                  {result.leaderboardRecorded ? "서버 검증을 통과한 기록입니다." : result.isRankedAttempt === false ? "랭킹 기회는 차감되지 않고 순위표에도 반영되지 않아요." : "이번 기록은 순위표에 반영되지 않았습니다."}
+                  {result.leaderboardRecorded ? "서버 검증을 통과한 기록입니다." : "이번 기록은 순위표에 반영되지 않았습니다."}
                 </p>
                 {result.leaderboardRecorded && (
                   <p className={`mt-1 text-xs font-extrabold ${
@@ -376,7 +376,7 @@ export function ResultView({
                   별 {result.starMilestoneThreshold ?? ""}개 보상
                 </p>
                 <p className="text-sm font-extrabold text-white">추가 플레이 +1</p>
-                <p className="mt-0.5 text-[11px] font-semibold text-slate-400">연습 기록용</p>
+                <p className="mt-0.5 text-[11px] font-semibold text-emerald-300">일일 랭킹 반영</p>
               </div>
               <div className="text-right">
                 <p className="text-2xl">🎟️</p>

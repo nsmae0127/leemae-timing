@@ -4,13 +4,25 @@ import { isClientFallbackEnabled } from "./clientStateStore";
 
 export function createFallbackDailyChallenge(): DailyChallengePayload {
   return {
-    dayId: new Date().toISOString().slice(0, 10).replaceAll("-", ""),
+    dayId: getKoreanDayId(),
     targetDurationMs: 10_000,
     blindStartMs: 7_000,
     gimmickStartMs: 7_000,
     gimmickType: "DailyBlind",
     title: "블라인드",
     description: "마지막 3초 구간에서 숫자가 가려집니다.",
+  };
+}
+
+export function createFallbackNextDailyChallenge(): DailyChallengePayload {
+  return {
+    dayId: getKoreanDayId(1),
+    targetDurationMs: 8_000,
+    blindStartMs: 8_000,
+    gimmickStartMs: 5_000,
+    gimmickType: "DailyShake",
+    title: "흔들림",
+    description: "마지막 3초 구간에서 초 표시가 흔들립니다.",
   };
 }
 
@@ -27,6 +39,7 @@ export function createFallbackBootstrap({
 }): BootstrapPayload {
   const fallbackEnabled = isClientFallbackEnabled();
   const dailyChallenge = createFallbackDailyChallenge();
+  const nextDailyChallenge = createFallbackNextDailyChallenge();
 
   return {
     playerState: {
@@ -81,12 +94,25 @@ export function createFallbackBootstrap({
       totalRoundsPlayed: fallbackEnabled ? 12 : 0,
     },
     dailyChallenge,
+    nextDailyChallenge,
     stageProgress: {
       totalStars: 0,
       highestUnlockedStageId: 101,
       stages: [],
     },
   };
+}
+
+function getKoreanDayId(dayOffset = 0) {
+  const date = new Date(Date.now() + dayOffset * 86_400_000);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}${values.month}${values.day}`;
 }
 
 export function createFallbackLeaderboard(

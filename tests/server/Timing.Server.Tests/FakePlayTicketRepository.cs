@@ -2,12 +2,12 @@ using Timing.Server.Tickets;
 
 namespace Timing.Server.Tests;
 
-public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maximumShareBonusTickets = 3)
+public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maximumShareBonusTickets = 1)
     : IPlayTicketRepository
 {
     private readonly object _lock = new();
     private readonly Dictionary<(string UserId, string DayId), TicketRecord> _tickets = new();
-    private readonly HashSet<(string DayId, string ReceiptId)> _receipts = new();
+    private readonly HashSet<(string UserId, string DayId, string ReceiptId)> _receipts = new();
     private readonly HashSet<(string UserId, int Threshold)> _starMilestoneRewards = new();
 
     public Task<PlayTicketState> GetStateAsync(
@@ -22,7 +22,7 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
             return Task.FromResult(new PlayTicketState(
                 record.Remaining,
                 record.ShareBonusCount,
-                record.RankedRemaining));
+                record.Remaining));
         }
     }
 
@@ -40,17 +40,12 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
                 return Task.FromResult(new PlayTicketConsumption(false, 0, false));
             }
 
-            var isRankedAttempt = record.RankedRemaining > 0;
             record.Remaining--;
-            if (isRankedAttempt)
-            {
-                record.RankedRemaining--;
-            }
 
             return Task.FromResult(new PlayTicketConsumption(
                 true,
                 record.Remaining,
-                isRankedAttempt));
+                IsRankedAttempt: true));
         }
     }
 
@@ -64,7 +59,7 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
         lock (_lock)
         {
             var record = GetOrCreate(userId, dayId);
-            if (_receipts.Contains((dayId, receiptId)))
+            if (_receipts.Contains((userId, dayId, receiptId)))
             {
                 return Task.FromResult(ToGrant(ShareTicketGrantStatus.AlreadyClaimed, record));
             }
@@ -79,7 +74,7 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
                 return Task.FromResult(ToGrant(ShareTicketGrantStatus.DailyLimitReached, record));
             }
 
-            _receipts.Add((dayId, receiptId));
+            _receipts.Add((userId, dayId, receiptId));
             record.Remaining++;
             record.ShareBonusCount++;
             return Task.FromResult(ToGrant(ShareTicketGrantStatus.Granted, record));
@@ -134,7 +129,6 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
             record = new TicketRecord
             {
                 Remaining = dailyBaseTickets,
-                RankedRemaining = dailyBaseTickets,
             };
             _tickets[(userId, dayId)] = record;
         }
@@ -157,7 +151,5 @@ public sealed class FakePlayTicketRepository(int dailyBaseTickets = 5, int maxim
         public int Remaining { get; set; }
 
         public int ShareBonusCount { get; set; }
-
-        public int RankedRemaining { get; set; }
     }
 }

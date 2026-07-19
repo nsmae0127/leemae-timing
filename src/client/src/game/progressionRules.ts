@@ -22,3 +22,7 @@ export function resolveCurrentStageId(worlds: World[], stars: Record<number, num
   const firstUncleared = stages.find(stage => !stars[stage.stageId] || stars[stage.stageId] === 0);
   return firstUncleared ? firstUncleared.stageId : stages[stages.length - 1].stageId;
 }
+
+export function isStoryStageLocked(stageId: number, highestUnlockedStageId: number) {
+  return stageId > highestUnlockedStageId;
+}

@@ -107,7 +107,7 @@ It also reports:
 - `isPersonalBest`: this result replaced the user's previous best
 - `leaderboardRank`: rank immediately after submission, or `null` when Redis was unavailable
 - `previousLeaderboardRank` and `leaderboardRankDelta`: prior rank and positive upward movement; both are `null` on first entry
-- `isRankedAttempt`: false for story and bonus-ticket practice attempts
+- `isRankedAttempt`: true for every ticket-consuming daily round and false for story rounds
 - story results also include `stageStars`, `stageMaxStars`, and refreshed `stageProgress`
 
 Gameplay results are still returned when Redis is unavailable.
@@ -142,7 +142,7 @@ Request the authenticated player's main-screen state:
 }
 ```
 
-`playerState` contains the Korean business-day ID, total remaining tickets, `rankedAttemptsRemaining`, base tickets, today's share bonus count, current season end, personal best, daily rank/tier, equipped title, and weekly/monthly/all-time point totals with ranks. The first five daily attempts are ranked; star/share bonus tickets are practice-only and cannot update the daily leaderboard or `rankingAce` progress.
+`playerState` contains the Korean business-day ID, total remaining tickets, `rankedAttemptsRemaining`, base tickets, today's share bonus count, current season end, personal best, daily rank/tier, equipped title, and weekly/monthly/all-time point totals with ranks. `rankedAttemptsRemaining` is retained for protocol compatibility and always equals `remainingTickets`: every base, star, and share ticket starts a ranked daily round that can update the daily leaderboard, daily point settlement, and `rankingAce` progress.
 
 For initial screen loading, request all required data with one message:
 
@@ -150,7 +150,7 @@ For initial screen loading, request all required data with one message:
 {"type":"getBootstrap","requestId":"bootstrap-1","sentAtUnixMs":1710000010123,"payload":{"leaderboardLimit":10}}
 ```
 
-The `bootstrap` response contains `playerState`, `leaderboard`, `dailyRankingPointPolicy`, `achievementProfile`, `dailyChallenge`, and server-authoritative `stageProgress`. Stage progress includes `totalStars`, `highestUnlockedStageId`, and each played stage's `maxStars` and `bestScoreMs`. Their independent Redis reads execute concurrently where applicable.
+The `bootstrap` response contains `playerState`, `leaderboard`, `dailyRankingPointPolicy`, `achievementProfile`, `dailyChallenge`, additive `nextDailyChallenge`, and server-authoritative `stageProgress`. Stage progress includes `totalStars`, `highestUnlockedStageId`, and each played stage's `maxStars` and `bestScoreMs`. Their independent Redis reads execute concurrently where applicable.
 
 `dailyRankingPointPolicy` is the single server-owned source for both the reward sheet and settlement boundaries. It contains contiguous positive `bands` through `topEligibleRank`, plus settlement semantics: the best verified daily result is selected, equal daily errors prefer the earlier achievement, and equal weekly/monthly/all-time point totals prefer the user whose first point award in that period was earlier. Clients must render these values instead of duplicating a production reward table.
 
@@ -168,9 +168,11 @@ The `bootstrap` response contains `playerState`, `leaderboard`, `dailyRankingPoi
 }
 ```
 
+`nextDailyChallenge` has the same shape and contains the challenge for the next Korean calendar day. Clients may use it for a read-only preview, but must continue to start rounds from the current server-owned `dailyChallenge`. The field is additive so an older QA server may omit it; clients should hide the preview in that case.
+
 Daily gimmick types are `None`, `DailyBlind`, `DailyShake`, `DailyGlitch`, and `DailyPulse`. A deterministic seven-day shuffle bag includes every type and prevents three identical days in a row. `None` supplies a recovery day. `DailyBlind` is never paired with less than two seconds of initially visible timing; `gimmickStartMs` is otherwise normally three seconds before the target. For non-blind gimmicks, `blindStartMs` equals `targetDurationMs` so older clients do not accidentally hide the timer.
 
-In Development only, claim a share ticket after reaching zero remaining tickets:
+In Development only, claim one share ticket after reaching zero remaining tickets:
 
 ```json
 {
@@ -181,7 +183,11 @@ In Development only, claim a share ticket after reaching zero remaining tickets:
 }
 ```
 
-The receipt is hashed before it is used as a Redis idempotency key. Production must replace the development verifier with an Apps in Toss verified share callback or receipt.
+The receipt is hashed before it is used as a Redis idempotency key. The server
+also limits the grant to one per user and Korean business day, even when a new
+receipt ID is supplied. Production must replace the development verifier with
+an approved Apps in Toss `contactsViral` reward integration and a
+server-verifiable callback or receipt.
 
 Tier defaults are `timeMaster` (≤10 ms), `gold` (≤50 ms), `silver` (≤100 ms), `bronze` (≤250 ms), and `participant`.
 

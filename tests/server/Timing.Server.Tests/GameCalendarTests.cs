@@ -20,8 +20,11 @@ public sealed class GameCalendarTests
 
         Assert.Equal("20260621", sunday.DayId);
         Assert.Equal("20260615", sunday.SeasonId);
+        Assert.Equal("20260622", sunday.NextDailyChallenge.DayId);
         Assert.Equal("20260622", monday.DayId);
         Assert.Equal("20260622", monday.SeasonId);
+        Assert.Equal(sunday.NextDailyChallenge, monday.DailyChallenge);
+        Assert.Equal("20260623", monday.NextDailyChallenge.DayId);
         Assert.Equal(
             new DateTimeOffset(2026, 6, 28, 15, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(),
             monday.SeasonEndsAtUnixMs);
@@ -42,6 +45,7 @@ public sealed class GameCalendarTests
         Assert.Equal("20260626", first.DayId);
         Assert.Equal(first.DayId, second.DayId);
         Assert.Equal(first.DailyChallenge, second.DailyChallenge);
+        Assert.Equal(first.NextDailyChallenge, second.NextDailyChallenge);
     }
 
     [Fact]
@@ -58,32 +62,35 @@ public sealed class GameCalendarTests
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 6, 26, 3, 0, 0, TimeSpan.Zero));
         var calendar = new GameCalendar(clock, Options.Create(options));
 
-        var challenge = calendar.GetCurrent().DailyChallenge;
+        var snapshot = calendar.GetCurrent();
 
-        Assert.InRange(challenge.TargetDurationMs, options.DailyTargetMinMs, options.DailyTargetMaxMs);
-        Assert.Equal(0, (challenge.TargetDurationMs - options.DailyTargetMinMs) % options.DailyTargetStepMs);
-        Assert.Equal(challenge.TargetDurationMs - options.DailyGimmickLeadMs, challenge.GimmickStartMs);
-        Assert.Contains(
-            challenge.GimmickType,
-            new[]
+        foreach (var challenge in new[] { snapshot.DailyChallenge, snapshot.NextDailyChallenge })
+        {
+            Assert.InRange(challenge.TargetDurationMs, options.DailyTargetMinMs, options.DailyTargetMaxMs);
+            Assert.Equal(0, (challenge.TargetDurationMs - options.DailyTargetMinMs) % options.DailyTargetStepMs);
+            Assert.Equal(challenge.TargetDurationMs - options.DailyGimmickLeadMs, challenge.GimmickStartMs);
+            Assert.Contains(
+                challenge.GimmickType,
+                new[]
+                {
+                    DailyGimmickTypes.Blind,
+                    DailyGimmickTypes.Shake,
+                    DailyGimmickTypes.Glitch,
+                    DailyGimmickTypes.Pulse,
+                    DailyGimmickTypes.None,
+                });
+            Assert.False(string.IsNullOrWhiteSpace(challenge.Title));
+            Assert.False(string.IsNullOrWhiteSpace(challenge.Description));
+
+            if (challenge.GimmickType == DailyGimmickTypes.Blind)
             {
-                DailyGimmickTypes.Blind,
-                DailyGimmickTypes.Shake,
-                DailyGimmickTypes.Glitch,
-                DailyGimmickTypes.Pulse,
-                DailyGimmickTypes.None,
-            });
-        Assert.False(string.IsNullOrWhiteSpace(challenge.Title));
-        Assert.False(string.IsNullOrWhiteSpace(challenge.Description));
-
-        if (challenge.GimmickType == DailyGimmickTypes.Blind)
-        {
-            Assert.Equal(challenge.GimmickStartMs, challenge.BlindStartMs);
-            Assert.True(challenge.GimmickStartMs >= options.MinimumVisibleBeforeBlindMs);
-        }
-        else
-        {
-            Assert.Equal(challenge.TargetDurationMs, challenge.BlindStartMs);
+                Assert.Equal(challenge.GimmickStartMs, challenge.BlindStartMs);
+                Assert.True(challenge.GimmickStartMs >= options.MinimumVisibleBeforeBlindMs);
+            }
+            else
+            {
+                Assert.Equal(challenge.TargetDurationMs, challenge.BlindStartMs);
+            }
         }
     }
 

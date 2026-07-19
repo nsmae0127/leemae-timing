@@ -54,6 +54,7 @@ describe("server message runtime validation", () => {
     if (parsed?.type !== "bootstrap") throw new Error("Expected bootstrap payload");
     expect(parsed.payload.dailyRankingPointPolicy?.topEligibleRank).toBe(100);
     expect(parsed.payload.dailyRankingPointPolicy?.bands).toHaveLength(6);
+    expect(parsed.payload.nextDailyChallenge?.targetDurationMs).toBe(8_000);
   });
 
   it("accepts a legacy bootstrap without the additive ranking point policy", () => {
@@ -72,6 +73,42 @@ describe("server message runtime validation", () => {
       sentAtUnixMs: 1_710_000_000_000,
       payload,
     })?.type).toBe("bootstrap");
+  });
+
+  it("accepts a legacy bootstrap without the additive next-day preview", () => {
+    const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
+    const payload = createFallbackBootstrap({
+      tickets: 5,
+      leaderboard,
+      equippedTitle: "첫 발걸음",
+      points: 0,
+    });
+    delete payload.nextDailyChallenge;
+
+    expect(parseServerMessageEnvelope({
+      type: "bootstrap",
+      requestId: "bootstrap-next-day-rollback",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload,
+    })?.type).toBe("bootstrap");
+  });
+
+  it("rejects a malformed next-day challenge", () => {
+    const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
+    const payload = createFallbackBootstrap({
+      tickets: 5,
+      leaderboard,
+      equippedTitle: "첫 발걸음",
+      points: 0,
+    });
+    Object.assign(payload.nextDailyChallenge!, { targetDurationMs: 8_000.5 });
+
+    expect(parseServerMessageEnvelope({
+      type: "bootstrap",
+      requestId: "bootstrap-next-day-invalid",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload,
+    })).toBeUndefined();
   });
 
   it("rejects a bootstrap policy with a gap in reward ranks", () => {
