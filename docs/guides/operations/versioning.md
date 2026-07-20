@@ -20,7 +20,11 @@ validates the deployable client version without requiring parent directories.
 - Candidate version: `1.1.2-qa.1`
 - Released baseline: `1.1.1`
 - Channel: Vercel QA
-- Prepared: 2026-07-20
+- Source commit: `b53fc17`
+- QA server: `20260720T013835Z-b53fc17bcc1a-clean`
+- Vercel deployment: `dpl_2p8jDBVG3S5hD8uBxjdmPaVfVsJa`
+- QA URL: `https://client-five-sepia-27.vercel.app`
+- Verified: 2026-07-20 10:47 KST
 
 This candidate gives the rewarded ad a single primary CTA when ranking tickets
 first reach zero, then reveals the contacts-share reward only after the ad
@@ -34,8 +38,12 @@ point policy into a help button next to refresh, and compresses tomorrow's
 challenge preview without removing its target or gimmick. The header ticket
 control and its existing behavior are intentionally unchanged.
 
-Do not promote this candidate to `1.1.2` or build the review `.ait` until the
-Vercel QA flow and the matching isolated QA server have passed.
+The isolated QA server candidate and public WebSocket smoke passed before the
+Vercel cutover. Vercel then passed server connection, the final-ticket result
+CTA, ranking point-sheet interaction, 320/360 px layout checks, and a
+warning/error console-log check. Keep the production server and Apps in Toss
+bundle unchanged until user QA approves promotion to `1.1.2`; the stable review
+`.ait` must be built only after that approval.
 
 ## Released baseline
 
