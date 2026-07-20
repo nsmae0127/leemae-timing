@@ -124,13 +124,13 @@ export function RankingPointsSheet({ policy, onClose }: RankingPointsSheetProps)
 
         <div className="flex items-center justify-between gap-3">
           <h2 id="ranking-points-title" className="text-xl font-black tracking-tight text-white">
-            포인트 적립 안내
+            랭킹 점수 안내
           </h2>
           <button
             ref={closeButtonRef}
             type="button"
             onClick={onClose}
-            aria-label="포인트 적립 안내 닫기"
+            aria-label="랭킹 점수 안내 닫기"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-xl font-bold text-white transition active:scale-95"
           >
             ×
@@ -139,16 +139,16 @@ export function RankingPointsSheet({ policy, onClose }: RankingPointsSheetProps)
 
         <div className="mt-2.5 space-y-2 text-sm leading-relaxed text-slate-200">
           <p id="ranking-points-description">
-            전날 일일 순위 보상은 매일 자정 이후 순차 반영되며, 받은 포인트는 {targetLabels} 랭킹에 모두 누적돼요.
+            전날 일일 순위 보상은 매일 자정 이후 순차 반영되며, 받은 랭킹 점수는 {targetLabels} 랭킹에 모두 누적돼요.
           </p>
           <p className="text-slate-400">
-            {targetLabels} 랭킹에서는 별도의 기간 종료 보너스 포인트를 지급하지 않아요.
+            {targetLabels} 랭킹에서는 별도의 기간 종료 보너스 점수를 지급하지 않아요.
           </p>
         </div>
 
         <div className="mt-4 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035]">
           <table className="w-full border-collapse text-sm">
-            <caption className="sr-only">일일 순위별 포인트 지급 기준</caption>
+            <caption className="sr-only">일일 순위별 랭킹 점수 지급 기준</caption>
             <tbody>
               {policy.bands.map(band => (
                 <tr key={`${band.rankFrom}-${band.rankTo ?? "open"}`} className="border-b border-white/8 last:border-b-0">
@@ -156,7 +156,7 @@ export function RankingPointsSheet({ policy, onClose }: RankingPointsSheetProps)
                     {formatRankingPointBandLabel(band, policy.topEligibleRank)}
                   </th>
                   <td className="px-4 py-2.5 text-right font-mono font-black tabular-nums text-cyan-300">
-                    {band.points}pt
+                    {band.points}점
                   </td>
                 </tr>
               ))}
@@ -175,7 +175,7 @@ export function RankingPointsSheet({ policy, onClose }: RankingPointsSheetProps)
             검증된 일일 최고 기록으로 순위를 집계해요. 오차가 같으면 기록을 먼저 달성한 유저가 앞서요.
           </p>
           <p>
-            {targetLabels} 포인트가 같으면 해당 기간에 포인트를 처음 받은 시각이 빠른 유저가 앞서요.
+            {targetLabels} 랭킹 점수가 같으면 해당 기간에 점수를 처음 받은 시각이 빠른 유저가 앞서요.
           </p>
         </div>
 

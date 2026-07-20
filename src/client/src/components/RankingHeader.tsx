@@ -37,7 +37,7 @@ export function RankingHeader({
         </button>
         <button
           type="button"
-          aria-label="일일 순위별 포인트 안내"
+          aria-label="일일 순위별 랭킹 점수 안내"
           aria-haspopup="dialog"
           aria-expanded={pointPolicyOpen}
           disabled={!pointPolicyAvailable}

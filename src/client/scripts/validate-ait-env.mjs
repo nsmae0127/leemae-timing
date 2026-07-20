@@ -1,10 +1,19 @@
-const serverWsUrl = process.env.VITE_SERVER_WS_URL;
-const authMode = process.env.VITE_AUTH_MODE;
-const buildProfile = process.env.AIT_BUILD_PROFILE ?? "production";
-const developmentAuthToken = process.env.VITE_DEV_AUTH_TOKEN?.trim();
-const clientFallback = process.env.VITE_ENABLE_CLIENT_FALLBACK;
-const shareUrl = process.env.VITE_SHARE_URL?.trim();
-const contactsViralModuleId = process.env.VITE_CONTACTS_VIRAL_MODULE_ID?.trim();
+import { loadEnv } from "vite";
+
+const fileEnvironment = loadEnv("production", process.cwd(), "");
+const environment = { ...fileEnvironment, ...process.env };
+const serverWsUrl = environment.VITE_SERVER_WS_URL;
+const authMode = environment.VITE_AUTH_MODE;
+const buildProfile = environment.AIT_BUILD_PROFILE ?? "production";
+const developmentAuthToken = environment.VITE_DEV_AUTH_TOKEN?.trim();
+const clientFallback = environment.VITE_ENABLE_CLIENT_FALLBACK;
+const shareUrl = environment.VITE_SHARE_URL?.trim();
+const contactsViralModuleId =
+  environment.VITE_CONTACTS_VIRAL_MODULE_ID?.trim();
+const rankingPromotionEnabled =
+  environment.VITE_RANKING_PROMOTION_ENABLED?.trim();
+const rankingPromotionCode =
+  environment.VITE_RANKING_PROMOTION_CODE?.trim();
 const productionShareOrigin = "https://leemae-timing.apps.tossmini.com";
 const productionContactsViralModuleId = "5cf78f1c-d0ab-45c3-a9b4-60b1069defdd";
 
@@ -85,6 +94,29 @@ if (buildProfile === "production" && contactsViralModuleId !== productionContact
     "VITE_CONTACTS_VIRAL_MODULE_ID must match the registered Apps in Toss reward ID " +
     `${productionContactsViralModuleId} for production builds.`,
   );
+}
+
+if (rankingPromotionEnabled &&
+  rankingPromotionEnabled !== "true" &&
+  rankingPromotionEnabled !== "false") {
+  fail("VITE_RANKING_PROMOTION_ENABLED must be either 'true' or 'false'.");
+}
+
+if (rankingPromotionEnabled === "true" && !rankingPromotionCode) {
+  fail("VITE_RANKING_PROMOTION_CODE is required when the ranking promotion is enabled.");
+}
+
+if (rankingPromotionEnabled !== "true" && rankingPromotionCode) {
+  fail("VITE_RANKING_PROMOTION_CODE must be unset while the ranking promotion is disabled.");
+}
+
+if (rankingPromotionEnabled === "true" && rankingPromotionCode) {
+  if (buildProfile === "qa" && !rankingPromotionCode.startsWith("TEST_")) {
+    fail("QA VITE_RANKING_PROMOTION_CODE must use the TEST_{promotionCode} form.");
+  }
+  if (buildProfile === "production" && rankingPromotionCode.startsWith("TEST_")) {
+    fail("Production VITE_RANKING_PROMOTION_CODE must not use a TEST_ code.");
+  }
 }
 
 if (shareUrl) {

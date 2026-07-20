@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_CLIENT_FALLBACK?: "true" | "false";
   readonly VITE_SHARE_URL?: string;
   readonly VITE_CONTACTS_VIRAL_MODULE_ID?: string;
+  readonly VITE_RANKING_PROMOTION_ENABLED?: "true" | "false";
+  readonly VITE_RANKING_PROMOTION_CODE?: string;
 }
 
 interface ImportMeta {

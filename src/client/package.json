@@ -1,7 +1,7 @@
 {
   "name": "timing-webview-client",
   "private": true,
-  "version": "1.1.2-qa.1",
+  "version": "1.1.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,9 +9,9 @@
     "dev:sandbox:toss": "VITE_AUTH_MODE=toss VITE_SERVER_WS_URL=ws://${AIT_WEB_HOST:-localhost}:5087/ws granite dev --host 0.0.0.0",
     "version:check": "node ./scripts/validate-version.mjs",
     "build": "npm run version:check && tsc -b && vite build",
-    "build:ait": "npm run version:check && VITE_AUTH_MODE=toss node ./scripts/validate-ait-env.mjs && VITE_AUTH_MODE=toss ait build",
+    "build:ait": "bash ./scripts/run-ait-production.sh build",
     "build:ait:qa": "bash ./scripts/build-ait-qa.sh",
-    "deploy:ait": "npm run version:check && VITE_AUTH_MODE=toss node ./scripts/validate-ait-env.mjs && VITE_AUTH_MODE=toss ait deploy",
+    "deploy:ait": "bash ./scripts/run-ait-production.sh deploy",
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc -b --pretty false"
   },

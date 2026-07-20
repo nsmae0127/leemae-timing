@@ -27,7 +27,7 @@ describe("ranking presentation", () => {
     expect(markup).toContain("px-3 py-2");
   });
 
-  it("places one accessible point-policy button next to refresh", () => {
+  it("places one accessible ranking-score-policy button next to refresh", () => {
     const markup = renderToStaticMarkup(createElement(RankingHeader, {
       leaderboardLoading: false,
       serverReady: true,
@@ -41,11 +41,11 @@ describe("ranking presentation", () => {
     expect(markup).toContain("실시간 랭킹");
     expect(markup).not.toContain("실시간 전광판");
     expect(markup).toContain('aria-label="랭킹 새로고침"');
-    expect(markup).toContain('aria-label="일일 순위별 포인트 안내"');
+    expect(markup).toContain('aria-label="일일 순위별 랭킹 점수 안내"');
     expect(markup).toContain('aria-haspopup="dialog"');
     expect(markup).toContain("h-11 w-11");
-    expect(markup.match(/일일 순위별 포인트 안내/g)).toHaveLength(1);
+    expect(markup.match(/일일 순위별 랭킹 점수 안내/g)).toHaveLength(1);
     expect(markup.indexOf("랭킹 새로고침"))
-      .toBeLessThan(markup.indexOf("일일 순위별 포인트 안내"));
+      .toBeLessThan(markup.indexOf("일일 순위별 랭킹 점수 안내"));
   });
 });

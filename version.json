@@ -1,17 +1,45 @@
 {
-  "version": "1.1.2-qa.1",
-  "channel": "qa",
+  "version": "1.1.2",
+  "channel": "release",
   "releasedBaseline": {
+    "version": "1.1.2",
+    "appsInTossDeploymentId": "019f7e16-20ca-7a05-b835-16dd4f21cf9c",
+    "artifactSha256": "3f9bd0cfcf7207263c7c804c0c41395114efbda9a0ccfb2d75faccdaa26cce39",
+    "releasedAt": "2026-07-20T17:54:00+09:00",
+    "promotionStatus": "started"
+  },
+  "previousRelease": {
     "version": "1.1.1",
     "appsInTossBundle": "20260720-8",
     "sourceCommit": "2b09640",
     "releasedAt": "2026-07-20T08:41:00+09:00"
   },
-  "qaDeployment": {
+  "previousQaDeployment": {
+    "version": "1.1.2-qa.1",
     "sourceCommit": "b53fc17",
     "serverRelease": "20260720T013835Z-b53fc17bcc1a-clean",
     "vercelDeployment": "dpl_2p8jDBVG3S5hD8uBxjdmPaVfVsJa",
     "url": "https://client-five-sepia-27.vercel.app",
     "verifiedAt": "2026-07-20T10:47:00+09:00"
+  },
+  "previousAppsInTossQa": {
+    "version": "1.1.2-qa.2",
+    "artifactSha256": "8b18bd0cf81d5ffeaabcd335b825376b17e6ddf90495df55884060c78b46e43b",
+    "promotionTest": "passed"
+  },
+  "finalQaValidation": {
+    "version": "1.1.2-qa.3",
+    "artifactSha256": "d9f4c2a6dc06883a710c639e46f7ac26cf438465e5bcd428a4f42fccf40d7a71",
+    "completionVisibilityTest": "passed",
+    "promotionReview": "approved"
+  },
+  "releasedArtifact": {
+    "version": "1.1.2",
+    "deploymentId": "019f7e16-20ca-7a05-b835-16dd4f21cf9c",
+    "artifactSha256": "3f9bd0cfcf7207263c7c804c0c41395114efbda9a0ccfb2d75faccdaa26cce39",
+    "generatedAt": "2026-07-20T14:53:33+09:00",
+    "releasedAt": "2026-07-20T17:54:00+09:00",
+    "promotionReview": "approved",
+    "promotionStatus": "started"
   }
 }

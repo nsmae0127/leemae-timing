@@ -3,8 +3,16 @@ import {
   AD_TICKET_DAILY_LIMIT,
   canClaimAdTicketReward,
   canClaimShareTicketReward,
+  RANKING_TICKET_TOAST_LABEL,
   SHARE_TICKET_DAILY_LIMIT,
 } from "../../src/client/src/game/ticketRules";
+
+describe("ranking ticket presentation", () => {
+  it("uses a stable description instead of repeating the current count", () => {
+    expect(RANKING_TICKET_TOAST_LABEL).toBe("데일리 랭킹전 티켓");
+    expect(RANKING_TICKET_TOAST_LABEL).not.toContain("보유수량");
+  });
+});
 
 describe("share ticket reward eligibility", () => {
   it("allows up to two rewards only after all tickets are exhausted", () => {

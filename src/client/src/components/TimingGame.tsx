@@ -1,17 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTimingGame } from "../game/useTimingGame";
+import { isRankingPromotionEntryPath } from "../routing";
 import { ResultView } from "./ResultView";
 import { CollectionView } from "./CollectionView";
 import { HomeScreen } from "./HomeScreen";
 import { StorySelectScreen } from "./StorySelectScreen";
 import { StopwatchLCD } from "./StopwatchLCD";
 import { RankingPointsSheet } from "./RankingPointsSheet";
+import {
+  RankingPromotionBanner,
+  RankingPromotionResultStatus,
+  RankingPromotionSheet,
+  shouldPersistRankingPromotionStatus,
+  shouldShowRankingPromotionInvitation,
+} from "./RankingPromotion";
 import { RankingTicketRewardActions } from "./RankingTicketRewardActions";
 import { NextDailyChallengePreview } from "./NextDailyChallengePreview";
 import { RankingHeader } from "./RankingHeader";
 import { isStoryStageLocked } from "../game/progressionRules";
-import { SHARE_TICKET_DAILY_LIMIT } from "../game/ticketRules";
+import {
+  RANKING_TICKET_TOAST_LABEL,
+  SHARE_TICKET_DAILY_LIMIT,
+} from "../game/ticketRules";
 import {
   getDailyGimmickBadgeClass,
   getGimmickDisplayName,
@@ -34,6 +45,7 @@ export function TimingGame() {
   
   const [showCollection, setShowCollection] = useState(false);
   const [showRankingPoints, setShowRankingPoints] = useState(false);
+  const [showRankingPromotion, setShowRankingPromotion] = useState(false);
   const [activeRankTab, setActiveRankTab] = useState<"daily" | "weekly" | "monthly" | "alltime">("daily");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(() => readSoundEnabled());
@@ -41,6 +53,7 @@ export function TimingGame() {
   const previousGimmickActiveRef = useRef(false);
   const previousBlindRef = useRef(false);
   const previousTicketsRef = useRef<number | undefined>(undefined);
+  const rankingPromotionEntryHandledRef = useRef(false);
   const stopTriggeredRef = useRef(false);
   const lastConnectionErrorToastRef = useRef<string | null>(null);
 
@@ -55,6 +68,11 @@ export function TimingGame() {
   const closeRankingPoints = useCallback(() => {
     playSound("tap");
     setShowRankingPoints(false);
+  }, [playSound]);
+
+  const closeRankingPromotion = useCallback(() => {
+    playSound("tap");
+    setShowRankingPromotion(false);
   }, [playSound]);
 
   const activateAudio = useCallback(() => {
@@ -175,6 +193,14 @@ export function TimingGame() {
     game.selectMode(mode);
   }, [activateAudio, game, playSound]);
 
+  useEffect(() => {
+    if (rankingPromotionEntryHandledRef.current) return;
+    rankingPromotionEntryHandledRef.current = true;
+    if (isRankingPromotionEntryPath(window.location.pathname)) {
+      game.selectMode("ranking");
+    }
+  }, [game.selectMode]);
+
   const currentStageNum = currentStage ? currentStage.stageId - 100 : 1;
   const totalStageCount = useMemo(() => {
     return game.worlds.reduce((sum, world) => sum + world.stages.length, 0);
@@ -210,11 +236,11 @@ export function TimingGame() {
           rank: player.leaderboardRank,
         };
       case "weekly":
-        return { value: `${Math.round(player.weeklyPoints)}pt`, rank: player.weeklyPointRank };
+        return { value: `${Math.round(player.weeklyPoints)}점`, rank: player.weeklyPointRank };
       case "monthly":
-        return { value: `${Math.round(player.monthlyPoints)}pt`, rank: player.monthlyPointRank };
+        return { value: `${Math.round(player.monthlyPoints)}점`, rank: player.monthlyPointRank };
       case "alltime":
-        return { value: `${Math.round(player.alltimePoints)}pt`, rank: player.alltimePointRank };
+        return { value: `${Math.round(player.alltimePoints)}점`, rank: player.alltimePointRank };
     }
   }, [activeRankTab, game.bootstrap?.playerState]);
 
@@ -238,6 +264,12 @@ export function TimingGame() {
   useEffect(() => {
     if (game.gameState !== "RANKING") {
       setShowRankingPoints(false);
+    }
+  }, [game.gameState]);
+
+  useEffect(() => {
+    if (game.gameState !== "READY" && game.gameState !== "STARTING") {
+      setShowRankingPromotion(false);
     }
   }, [game.gameState]);
 
@@ -294,6 +326,30 @@ export function TimingGame() {
       }}
     />
   ) : undefined;
+  const showRankingPromotionInvitation =
+    game.rankingPromotionEnabled &&
+    shouldShowRankingPromotionInvitation(game.rankingPromotionStatus);
+  const rankingPromotionResultStatus =
+    game.gameMode === "ranking" &&
+    game.result?.roundId === game.rankingPromotionClaimRoundId &&
+    game.rankingPromotionOutcome?.source !== "cache" ? (
+      <RankingPromotionResultStatus
+        amount={game.rankingPromotionAmount}
+        status={game.rankingPromotionStatus}
+        outcome={game.rankingPromotionOutcome}
+        onRetry={game.retryRankingPromotion}
+      />
+    ) : undefined;
+  const showPersistentRankingPromotionStatus =
+    game.rankingPromotionEnabled &&
+    Boolean(game.rankingPromotionOutcome) &&
+    shouldPersistRankingPromotionStatus(game.rankingPromotionStatus) &&
+    (
+      game.gameState === "HOME" ||
+      game.gameState === "STORY_SELECT" ||
+      game.gameState === "READY" ||
+      game.gameState === "RANKING"
+    );
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md select-none flex-col overflow-hidden bg-transparent text-white relative">
@@ -349,9 +405,9 @@ export function TimingGame() {
             <button
               onClick={() => {
                 playSound("tap");
-                showToast(`보유 티켓 ${remainingTickets}장`);
+                showToast(RANKING_TICKET_TOAST_LABEL);
               }}
-              aria-label={`플레이 티켓 ${remainingTickets}장`}
+              aria-label={`데일리 랭킹전 티켓 ${remainingTickets}장`}
               className="clay-card-dark flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-full border border-white/8 px-2 py-2 text-xs font-semibold shadow-sm transition-all hover:bg-white/5 active:scale-95 min-[390px]:w-auto min-[390px]:min-w-11 min-[390px]:px-3.5 cursor-pointer"
             >
               <span>🎟️</span>
@@ -425,6 +481,17 @@ export function TimingGame() {
         </div>
       )}
 
+      {showPersistentRankingPromotionStatus && (
+        <div className="px-3 min-[360px]:px-5">
+          <RankingPromotionResultStatus
+            amount={game.rankingPromotionAmount}
+            status={game.rankingPromotionStatus}
+            outcome={game.rankingPromotionOutcome}
+            onRetry={game.retryRankingPromotion}
+          />
+        </div>
+      )}
+
       <section className="app-content relative flex min-h-0 flex-1 flex-col px-3 min-[360px]:px-5">
         <AnimatePresence mode="wait">
           
@@ -434,6 +501,11 @@ export function TimingGame() {
               key="home"
               rank={game.bootstrap?.playerState.leaderboardRank ?? undefined}
               currentStageNumber={currentProgressStageNumber}
+              rankingPromotionAmount={
+                showRankingPromotionInvitation
+                  ? game.rankingPromotionAmount
+                  : undefined
+              }
               onSelectMode={handleSelectMode}
             />
           )}
@@ -468,13 +540,18 @@ export function TimingGame() {
               className="flex h-full min-h-0 flex-1 flex-col justify-between overflow-y-auto overscroll-contain py-4 min-[380px]:py-6"
             >
               {/* LCD target display & Info Card */}
-              <div className="text-center flex-1 flex flex-col justify-center items-center py-4">
+              <div className={`flex flex-1 flex-col items-center justify-center text-center ${
+                game.gameMode === "ranking" && showRankingPromotionInvitation
+                  ? "py-1 min-[380px]:py-2"
+                  : "py-4"
+              }`}>
                 <StopwatchLCD
                   targetText="목표"
                   timerText={targetText}
                   subText={game.gameState === "STARTING" ? "시작 신호 대기" : isServerReady ? "준비!" : "연결 확인 중"}
                   isGlow
                   glowColorClass="timer-glow text-white"
+                  compact={game.gameMode === "ranking" && showRankingPromotionInvitation}
                 />
 
                 {game.gameMode === "story" && currentStage ? (
@@ -494,7 +571,9 @@ export function TimingGame() {
                     )}
                   </div>
                 ) : (
-                  <div className="mt-8 max-w-xs px-2">
+                  <div className={`max-w-xs px-2 ${
+                    showRankingPromotionInvitation ? "mt-4" : "mt-8"
+                  }`}>
                     <p className="text-base font-black text-amber-300">
                       🏆 데일리 랭킹전
                     </p>
@@ -514,6 +593,16 @@ export function TimingGame() {
 
               {/* Main Action trigger button */}
               <div>
+                {game.gameMode === "ranking" && showRankingPromotionInvitation && (
+                  <RankingPromotionBanner
+                    amount={game.rankingPromotionAmount}
+                    isDetailsOpen={showRankingPromotion}
+                    onOpenDetails={() => {
+                      playSound("tap");
+                      setShowRankingPromotion(true);
+                    }}
+                  />
+                )}
                 {game.gameMode === "ranking" && rankingTicketRewardActions ? (
                   rankingTicketRewardActions
                 ) : (
@@ -613,6 +702,7 @@ export function TimingGame() {
                 rankingTicketRewardActions={
                   game.gameMode === "ranking" ? rankingTicketRewardActions : undefined
                 }
+                rankingPromotionStatus={rankingPromotionResultStatus}
                 equipTitle={game.equipTitle}
                 playSound={playSound}
               />
@@ -742,7 +832,7 @@ export function TimingGame() {
                         ) : (
                           <>
                             {Math.round(entry.scoreMs)}
-                            <small className="ml-1 text-xs text-[#a4a4af]">pt</small>
+                            <small className="ml-1 text-xs text-[#a4a4af]">점</small>
                           </>
                         )}
                       </span>
@@ -780,6 +870,15 @@ export function TimingGame() {
           <RankingPointsSheet
             policy={dailyRankingPointPolicy}
             onClose={closeRankingPoints}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showRankingPromotion && showRankingPromotionInvitation && (
+          <RankingPromotionSheet
+            amount={game.rankingPromotionAmount}
+            onClose={closeRankingPromotion}
           />
         )}
       </AnimatePresence>

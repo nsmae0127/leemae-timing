@@ -10,6 +10,7 @@ export type ClientTelemetryEvent =
   | "round_started"
   | "round_stop_requested"
   | "round_result"
+  | "promotion_reward_result"
   | "client_error";
 
 type TelemetryPrimitive = string | number | boolean;

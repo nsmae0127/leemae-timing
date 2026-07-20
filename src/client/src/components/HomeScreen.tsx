@@ -6,10 +6,16 @@ const spring = { type: "spring", stiffness: 400, damping: 15 } as const;
 interface HomeScreenProps {
   rank?: number;
   currentStageNumber?: number;
+  rankingPromotionAmount?: number;
   onSelectMode: (mode: "ranking" | "story") => void;
 }
 
-export function HomeScreen({ rank, currentStageNumber = 1, onSelectMode }: HomeScreenProps) {
+export function HomeScreen({
+  rank,
+  currentStageNumber = 1,
+  rankingPromotionAmount,
+  onSelectMode,
+}: HomeScreenProps) {
   const hasRank = typeof rank === "number" && rank > 0;
   const stageNumber = Math.max(1, currentStageNumber);
 
@@ -72,6 +78,11 @@ export function HomeScreen({ rank, currentStageNumber = 1, onSelectMode }: HomeS
             <div className="min-w-0">
               <h2 className="text-xl font-black text-white min-[380px]:text-2xl">데일리 랭킹전</h2>
               <p className="text-xs text-white/90 mt-1">매일 바뀌는 목표초와 글로벌 경쟁</p>
+              {typeof rankingPromotionAmount === "number" && (
+                <span className="mt-2 inline-flex min-h-7 items-center rounded-full border border-cyan-100/25 bg-cyan-300/10 px-2.5 text-[11px] font-extrabold text-cyan-50">
+                  🎁 첫 완료 시 토스 포인트 {rankingPromotionAmount}P
+                </span>
+              )}
             </div>
             <div className="shrink-0 border-l border-white/15 pl-4 text-right select-none">
               {hasRank ? (

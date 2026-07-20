@@ -16,6 +16,14 @@ import {
   type RewardedAdStatus,
 } from "../bridge/rewardedAd";
 import {
+  isEligibleRankingPromotionRound,
+  RankingPromotionRewardController,
+  RANKING_PROMOTION_AMOUNT,
+  resolveRankingPromotionCode,
+  type RankingPromotionClaimOutcome,
+  type RankingPromotionClaimStatus,
+} from "../bridge/promotionReward";
+import {
   resolveServerWebSocketUrl,
   TimingSocket,
   TimingSocketError,
@@ -78,6 +86,10 @@ import { useTitleCatalog } from "./useTitleCatalog";
 
 export type { Stage, World } from "./stageTypes";
 
+export type RankingPromotionUiStatus =
+  | "available"
+  | RankingPromotionClaimStatus;
+
 export interface TimingGameModel {
   gameState: GameState;
   connected: boolean;
@@ -109,6 +121,12 @@ export interface TimingGameModel {
   adTicketClaiming: boolean;
   adTicketStatus: RewardedAdStatus;
   adTicketRewardPending: boolean;
+  rankingPromotionEnabled: boolean;
+  rankingPromotionAmount: number;
+  rankingPromotionStatus: RankingPromotionUiStatus;
+  rankingPromotionOutcome?: RankingPromotionClaimOutcome;
+  rankingPromotionClaimRoundId?: string;
+  retryRankingPromotion: () => void;
   gameMode: "ranking" | "story";
   selectedStage: number; // stageId, e.g. 101
   goHome: () => void;
@@ -164,6 +182,23 @@ export function useTimingGame(): TimingGameModel {
   const pendingAdRewardClaimRef = useRef<ClaimAdRewardPayload | undefined>(undefined);
   const adClaimInFlightRef = useRef(false);
   const adRewardAbortControllerRef = useRef<AbortController | undefined>(undefined);
+  const rankingPromotionTelemetrySignatureRef = useRef<string | undefined>(undefined);
+  const rankingPromotionLateOutcomeObserverRef =
+    useRef<((outcome: RankingPromotionClaimOutcome) => void) | undefined>(
+      undefined,
+    );
+  const rankingPromotionCodeRef = useRef(resolveRankingPromotionCode());
+  const rankingPromotionStatusRef = useRef<RankingPromotionUiStatus>(
+    rankingPromotionCodeRef.current ? "available" : "disabled",
+  );
+  const rankingPromotionControllerRef =
+    useRef<RankingPromotionRewardController | undefined>(undefined);
+  if (!rankingPromotionControllerRef.current) {
+    rankingPromotionControllerRef.current = new RankingPromotionRewardController({
+      onLateOutcome: outcome =>
+        rankingPromotionLateOutcomeObserverRef.current?.(outcome),
+    });
+  }
 
   const [gameMode, setGameMode] = useState<"ranking" | "story">("story");
   const [selectedStage, setSelectedStage] = useState<number>(101); // Default to stage 101
@@ -185,6 +220,14 @@ export function useTimingGame(): TimingGameModel {
   const [adTicketClaiming, setAdTicketClaiming] = useState(false);
   const [adTicketStatus, setAdTicketStatus] = useState<RewardedAdStatus>("disabled");
   const [adTicketRewardPending, setAdTicketRewardPending] = useState(false);
+  const [rankingPromotionStatus, setRankingPromotionStatus] =
+    useState<RankingPromotionUiStatus>(rankingPromotionStatusRef.current);
+  const [rankingPromotionOutcome, setRankingPromotionOutcome] =
+    useState<RankingPromotionClaimOutcome>();
+  const rankingPromotionOutcomeRef =
+    useRef<RankingPromotionClaimOutcome | undefined>(undefined);
+  const [rankingPromotionClaimRoundId, setRankingPromotionClaimRoundId] =
+    useState<string>();
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardPayload>(() => {
     return createFallbackLeaderboard("daily", readEquippedTitle(), readPoints());
@@ -280,6 +323,59 @@ export function useTimingGame(): TimingGameModel {
     }
   }, [applyServerStageProgress]);
 
+  const commitRankingPromotionOutcome = useCallback((
+    outcome: RankingPromotionClaimOutcome,
+    recordTelemetry = true,
+  ) => {
+    if (outcome.status === "disabled" ||
+      outcome.status === "notEligible" ||
+      outcome.status === "notPending") {
+      return;
+    }
+
+    if (outcome.source === "cache" &&
+      rankingPromotionOutcomeRef.current?.source &&
+      rankingPromotionOutcomeRef.current.source !== "cache") {
+      rankingPromotionStatusRef.current = outcome.status;
+      setRankingPromotionStatus(outcome.status);
+      return;
+    }
+
+    rankingPromotionStatusRef.current = outcome.status;
+    rankingPromotionOutcomeRef.current = outcome;
+    setRankingPromotionStatus(outcome.status);
+    setRankingPromotionOutcome(outcome);
+
+    const signature = [
+      outcome.status,
+      outcome.source ?? "",
+      outcome.errorCode ?? "",
+      outcome.retryAtUnixMs ?? "",
+    ].join(":");
+    if (!recordTelemetry ||
+      outcome.source === "cache" ||
+      rankingPromotionTelemetrySignatureRef.current === signature) {
+      return;
+    }
+
+    rankingPromotionTelemetrySignatureRef.current = signature;
+    recordClientTelemetry("promotion_reward_result", {
+      campaign: "ranking_first_completion",
+      amount: RANKING_PROMOTION_AMOUNT,
+      status: outcome.status,
+      source: outcome.source,
+      errorCode: outcome.errorCode,
+    });
+  }, []);
+
+  useEffect(() => {
+    rankingPromotionLateOutcomeObserverRef.current =
+      commitRankingPromotionOutcome;
+    return () => {
+      rankingPromotionLateOutcomeObserverRef.current = undefined;
+    };
+  }, [commitRankingPromotionOutcome]);
+
   useEffect(() => {
     let disposed = false;
     let readyForGameplay = false;
@@ -351,6 +447,34 @@ export function useTimingGame(): TimingGameModel {
       }
     };
 
+    const observeRankingPromotion = (
+      operation: Promise<RankingPromotionClaimOutcome>,
+      recordTelemetry = true,
+    ) => {
+      void operation
+        .then(outcome => {
+          if (!disposed) {
+            commitRankingPromotionOutcome(outcome, recordTelemetry);
+          }
+        })
+        .catch(observeError => {
+          if (disposed) return;
+          rankingPromotionStatusRef.current = "pending";
+          rankingPromotionOutcomeRef.current = {
+            status: "pending",
+            errorCode: "CLIENT_OBSERVER_ERROR",
+          };
+          setRankingPromotionStatus("pending");
+          setRankingPromotionOutcome(rankingPromotionOutcomeRef.current);
+          recordClientTelemetry("client_error", {
+            message: observeError instanceof Error
+              ? observeError.message
+              : "promotion reward observer failed",
+            state: gameStateRef.current,
+          });
+        });
+    };
+
     const unsubscribers = [
       socket.on(messageTypes.authenticated, payload => {
         if (disposed) return;
@@ -372,6 +496,17 @@ export function useTimingGame(): TimingGameModel {
           writeEquippedTitle(title);
         }
         if (payload.stageProgress) applyServerStageProgress(payload.stageProgress);
+
+        const promotionCode = rankingPromotionCodeRef.current;
+        const promotionUserId = authenticatedUserIdRef.current;
+        if (promotionCode && promotionUserId) {
+          const operation = rankingPromotionControllerRef.current!.retryPending({
+            userId: promotionUserId,
+            dayId: payload.playerState.dayId,
+            promotionCode,
+          });
+          observeRankingPromotion(operation, false);
+        }
       }),
       socket.on(messageTypes.leaderboard, payload => {
         if (disposed) return;
@@ -453,6 +588,26 @@ export function useTimingGame(): TimingGameModel {
           scoreMs: payload.scoreMs,
           ranked: payload.isRankedAttempt ?? false,
         });
+        const promotionCode = rankingPromotionCodeRef.current;
+        const promotionUserId = authenticatedUserIdRef.current;
+        const promotionDayId = dayIdRef.current;
+        if (promotionCode &&
+          promotionUserId &&
+          promotionDayId &&
+          rankingPromotionStatusRef.current === "available" &&
+          isEligibleRankingPromotionRound(payload)) {
+          rankingPromotionStatusRef.current = "pending";
+          rankingPromotionOutcomeRef.current = { status: "pending" };
+          setRankingPromotionStatus("pending");
+          setRankingPromotionOutcome(rankingPromotionOutcomeRef.current);
+          setRankingPromotionClaimRoundId(payload.roundId);
+          const operation = rankingPromotionControllerRef.current!.claim(payload, {
+            userId: promotionUserId,
+            dayId: promotionDayId,
+            promotionCode,
+          });
+          observeRankingPromotion(operation);
+        }
         void socket.getBootstrap(100, activeLeaderboardIdRef.current).catch(() => undefined);
       }),
       socket.on(messageTypes.shareRewardGranted, payload => {
@@ -573,7 +728,12 @@ export function useTimingGame(): TimingGameModel {
       setAuthenticatedUserId(undefined);
       setConnected(false);
     };
-  }, [applyRoundResultProgress, applyServerStageProgress, setElapsedMs]);
+  }, [
+    applyRoundResultProgress,
+    applyServerStageProgress,
+    commitRankingPromotionOutcome,
+    setElapsedMs,
+  ]);
 
   useEffect(() => {
     setShareTicketRewardPending(false);
@@ -1055,6 +1215,68 @@ export function useTimingGame(): TimingGameModel {
     dispatch("GO_HOME");
   }, []);
 
+  const retryRankingPromotion = useCallback(() => {
+    const promotionCode = rankingPromotionCodeRef.current;
+    const userId = authenticatedUserIdRef.current;
+    const dayId = dayIdRef.current;
+    if (!promotionCode || !userId || !dayId) return;
+
+    rankingPromotionStatusRef.current = "pending";
+    rankingPromotionOutcomeRef.current = { status: "pending" };
+    setRankingPromotionStatus("pending");
+    setRankingPromotionOutcome(rankingPromotionOutcomeRef.current);
+    void rankingPromotionControllerRef.current!.retryPending({
+      userId,
+      dayId,
+      promotionCode,
+    }).then(outcome => {
+      if (outcome.status === "notPending") {
+        rankingPromotionStatusRef.current = "available";
+        rankingPromotionOutcomeRef.current = undefined;
+        setRankingPromotionStatus("available");
+        setRankingPromotionOutcome(undefined);
+        return;
+      }
+      commitRankingPromotionOutcome(outcome);
+    }).catch(retryError => {
+      rankingPromotionStatusRef.current = "pending";
+      rankingPromotionOutcomeRef.current = {
+        status: "pending",
+        errorCode: "CLIENT_OBSERVER_ERROR",
+      };
+      setRankingPromotionStatus("pending");
+      setRankingPromotionOutcome(rankingPromotionOutcomeRef.current);
+      recordClientTelemetry("client_error", {
+        message: retryError instanceof Error
+          ? retryError.message
+          : "promotion reward retry failed",
+        state: gameStateRef.current,
+      });
+    });
+  }, [commitRankingPromotionOutcome]);
+
+  useEffect(() => {
+    if ((rankingPromotionStatus !== "pending" &&
+      rankingPromotionStatus !== "exhausted") ||
+      !rankingPromotionOutcome?.retryAtUnixMs) {
+      return;
+    }
+
+    const delayMs = Math.max(
+      0,
+      rankingPromotionOutcome.retryAtUnixMs - Date.now(),
+    );
+    const retryTimer = window.setTimeout(
+      retryRankingPromotion,
+      Math.min(delayMs, 2_147_000_000),
+    );
+    return () => window.clearTimeout(retryTimer);
+  }, [
+    rankingPromotionOutcome?.retryAtUnixMs,
+    rankingPromotionStatus,
+    retryRankingPromotion,
+  ]);
+
   const goStorySelect = useCallback(() => {
     gameStateRef.current = "STORY_SELECT";
     dispatch("GO_STORY_SELECT");
@@ -1165,6 +1387,12 @@ export function useTimingGame(): TimingGameModel {
     adTicketClaiming,
     adTicketStatus,
     adTicketRewardPending,
+    rankingPromotionEnabled: Boolean(rankingPromotionCodeRef.current),
+    rankingPromotionAmount: RANKING_PROMOTION_AMOUNT,
+    rankingPromotionStatus,
+    rankingPromotionOutcome,
+    rankingPromotionClaimRoundId,
+    retryRankingPromotion,
     gameMode,
     selectedStage,
     goHome,

@@ -8,25 +8,50 @@ validates the deployable client version without requiring parent directories.
 
 ## Baseline
 
-- Service version: `1.1.1`
-- Apps in Toss bundle: `20260720-8`
-- Release tag target: `2b09640`
-- Client artifact source: `397d226`
+- Service version: `1.1.2`
+- Apps in Toss deployment ID: `019f7e16-20ca-7a05-b835-16dd4f21cf9c`
+- Client artifact SHA-256:
+  `3f9bd0cfcf7207263c7c804c0c41395114efbda9a0ccfb2d75faccdaa26cce39`
 - Production server release: `20260719T160004Z-2b0964046e01-clean`
-- Released: 2026-07-20 08:41 KST
+- Released: 2026-07-20 17:54 KST
+- Ranking promotion: approved and started
 
-## Current QA candidate
+## Current release
 
-- Candidate version: `1.1.2-qa.1`
-- Released baseline: `1.1.1`
-- Channel: Vercel QA
-- Source commit: `b53fc17`
+- Released version: `1.1.2`
+- Previous release: `1.1.1`
+- Channel: Apps in Toss live
+- Previous QA source commit: `b53fc17` (`1.1.2-qa.1`)
 - QA server: `20260720T013835Z-b53fc17bcc1a-clean`
 - Vercel deployment: `dpl_2p8jDBVG3S5hD8uBxjdmPaVfVsJa`
 - QA URL: `https://client-five-sepia-27.vercel.app`
-- Verified: 2026-07-20 10:47 KST
+- Previous QA verified: 2026-07-20 10:47 KST
+- Apps in Toss QR-tested version: `1.1.2-qa.2`
+- QR-tested artifact SHA-256:
+  `8b18bd0cf81d5ffeaabcd335b825376b17e6ddf90495df55884060c78b46e43b`
+- Final QA version: `1.1.2-qa.3`
+- Final QA artifact SHA-256:
+  `d9f4c2a6dc06883a710c639e46f7ac26cf438465e5bcd428a4f42fccf40d7a71`
+- Promotion review: approved
+- Production review artifact: `src/client/leemae-timing.ait`
+- Production deployment ID: `019f7e16-20ca-7a05-b835-16dd4f21cf9c`
+- Production review artifact SHA-256:
+  `3f9bd0cfcf7207263c7c804c0c41395114efbda9a0ccfb2d75faccdaa26cce39`
+- Production review artifact generated: 2026-07-20 14:53:33 KST
 
-This candidate gives the rewarded ad a single primary CTA when ranking tickets
+The `1.1.2` release promotes the verified `qa.3` behavior. It keeps
+the successful grant confirmation on the matching
+RESULT screen only. Its persisted grant marker still prevents duplicate
+payment, while navigation and app restart no longer reopen a completed
+promotion card. Pending and unresolved outcomes retain their recovery path.
+
+The `qa.2` candidate added the registered ranking-completion promotion with a
+fixed 10원 Toss Points reward, profile-separated test/live codes, and
+account-wide duplicate protection. It also replaces the ticket-button toast's
+repeated count with the stable label `데일리 랭킹전 티켓`. Its Apps in Toss QR
+promotion grant test passed; `qa.3` is the follow-up visibility fix.
+
+This release gives the rewarded ad a single primary CTA when ranking tickets
 first reach zero, then reveals the contacts-share reward only after the ad
 ticket is consumed, or immediately when the native ad cannot be loaded or
 shown. A verified contacts-share session can grant one ticket per recipient,
@@ -41,16 +66,17 @@ control and its existing behavior are intentionally unchanged.
 The isolated QA server candidate and public WebSocket smoke passed before the
 Vercel cutover. Vercel then passed server connection, the final-ticket result
 CTA, ranking point-sheet interaction, 320/360 px layout checks, and a
-warning/error console-log check. Keep the production server and Apps in Toss
-bundle unchanged until user QA approves promotion to `1.1.2`; the stable review
-`.ait` must be built only after that approval.
+warning/error console-log check. The production server contract was already
+compatible, so this update required no server cutover. After release, public
+readiness remained healthy and the public/private WebSocket origins returned
+`101` while an untrusted origin returned `403`.
 
-## Released baseline
+## Previous release
 
 - Version: `1.1.1`
 - Console bundle: `20260720-8`
 - SDK: `2.10.6`
-- Status: `현재 출시됨`
+- Status: `이전 출시`
 - Released: 2026-07-20 08:41 KST
 
 This release aligns the registered unit for the Apps in Toss contacts-share

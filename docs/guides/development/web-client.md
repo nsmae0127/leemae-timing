@@ -52,19 +52,22 @@ The official `@apps-in-toss/web-framework` package provides Toss Login, native s
 
 Set `VITE_AUTH_MODE=toss` for production Apps in Toss builds. In this mode the client calls `appLogin()` inside the WebView and sends its one-time `authorizationCode` and `referrer` in a JSON token with `scheme: "appsInTossLogin"`. The server must run with `Authentication__Mode=AppsInTossLogin`, exchange the code through the Apps in Toss partner API over mTLS, and accept only the `userKey` returned by `login-me`.
 
-Build deployment artifacts with an explicit production WebSocket URL:
+Create the ignored `.env.ait-production.local` file with the reviewed campaign
+configuration, then build the production artifact:
 
 ```bash
 cd src/client
-AIT_BUILD_PROFILE=production \
 VITE_SERVER_WS_URL=wss://prod.13.124.169.109.sslip.io/ws \
 VITE_SHARE_URL=https://leemae-timing.apps.tossmini.com \
 VITE_CONTACTS_VIRAL_MODULE_ID=5cf78f1c-d0ab-45c3-a9b4-60b1069defdd \
 VITE_ENABLE_CLIENT_FALLBACK=false \
+VITE_RANKING_PROMOTION_ENABLED=true \
+VITE_RANKING_PROMOTION_CODE=<console-live-code> \
 npm run build:ait
 ```
 
-Before mTLS is issued, build the explicitly isolated gameplay-QA artifact with:
+The QA wrapper reads the console test code from the ignored
+`.env.ait-qa.local` file and refuses to build this candidate without it:
 
 ```bash
 cd src/client
@@ -127,17 +130,9 @@ cd src/client
 AIT_WEB_HOST=<your-lan-ip> npm run dev:sandbox:toss
 ```
 
-For a production Apps in Toss artifact build after mTLS activation:
-
-```bash
-cd src/client
-AIT_BUILD_PROFILE=production \
-VITE_SERVER_WS_URL=wss://prod.13.124.169.109.sslip.io/ws \
-VITE_SHARE_URL=https://leemae-timing.apps.tossmini.com \
-VITE_CONTACTS_VIRAL_MODULE_ID=5cf78f1c-d0ab-45c3-a9b4-60b1069defdd \
-VITE_ENABLE_CLIENT_FALLBACK=false \
-npm run build:ait
-```
+For a production Apps in Toss artifact build after mTLS activation, use the
+same `npm run build:ait` wrapper. It fixes the production profile and Toss
+authentication mode before validation.
 
 Use `npm run deploy:ait` only after adding an AIT token and confirming the console app metadata.
 
@@ -153,6 +148,71 @@ being mixed in one artifact.
 The Apps in Toss sandbox shows an empty contacts-sharing view and does not issue
 real rewards. After uploading a production `.ait`, use the console QR code in
 Toss 5.223.0 or newer to verify `sendViral -> close -> server +1 ticket`.
+
+### Ranking completion promotion
+
+The ranking promotion is an Apps in Toss **game promotion** and is granted by
+the client SDK after an authoritative server result. It is deliberately
+independent of score, rank, tier, or win/loss:
+
+- mission: `랭킹전 1회 플레이하기`;
+- eligibility: `gameMode === "daily"`, `isRankedAttempt === true`, and
+  `leaderboardRecorded === true`;
+- benefit: fixed `토스 포인트 10P`;
+- frequency: once per authenticated Toss account for the entire campaign;
+- budget: `10,000원`, allowing at most 1,000 successful grants.
+
+The promotion SDK requires Toss 5.232.0 or newer. User-facing copy must reserve
+`토스 포인트` for the real Toss benefit; the game's own accumulated reward is
+shown as `랭킹 점수` with the `점` unit so the two cannot be mistaken for one
+another.
+
+The registered move URL is `intoss://leemae-timing`, so the promotion opens
+HOME and the user selects the daily ranking card. If the console allows a
+future edit, `intoss://leemae-timing/ranking` removes that extra step: the
+`/ranking` WebView entry path opens the daily ranking READY screen directly.
+
+Keep the registered Benefits-tab mission `랭킹전 1회 플레이하기`, the payment
+amount fixed at `10원`, and the campaign budget at `10,000원`. The initial Biz Wallet
+top-up is a separate prerequisite and currently has a 300,000원 minimum; only
+the configured 10,000원 campaign budget is available to this promotion.
+
+The UI advertises the benefit only while the campaign is available. The READY
+screen exposes the full conditions on demand, and the matching RESULT screen
+shows one native-grant status. A stored pending claim is retried after a capped
+cooldown for at most five total attempts; non-running, unapproved, ended, and
+budget-exhausted campaigns stop immediately. SDK error `4113` is recovered as
+an already-completed grant. Pending and unresolved outcomes remain visible on
+safe navigation screens so the user always has a result-check path. A
+successful grant is shown only on the matching RESULT screen; restored success
+stays in local duplicate-protection storage without reopening a completion
+card after navigation or app restart. The client
+must never start a new promotion claim from a button, score calculation, or
+unverified/local result; the status button may only resume a stored eligible
+claim.
+
+Keep the code outside source control and pair it with the explicit feature
+flag. QA must use the console-issued test prefix:
+
+```bash
+VITE_RANKING_PROMOTION_ENABLED=true
+VITE_RANKING_PROMOTION_CODE=<console-issued-TEST_-code>
+```
+
+The released build must use the reviewed production code:
+
+```bash
+VITE_RANKING_PROMOTION_ENABLED=true
+VITE_RANKING_PROMOTION_CODE=<console-issued-live-code>
+```
+
+The environment validator rejects a missing code, a code left behind while the
+feature is disabled, a production code in QA, and a `TEST_` code in production.
+Before starting the campaign, complete at least one console test with the QA
+bundle and confirm the SDK reports success without spending real points. Do not
+start the campaign until the matching production bundle is released; when the
+campaign ends, build with the feature flag disabled and the code unset so the
+client no longer advertises the benefit.
 
 ## Verify
 

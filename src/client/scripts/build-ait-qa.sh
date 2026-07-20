@@ -4,6 +4,21 @@ set -euo pipefail
 client_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$client_root"
 
+campaign_env="$client_root/.env.ait-qa.local"
+if [ -f "$campaign_env" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "$campaign_env"
+  set +a
+fi
+
+if [ -z "${VITE_RANKING_PROMOTION_ENABLED:-}" ]; then
+  printf '%s\n' \
+    "Ranking promotion QA state must be explicit." \
+    "Set VITE_RANKING_PROMOTION_ENABLED in .env.ait-qa.local." >&2
+  exit 1
+fi
+
 node ./scripts/validate-version.mjs
 
 qa_ws_url="${VITE_SERVER_WS_URL:-wss://13.124.169.109.sslip.io/ws}"
