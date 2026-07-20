@@ -204,6 +204,36 @@ describe("server message runtime validation", () => {
     })).toBeUndefined();
   });
 
+  it("validates a one- or two-ticket batched share reward response", () => {
+    for (const ticketsGranted of [1, 2]) {
+      expect(parseServerMessageEnvelope({
+        type: "shareRewardGranted",
+        requestId: `share-reward-${ticketsGranted}`,
+        sentAtUnixMs: 1_710_000_000_000,
+        payload: {
+          dayId: "20260719",
+          remainingTickets: ticketsGranted,
+          ticketsGranted,
+          shareBonusTicketsGrantedToday: ticketsGranted,
+        },
+      })?.type).toBe("shareRewardGranted");
+    }
+
+    for (const ticketsGranted of [0, 3]) {
+      expect(parseServerMessageEnvelope({
+        type: "shareRewardGranted",
+        requestId: `share-reward-invalid-${ticketsGranted}`,
+        sentAtUnixMs: 1_710_000_000_000,
+        payload: {
+          dayId: "20260719",
+          remainingTickets: 0,
+          ticketsGranted,
+          shareBonusTicketsGrantedToday: 0,
+        },
+      })).toBeUndefined();
+    }
+  });
+
   it("rejects a malformed next-day challenge", () => {
     const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
     const payload = createFallbackBootstrap({

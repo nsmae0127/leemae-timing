@@ -21,6 +21,24 @@ public sealed class ShareRewardVerifierTests
 
         Assert.True(result.Succeeded);
         Assert.Equal($"contacts-viral:{ModuleId}:{ClaimId}", result.OperationId);
+        Assert.Equal(1, result.TicketCount);
+    }
+
+    [Fact]
+    public async Task ContactsViralVerifierConvertsTwoRecipientRewardsToTwoTickets()
+    {
+        var verifier = CreateVerifier();
+        var claim = CreateContactsViralClaim();
+        claim.RewardAmount = 2;
+
+        var result = await verifier.VerifyAsync(
+            "toss-user-1",
+            "20260719",
+            claim,
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, result.TicketCount);
     }
 
     [Theory]
@@ -37,7 +55,7 @@ public sealed class ShareRewardVerifierTests
         switch (field)
         {
             case "source": claim.Source = "development"; break;
-            case "amount": claim.RewardAmount = 2; break;
+            case "amount": claim.RewardAmount = 3; break;
             case "unit": claim.RewardUnit = "티켓"; break;
             case "day": claim.DayId = "20260718"; break;
             case "claimId": claim.ClaimId = "not-a-claim"; break;
@@ -52,6 +70,7 @@ public sealed class ShareRewardVerifierTests
 
         Assert.False(result.Succeeded);
         Assert.Null(result.OperationId);
+        Assert.Equal(0, result.TicketCount);
     }
 
     [Fact]
@@ -66,6 +85,7 @@ public sealed class ShareRewardVerifierTests
 
         Assert.False(result.Succeeded);
         Assert.Null(result.OperationId);
+        Assert.Equal(0, result.TicketCount);
     }
 
     [Fact]
@@ -80,6 +100,39 @@ public sealed class ShareRewardVerifierTests
 
         Assert.False(result.Succeeded);
         Assert.Null(result.OperationId);
+        Assert.Equal(0, result.TicketCount);
+    }
+
+    [Fact]
+    public async Task DevelopmentVerifierAcceptsAOneOrTwoTicketBatchOnly()
+    {
+        var verifier = new DevelopmentShareRewardVerifier();
+        var twoTicketClaim = new ClaimShareRewardPayload
+        {
+            ReceiptToken = "dev-share:receipt-0002",
+            RewardAmount = 2,
+        };
+        var excessiveClaim = new ClaimShareRewardPayload
+        {
+            ReceiptToken = "dev-share:receipt-0003",
+            RewardAmount = 3,
+        };
+
+        var accepted = await verifier.VerifyAsync(
+            "dev-user",
+            "20260719",
+            twoTicketClaim,
+            CancellationToken.None);
+        var rejected = await verifier.VerifyAsync(
+            "dev-user",
+            "20260719",
+            excessiveClaim,
+            CancellationToken.None);
+
+        Assert.True(accepted.Succeeded);
+        Assert.Equal(2, accepted.TicketCount);
+        Assert.False(rejected.Succeeded);
+        Assert.Equal(0, rejected.TicketCount);
     }
 
     [Fact]

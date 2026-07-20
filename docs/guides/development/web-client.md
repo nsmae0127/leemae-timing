@@ -88,28 +88,30 @@ recipients can open the game. The ticket reward uses a separate path:
   with reward ID `5cf78f1c-d0ab-45c3-a9b4-60b1069defdd`;
 - Toss 5.223.0 or newer is required and older versions are rejected before the
   bridge is opened;
-- only the first valid `sendViral` event with amount `1` and unit
-  `랭킹 티켓` is retained, and the SDK cleanup function runs exactly once when
-  the module closes or fails; if a verified share arrives but the native close
-  event is lost, a 15-second post-share grace timer completes recovery and
-  cleanup without limiting how long the user may choose a contact before
-  sharing;
-- a verified event receives a random claim ID and is saved locally under the
-  authenticated user ID and authoritative server day until the server
-  acknowledges the claim, so a transient reconnect does not force another
-  share or move one account's reward to another account/day;
+- each valid `sendViral` event with amount `1` and unit `랭킹 티켓` counts one
+  recipient, up to the user's remaining two-ticket Korean-day allowance; one
+  native session batches one or two recipients into a single claim;
+- the first verified event receives a random claim ID. The latest verified
+  recipient count is saved locally under the authenticated user ID and
+  authoritative server day until the server acknowledges the claim, so a
+  transient reconnect does not force another share or move one account's
+  reward to another account/day;
+- the native `close` summary can recover a missing `sendViral` callback, while
+  a timeout or bridge error still settles any callbacks already verified; the
+  SDK cleanup function runs exactly once after the batch resolves or fails;
 - invalid or temporarily incompatible server responses retain that pending
   claim for recovery; success, same-claim acknowledgement, or the confirmed
   daily limit clears it;
-- development and `toss-qa` continue to use ordinary sharing plus a
-  `dev-share:*` receipt, which production rejects.
+- development and `toss-qa` continue to use ordinary sharing plus a unique
+  `dev-share:*` receipt per completed share, which production rejects.
 
 The official event does not contain a signature, receipt ID, or server callback
 ID. The generated claim ID and `contacts-viral:*` compatibility token are
 therefore not cryptographic proof of sharing. The production server
 limits the accepted client event to a Toss-authenticated user with zero tickets,
-one fixed ticket per Korean day, and an atomic idempotent grant. Do not use this
-trust model for cash or transferable value.
+one fixed ticket per recipient, at most two tickets per Korean day, and an
+atomic idempotent grant. Do not use this trust model for cash or transferable
+value.
 
 For local sandbox checks, keep the Vite server on the same host and port configured in `granite.config.ts`:
 

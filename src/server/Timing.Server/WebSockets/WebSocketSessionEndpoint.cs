@@ -1379,6 +1379,7 @@ public sealed class WebSocketSessionEndpoint(
                         userId,
                         calendar.DayId,
                         verification.OperationId,
+                        verification.TicketCount,
                         cancellationToken);
                 }
                 catch (PlayTicketStoreUnavailableException exception)
@@ -1406,6 +1407,7 @@ public sealed class WebSocketSessionEndpoint(
                         {
                             DayId = calendar.DayId,
                             RemainingTickets = grant.RemainingTickets,
+                            TicketsGranted = grant.TicketsGranted,
                             ShareBonusTicketsGrantedToday = grant.ShareBonusTicketsGrantedToday,
                         },
                     }, cancellationToken);
@@ -1430,7 +1432,10 @@ public sealed class WebSocketSessionEndpoint(
                 }
 
                 metrics.ShareRewardClaim("granted");
-                gameAnalytics.ShareRewardClaim(calendar.DayId, "granted");
+                gameAnalytics.ShareRewardClaim(
+                    calendar.DayId,
+                    "granted",
+                    grant.TicketsGranted);
                 await SendAsync(socket, new ProtocolEnvelope<ShareRewardGrantedPayload>
                 {
                     Type = MessageTypes.ShareRewardGranted,
@@ -1440,6 +1445,7 @@ public sealed class WebSocketSessionEndpoint(
                     {
                         DayId = calendar.DayId,
                         RemainingTickets = grant.RemainingTickets,
+                        TicketsGranted = grant.TicketsGranted,
                         ShareBonusTicketsGrantedToday = grant.ShareBonusTicketsGrantedToday,
                     },
                 }, cancellationToken);

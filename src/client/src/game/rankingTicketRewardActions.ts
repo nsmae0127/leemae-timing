@@ -2,6 +2,7 @@ export interface RankingTicketRewardActionInput {
   remainingTickets: number;
   canClaimShareTicket: boolean;
   canClaimAdTicket: boolean;
+  shareTicketRewardPending: boolean;
 }
 
 export interface RankingTicketRewardActionState {
@@ -15,10 +16,14 @@ export function resolveRankingTicketRewardActions({
   remainingTickets,
   canClaimShareTicket,
   canClaimAdTicket,
+  shareTicketRewardPending,
 }: RankingTicketRewardActionInput): RankingTicketRewardActionState {
   const visible = remainingTickets <= 0;
-  const showShare = visible && canClaimShareTicket;
-  const showAd = visible && canClaimAdTicket;
+  const showAd = visible && canClaimAdTicket && !shareTicketRewardPending;
+  const showShare =
+    visible &&
+    canClaimShareTicket &&
+    (shareTicketRewardPending || !showAd);
 
   return {
     visible,

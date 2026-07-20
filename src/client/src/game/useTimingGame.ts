@@ -9,6 +9,7 @@ import {
 import {
   clearPendingRankingTicketAdRewardClaim,
   createPendingRankingTicketAdRewardClaim,
+  isRankingTicketRewardedAdAvailable,
   RankingTicketRewardedAdController,
   readPendingRankingTicketAdRewardClaim,
   type RewardedAdRecoveryContext,
@@ -102,6 +103,7 @@ export interface TimingGameModel {
   claimShareTicket: () => Promise<void>;
   canClaimShareTicket: boolean;
   shareTicketClaiming: boolean;
+  shareTicketRewardPending: boolean;
   claimAdTicket: () => Promise<void>;
   canClaimAdTicket: boolean;
   adTicketClaiming: boolean;
@@ -179,6 +181,7 @@ export function useTimingGame(): TimingGameModel {
   const [tickets, setTickets] = useState<number>(() => readFallbackTickets());
   const [fallbackShareBonusCount, setFallbackShareBonusCount] = useState(0);
   const [shareTicketClaiming, setShareTicketClaiming] = useState(false);
+  const [shareTicketRewardPending, setShareTicketRewardPending] = useState(false);
   const [adTicketClaiming, setAdTicketClaiming] = useState(false);
   const [adTicketStatus, setAdTicketStatus] = useState<RewardedAdStatus>("disabled");
   const [adTicketRewardPending, setAdTicketRewardPending] = useState(false);
@@ -200,6 +203,12 @@ export function useTimingGame(): TimingGameModel {
       import.meta.env.VITE_AUTH_MODE !== "toss" ||
       bootstrap.playerState.shareRewardEnabled === true
     );
+  const shareRewardContext = useMemo(() => {
+    const userId = authenticatedUserId ??
+      (isClientFallbackEnabled() ? "local-fallback" : undefined);
+    if (!userId || !bootstrap.playerState.dayId) return undefined;
+    return { userId, dayId: bootstrap.playerState.dayId };
+  }, [authenticatedUserId, bootstrap.playerState.dayId]);
   const dailyRankingPointPolicy = serverBootstrap?.dailyRankingPointPolicy ??
     (isClientFallbackEnabled() ? fallbackBootstrap.dailyRankingPointPolicy : undefined);
   const adRewardContext = useMemo<RewardedAdRecoveryContext | undefined>(() => {
@@ -567,6 +576,26 @@ export function useTimingGame(): TimingGameModel {
   }, [applyRoundResultProgress, applyServerStageProgress, setElapsedMs]);
 
   useEffect(() => {
+    setShareTicketRewardPending(false);
+    if (!shareRewardContext) return;
+
+    if (
+      bootstrap.playerState.shareBonusTicketsGrantedToday >=
+      SHARE_TICKET_DAILY_LIMIT
+    ) {
+      clearPendingContactsViralRewardClaim(shareRewardContext);
+      return;
+    }
+
+    setShareTicketRewardPending(Boolean(
+      readPendingContactsViralRewardClaim(shareRewardContext),
+    ));
+  }, [
+    bootstrap.playerState.shareBonusTicketsGrantedToday,
+    shareRewardContext,
+  ]);
+
+  useEffect(() => {
     const grantedToday =
       (serverBootstrap?.playerState.adBonusTicketsGrantedToday ?? 0) >= AD_TICKET_DAILY_LIMIT;
     rewardedAdControllerRef.current?.dispose();
@@ -784,19 +813,15 @@ export function useTimingGame(): TimingGameModel {
       return;
     }
 
-    const userId = authenticatedUserIdRef.current ??
-      (isClientFallbackEnabled() ? "local-fallback" : undefined);
-    const rewardContext = userId
-      ? { userId, dayId: bootstrap.playerState.dayId }
-      : undefined;
-    if (!rewardContext) {
+    if (!shareRewardContext) {
       setError("서버 로그인 정보를 확인한 뒤 다시 시도해 주세요.");
       return;
     }
 
     if (bootstrap.playerState.shareBonusTicketsGrantedToday >= SHARE_TICKET_DAILY_LIMIT) {
-      clearPendingContactsViralRewardClaim(rewardContext);
-      setError("오늘의 공유 티켓은 이미 받았어요. 내일 다시 받을 수 있어요.");
+      clearPendingContactsViralRewardClaim(shareRewardContext);
+      setShareTicketRewardPending(false);
+      setError("오늘 받을 수 있는 공유 티켓을 모두 받았어요. 내일 다시 받을 수 있어요.");
       return;
     }
 
@@ -813,14 +838,36 @@ export function useTimingGame(): TimingGameModel {
     shareRewardAbortControllerRef.current = shareAbortController;
 
     try {
-      const claim = readPendingContactsViralRewardClaim(rewardContext) ??
-        await shareForTicketReward(rewardContext, shareAbortController.signal);
+      const remainingShareRewards = Math.max(
+        1,
+        SHARE_TICKET_DAILY_LIMIT -
+          bootstrap.playerState.shareBonusTicketsGrantedToday,
+      );
+      const claim = readPendingContactsViralRewardClaim(shareRewardContext) ??
+        await shareForTicketReward(
+          shareRewardContext,
+          remainingShareRewards,
+          shareAbortController.signal,
+        );
+      setShareTicketRewardPending(true);
       if (connected && socket) {
-        await socket.claimShareRewardWhenConnected(claim, {
+        const granted = await socket.claimShareRewardWhenConnected(claim, {
           timeoutMs: 20_000,
           signal: shareAbortController.signal,
         });
-        clearPendingContactsViralRewardClaim(rewardContext);
+        setTickets(granted.remainingTickets);
+        setServerBootstrap(current => current ? {
+          ...current,
+          playerState: {
+            ...current.playerState,
+            dayId: granted.dayId,
+            remainingTickets: granted.remainingTickets,
+            shareBonusTicketsGrantedToday:
+              granted.shareBonusTicketsGrantedToday,
+          },
+        } : current);
+        clearPendingContactsViralRewardClaim(shareRewardContext);
+        setShareTicketRewardPending(false);
         return;
       }
 
@@ -829,10 +876,13 @@ export function useTimingGame(): TimingGameModel {
         return;
       }
 
-      const nextTickets = tickets + 1;
+      const nextTickets = tickets + claim.rewardAmount;
       setTickets(nextTickets);
-      setFallbackShareBonusCount(1);
+      setFallbackShareBonusCount(current =>
+        Math.min(SHARE_TICKET_DAILY_LIMIT, current + claim.rewardAmount),
+      );
       writeFallbackTickets(nextTickets);
+      setShareTicketRewardPending(false);
     } catch (claimError) {
       if (
         claimError instanceof TimingSocketError &&
@@ -841,8 +891,12 @@ export function useTimingGame(): TimingGameModel {
           claimError.code === "shareBonusLimitReached"
         )
       ) {
-        clearPendingContactsViralRewardClaim(rewardContext);
+        clearPendingContactsViralRewardClaim(shareRewardContext);
+        setShareTicketRewardPending(false);
       }
+      setShareTicketRewardPending(Boolean(
+        readPendingContactsViralRewardClaim(shareRewardContext),
+      ));
       setError(getShareRewardErrorMessage(claimError));
     } finally {
       if (shareRewardAbortControllerRef.current === shareAbortController) {
@@ -858,6 +912,7 @@ export function useTimingGame(): TimingGameModel {
     bootstrap.playerState.remainingTickets,
     bootstrap.playerState.shareBonusTicketsGrantedToday,
     connected,
+    shareRewardContext,
     shareRewardAvailable,
     tickets,
   ]);
@@ -904,8 +959,12 @@ export function useTimingGame(): TimingGameModel {
 
       if (!claim) {
         const controller = rewardedAdControllerRef.current;
-        if (!controller || controller.currentStatus === "disabled") {
-          setError("현재 기기에서는 광고를 불러올 수 없어요.");
+        if (
+          !controller ||
+          controller.currentStatus === "disabled" ||
+          controller.currentStatus === "unavailable"
+        ) {
+          setError("현재 광고를 불러올 수 없어요. 공유 보상을 이용해 주세요.");
           return;
         }
         if (controller.currentStatus === "idle") {
@@ -1065,7 +1124,10 @@ export function useTimingGame(): TimingGameModel {
   const canClaimAdTicket = canClaimAdTicketReward({
     rewardEnabled: Boolean(
       adRewardContext &&
-      (adTicketRewardPending || adTicketStatus !== "disabled"),
+      isRankingTicketRewardedAdAvailable(
+        adTicketStatus,
+        adTicketRewardPending,
+      ),
     ),
     remainingTickets: bootstrap.playerState.remainingTickets,
     adBonusTicketsGrantedToday:
@@ -1097,6 +1159,7 @@ export function useTimingGame(): TimingGameModel {
     claimShareTicket,
     canClaimShareTicket,
     shareTicketClaiming,
+    shareTicketRewardPending,
     claimAdTicket,
     canClaimAdTicket,
     adTicketClaiming,
@@ -1142,7 +1205,7 @@ function getShareRewardErrorMessage(error: unknown): string {
     switch (error.code) {
       case "shareAlreadyClaimed":
       case "shareBonusLimitReached":
-        return "오늘의 공유 티켓은 이미 받았어요. 내일 다시 받을 수 있어요.";
+        return "오늘 받을 수 있는 공유 티켓을 모두 받았어요. 내일 다시 받을 수 있어요.";
       case "shareRequiresNoTickets":
         return "남은 티켓을 모두 사용한 뒤 공유 보상을 받을 수 있어요.";
       case "invalidShareRewardClaim":

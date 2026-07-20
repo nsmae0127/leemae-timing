@@ -166,22 +166,23 @@ Leaderboard title reads issue independent per-user `GET` operations because a cr
 - Five base ranked tickets are available per Korean calendar day.
 - Daily mode consumes one ticket atomically before a round starts. Story mode does not consume a ticket.
 - The next start request is rejected with `noTicketsRemaining` only when no base or bonus ticket remains.
-- Share, rewarded-ad, and story-star milestone bonuses grant ranked tickets. Every consumed daily ticket starts with `isRankedAttempt: true` and can update the daily leaderboard. Share and ad rewards each have an independent one-ticket Korean-day cap. A 30-stage catalog grants milestones at 10, 20, ... 90 server-recorded stars, each only once.
+- Share, rewarded-ad, and story-star milestone bonuses grant ranked tickets. Every consumed daily ticket starts with `isRankedAttempt: true` and can update the daily leaderboard. Share rewards grant one ticket per verified recipient up to two tickets per Korean day; rewarded ads have an independent one-ticket Korean-day cap. A 30-stage catalog grants milestones at 10, 20, ... 90 server-recorded stars, each only once.
 - Story stages are unlocked sequentially from server-owned progress. Redis stores each stage's maximum stars and minimum score, and repeated clears cannot inflate unique-stage achievements.
 - Bootstrap returns both the current `dailyChallenge` and a read-only `nextDailyChallenge`. Both are deterministically generated from Korean calendar dates, so the preview shown before midnight is identical to the challenge activated after midnight.
 - Weekly seasons begin every Monday at 00:00 Korean time.
 - Season IDs use the Monday date in `yyyyMMdd` format.
 
 Development share claims use `dev-share:<uniqueReceiptId>`. Production accepts
-only the configured Apps in Toss `contactsViral` source with amount `1` and
-unit `랭킹 티켓`; a development receipt is always rejected there. A production
-claim also carries the current server `dayId`, a 128-bit random `claimId`, and
-the matching `contacts-viral:<claimId>` compatibility token. The latter two
-make a lost-response retry idempotent but are not signed proof. In both
-environments a reward may only be claimed after all tickets are consumed and at
-most one share ticket is granted per user and Korean day. Redis applies the
-zero-ticket check, daily limit, idempotency marker, and fixed `+1` grant in one
-Lua operation.
+only the configured Apps in Toss `contactsViral` source, per-recipient amount
+`1`, and unit `랭킹 티켓`; a development receipt is always rejected there. A
+production batch has total `rewardAmount` `1` or `2` and also carries the
+current server `dayId`, a 128-bit random `claimId`, and the matching
+`contacts-viral:<claimId>` compatibility token. The latter two make a
+lost-response retry idempotent but are not signed proof. In both environments a
+reward may only be claimed after all tickets are consumed, and at most two
+share tickets are granted per user and Korean day. Redis applies the
+zero-ticket check, daily limit, idempotency marker, and verified one-or-two
+ticket grant in one Lua operation.
 
 Enable the registered production reward with:
 
@@ -201,7 +202,7 @@ the same flag arrives in `playerState`.
 
 The official event has no signed receipt or callback ID, so an
 authenticated custom client can still forge the event fields. The accepted
-risk is bounded to one non-transferable ranked attempt per Toss account and
+risk is bounded to two non-transferable ranked attempts per Toss account and
 Korean day; stronger proof requires a future Toss-signed receipt or server
 callback.
 

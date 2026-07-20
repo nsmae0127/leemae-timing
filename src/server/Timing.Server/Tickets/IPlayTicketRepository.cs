@@ -16,6 +16,7 @@ public interface IPlayTicketRepository
         string userId,
         string dayId,
         string receiptId,
+        int ticketCount,
         CancellationToken cancellationToken);
 
     Task<AdTicketGrant> GrantAdBonusAsync(
@@ -54,7 +55,8 @@ public enum ShareTicketGrantStatus
 public sealed record ShareTicketGrant(
     ShareTicketGrantStatus Status,
     int RemainingTickets,
-    int ShareBonusTicketsGrantedToday);
+    int ShareBonusTicketsGrantedToday,
+    int TicketsGranted);
 
 public enum AdTicketGrantStatus
 {

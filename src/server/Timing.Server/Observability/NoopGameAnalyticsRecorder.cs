@@ -26,7 +26,7 @@ public sealed class NoopGameAnalyticsRecorder : IGameAnalyticsRecorder
     {
     }
 
-    public void ShareRewardClaim(string dayId, string status)
+    public void ShareRewardClaim(string dayId, string status, int ticketsGranted = 0)
     {
     }
 

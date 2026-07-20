@@ -205,7 +205,7 @@ authoritative server day and a client-generated retry identifier:
     "dayId": "20260719",
     "claimId": "8f91ee44f5e446d9ae5df24cda20a961",
     "receiptToken": "contacts-viral:8f91ee44f5e446d9ae5df24cda20a961",
-    "rewardAmount": 1,
+    "rewardAmount": 2,
     "rewardUnit": "랭킹 티켓"
   }
 }
@@ -214,19 +214,38 @@ authoritative server day and a client-generated retry identifier:
 Production rejects every development receipt and accepts only the exact
 registered module configuration, current server day, amount/unit, claim-ID
 format, and matching compatibility token while the feature flag is enabled. It
-never uses the client amount as a grant quantity: the server always grants
-exactly one ticket. The client creates `claimId` once after the first valid
-`sendViral` event and persists that claim under the authenticated user and
-server day until the server acknowledges it. The server operation ID includes
-the registered module and claim ID, while Redis namespaces it by authenticated
-user and Korean business day. Redis atomically requires zero remaining tickets,
-enforces the daily limit, and makes a lost-response retry idempotent.
+derives a one-or-two ticket count from the registered per-recipient amount and
+rejects larger, fractional, or over-limit batches. The client creates `claimId`
+once after the first valid `sendViral` event and persists the latest verified
+recipient count under the authenticated user and server day until the server
+acknowledges it. The server operation ID includes the registered module and
+claim ID, while Redis namespaces it by authenticated user and Korean business
+day. Redis atomically requires zero remaining tickets, enforces the two-ticket
+daily limit, grants the verified batch, and makes a lost-response retry
+idempotent.
+
+The successful response includes the grant size so clients can reconcile a
+batched claim without guessing:
+
+```json
+{
+  "type": "shareRewardGranted",
+  "requestId": "share-1",
+  "sentAtUnixMs": 1710000010223,
+  "payload": {
+    "dayId": "20260719",
+    "remainingTickets": 2,
+    "ticketsGranted": 2,
+    "shareBonusTicketsGrantedToday": 2
+  }
+}
+```
 
 `contactsViral` does not provide a signed receipt, event ID, or server callback,
 so `claimId` and `receiptToken` are compatibility/idempotency fields, not
 cryptographic proof that a share occurred. Toss Login, the fixed
-non-transferable reward, and the per-user/day limit bound the accepted
-client-trust risk.
+non-transferable reward, and the two-ticket per-user/day limit bound the
+accepted client-trust risk.
 
 After the Apps in Toss SDK emits `userEarnedReward`, claim the separately
 limited ad ticket with the server-provided ad group ID:

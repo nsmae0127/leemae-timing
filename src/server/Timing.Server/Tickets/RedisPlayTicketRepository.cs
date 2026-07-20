@@ -39,23 +39,26 @@ public sealed class RedisPlayTicketRepository(
         end
 
         local bonusCount = tonumber(redis.call('GET', KEYS[2]) or '0')
-        if redis.call('EXISTS', KEYS[3]) == 1 then
-            return {1, current, bonusCount}
+        local previousGrantCount = redis.call('GET', KEYS[3])
+        if previousGrantCount then
+            return {1, current, bonusCount, tonumber(previousGrantCount)}
         end
         if current > 0 then
-            return {2, current, bonusCount}
-        end
-        if bonusCount >= tonumber(ARGV[2]) then
-            return {3, current, bonusCount}
+            return {2, current, bonusCount, 0}
         end
 
-        local remaining = current + 1
-        bonusCount = bonusCount + 1
-        redis.call('SET', KEYS[1], remaining, 'EX', ARGV[3])
-        redis.call('SET', KEYS[2], bonusCount, 'EX', ARGV[3])
-        redis.call('SET', KEYS[3], '1', 'EX', ARGV[3])
-        redis.call('SET', KEYS[4], remaining, 'EX', ARGV[3])
-        return {0, remaining, bonusCount}
+        local grantCount = tonumber(ARGV[3])
+        if grantCount <= 0 or bonusCount + grantCount > tonumber(ARGV[2]) then
+            return {3, current, bonusCount, 0}
+        end
+
+        local remaining = current + grantCount
+        bonusCount = bonusCount + grantCount
+        redis.call('SET', KEYS[1], remaining, 'EX', ARGV[4])
+        redis.call('SET', KEYS[2], bonusCount, 'EX', ARGV[4])
+        redis.call('SET', KEYS[3], grantCount, 'EX', ARGV[4])
+        redis.call('SET', KEYS[4], remaining, 'EX', ARGV[4])
+        return {0, remaining, bonusCount, grantCount}
         """;
 
     private const string GrantStageStarMilestoneScript = """
@@ -151,6 +154,7 @@ public sealed class RedisPlayTicketRepository(
         string userId,
         string dayId,
         string receiptId,
+        int ticketCount,
         CancellationToken cancellationToken)
     {
         try
@@ -167,6 +171,7 @@ public sealed class RedisPlayTicketRepository(
                     [
                         options.Value.DailyBaseTickets,
                         options.Value.MaximumShareBonusTickets,
+                        ticketCount,
                         RetentionSeconds,
                     ])
                 .WaitAsync(OperationTimeout, cancellationToken);
@@ -176,7 +181,8 @@ public sealed class RedisPlayTicketRepository(
             return new ShareTicketGrant(
                 Status: (ShareTicketGrantStatus)(long)values[0],
                 RemainingTickets: checked((int)(long)values[1]),
-                ShareBonusTicketsGrantedToday: checked((int)(long)values[2]));
+                ShareBonusTicketsGrantedToday: checked((int)(long)values[2]),
+                TicketsGranted: checked((int)(long)values[3]));
         }
         catch (Exception exception) when (IsDependencyFailure(exception, cancellationToken))
         {
@@ -204,6 +210,7 @@ public sealed class RedisPlayTicketRepository(
                     [
                         options.Value.DailyBaseTickets,
                         options.Value.MaximumAdBonusTickets,
+                        1,
                         RetentionSeconds,
                     ])
                 .WaitAsync(OperationTimeout, cancellationToken);

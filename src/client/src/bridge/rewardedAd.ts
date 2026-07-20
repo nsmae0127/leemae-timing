@@ -13,9 +13,22 @@ const defaultShowTimeoutMs = 120_000;
 const pendingRewardKeyPrefix = "timing.pendingRewardedAd";
 const claimIdPattern = /^[0-9a-f]{32}$/;
 
-export type RewardedAdStatus = "disabled" | "idle" | "loading" | "ready" | "showing";
+export type RewardedAdStatus =
+  | "disabled"
+  | "unavailable"
+  | "idle"
+  | "loading"
+  | "ready"
+  | "showing";
 export type RewardedAdPhase = "load" | "show" | "reward";
 export type RewardedAdShowResult = "rewarded" | "dismissed" | "failed" | "skipped";
+
+export function isRankingTicketRewardedAdAvailable(
+  status: RewardedAdStatus,
+  rewardPending: boolean,
+): boolean {
+  return rewardPending || (status !== "disabled" && status !== "unavailable");
+}
 
 export interface VerifiedRankingTicketAdReward {
   rewardUnit: typeof RANKING_TICKET_AD_REWARD_UNIT;
@@ -214,7 +227,7 @@ export class RankingTicketRewardedAdController {
     this.loadTimeout = setTimeout(() => {
       if (this.disposed || this.status !== "loading") return;
       this.cleanupLoad();
-      this.status = "idle";
+      this.status = "unavailable";
       this.onDiagnostic?.("load", new Error("Rewarded ad load timed out."));
       this.notify();
     }, this.loadTimeoutMs);
@@ -231,7 +244,7 @@ export class RankingTicketRewardedAdController {
         onError: error => {
           if (this.disposed || this.status !== "loading") return;
           this.cleanupLoad();
-          this.status = "idle";
+          this.status = "unavailable";
           this.onDiagnostic?.("load", error);
           this.notify();
         },
@@ -244,7 +257,7 @@ export class RankingTicketRewardedAdController {
       return true;
     } catch (error) {
       this.cleanupLoad();
-      this.status = "idle";
+      this.status = "unavailable";
       this.onDiagnostic?.("load", error);
       this.notify();
       return false;
@@ -268,13 +281,14 @@ export class RankingTicketRewardedAdController {
       let settled = false;
       let rewardVerified = false;
       let nativeFinished = false;
+      let statusAfterClose: RewardedAdStatus = "idle";
 
       const finishNativeLifecycle = () => {
         if (nativeFinished) return;
         nativeFinished = true;
         this.cleanupShow();
         if (!this.disposed && this.status === "showing") {
-          this.status = "idle";
+          this.status = statusAfterClose;
           this.notify();
         }
       };
@@ -287,6 +301,9 @@ export class RankingTicketRewardedAdController {
         if (settled) return;
         settled = true;
         this.settleActiveShow = undefined;
+        if (result === "failed" && !rewardVerified) {
+          statusAfterClose = "unavailable";
+        }
         if (error !== undefined) {
           this.onDiagnostic?.("show", error);
         }

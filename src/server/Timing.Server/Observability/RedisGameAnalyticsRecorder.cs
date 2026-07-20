@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using Timing.Server.Infrastructure.Redis;
+using Timing.Server.Tickets;
 
 namespace Timing.Server.Observability;
 
@@ -310,7 +311,7 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
             .Take(maximumTrackedStageId)
             .ToArray() ?? [];
 
-    public void ShareRewardClaim(string dayId, string status)
+    public void ShareRewardClaim(string dayId, string status, int ticketsGranted = 0)
     {
         if (!_options.Enabled)
         {
@@ -325,9 +326,16 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
                 return;
             }
 
+            var normalizedStatus = NormalizeShareRewardStatus(status);
+            var normalizedTicketsGranted =
+                string.Equals(normalizedStatus, "granted", StringComparison.Ordinal) &&
+                ticketsGranted is >= 1 and <= ContactsViralRewardOptions.MaximumRecipientsPerClaim
+                    ? ticketsGranted
+                    : 0;
             Enqueue(new ShareRewardClaimEvent(
                 normalizedDayId,
-                NormalizeShareRewardStatus(status)));
+                normalizedStatus,
+                normalizedTicketsGranted));
         }
         catch (Exception)
         {
@@ -676,7 +684,11 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
                     break;
 
                 case ShareRewardClaimEvent share:
-                    day.Increment($"ticket.share.{share.Status}");
+                    day.Increment(
+                        $"ticket.share.{share.Status}",
+                        ResolveShareRewardCounterIncrement(
+                            share.Status,
+                            share.TicketsGranted));
                     break;
                 case AdRewardClaimEvent ad:
                     day.Increment($"ticket.ad.{ad.Status}");
@@ -894,6 +906,13 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
             _ => "other",
         };
 
+    internal static long ResolveShareRewardCounterIncrement(
+        string status,
+        int ticketsGranted) =>
+        string.Equals(status, "granted", StringComparison.Ordinal)
+            ? ticketsGranted
+            : 1;
+
     internal static string NormalizeAdRewardStatus(string? status) =>
         status?.Trim().ToLowerInvariant() switch
         {
@@ -981,7 +1000,8 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
 
     private sealed record ShareRewardClaimEvent(
         string DayId,
-        string Status) : AnalyticsEvent(DayId);
+        string Status,
+        int TicketsGranted) : AnalyticsEvent(DayId);
 
     private sealed record AdRewardClaimEvent(
         string DayId,
@@ -1005,9 +1025,10 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
 
         public Dictionary<int, HashSet<string>> StageReachUserHashes { get; } = [];
 
-        public void Increment(string field)
+        public void Increment(string field, long amount = 1)
         {
-            IntegerCounters[field] = IntegerCounters.GetValueOrDefault(field) + 1;
+            IntegerCounters[field] =
+                IntegerCounters.GetValueOrDefault(field) + amount;
         }
 
         public void AddMeasurement(string field, double value)

@@ -7,8 +7,8 @@ import {
 } from "../../src/client/src/game/ticketRules";
 
 describe("share ticket reward eligibility", () => {
-  it("allows one claim only after all tickets are exhausted", () => {
-    expect(SHARE_TICKET_DAILY_LIMIT).toBe(1);
+  it("allows up to two rewards only after all tickets are exhausted", () => {
+    expect(SHARE_TICKET_DAILY_LIMIT).toBe(2);
     expect(canClaimShareTicketReward({
       rewardEnabled: true,
       remainingTickets: 0,
@@ -22,11 +22,17 @@ describe("share ticket reward eligibility", () => {
     })).toBe(false);
   });
 
-  it("blocks a second claim and disabled builds", () => {
+  it("allows the second reward but blocks claims at the limit and disabled builds", () => {
     expect(canClaimShareTicketReward({
       rewardEnabled: true,
       remainingTickets: 0,
       shareBonusTicketsGrantedToday: 1,
+    })).toBe(true);
+
+    expect(canClaimShareTicketReward({
+      rewardEnabled: true,
+      remainingTickets: 0,
+      shareBonusTicketsGrantedToday: 2,
     })).toBe(false);
 
     expect(canClaimShareTicketReward({

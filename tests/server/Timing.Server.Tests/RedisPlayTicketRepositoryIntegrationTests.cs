@@ -13,7 +13,7 @@ namespace Timing.Server.Tests;
 public sealed class RedisPlayTicketRepositoryIntegrationTests
 {
     [Fact]
-    public async Task AdGrantLuaIsAtomicIdempotentAndKeepsShareKeysCompatible()
+    public async Task RewardLuaIsAtomicIdempotentAndKeepsExistingKeysCompatible()
     {
         var redisServerPath = ResolveRedisServerPath();
         if (redisServerPath is null)
@@ -31,7 +31,7 @@ public sealed class RedisPlayTicketRepositoryIntegrationTests
             {
                 KeyPrefix = $"timing:test:{Guid.NewGuid():N}:tickets:v2",
                 DailyBaseTickets = 1,
-                MaximumShareBonusTickets = 1,
+                MaximumShareBonusTickets = 2,
                 MaximumAdBonusTickets = 1,
                 RetentionDays = 2,
             });
@@ -98,9 +98,67 @@ public sealed class RedisPlayTicketRepositoryIntegrationTests
                 userId,
                 dayId,
                 "share-operation-1",
+                2,
                 CancellationToken.None);
             Assert.Equal(ShareTicketGrantStatus.Granted, share.Status);
-            Assert.Equal(1, share.RemainingTickets);
+            Assert.Equal(2, share.RemainingTickets);
+            Assert.Equal(2, share.ShareBonusTicketsGrantedToday);
+            Assert.Equal(2, share.TicketsGranted);
+
+            var duplicateShare = await restartedRepository.GrantShareBonusAsync(
+                userId,
+                dayId,
+                "share-operation-1",
+                1,
+                CancellationToken.None);
+            Assert.Equal(ShareTicketGrantStatus.AlreadyClaimed, duplicateShare.Status);
+            Assert.Equal(2, duplicateShare.RemainingTickets);
+            Assert.Equal(2, duplicateShare.TicketsGranted);
+
+            const string sequentialUserId = "redis-player-sequential";
+            _ = await restartedRepository.ConsumeAsync(
+                sequentialUserId,
+                dayId,
+                CancellationToken.None);
+            var firstSequentialShare = await restartedRepository.GrantShareBonusAsync(
+                sequentialUserId,
+                dayId,
+                "share-operation-sequential-1",
+                1,
+                CancellationToken.None);
+            Assert.Equal(ShareTicketGrantStatus.Granted, firstSequentialShare.Status);
+            Assert.Equal(1, firstSequentialShare.RemainingTickets);
+            Assert.Equal(1, firstSequentialShare.ShareBonusTicketsGrantedToday);
+            Assert.Equal(1, firstSequentialShare.TicketsGranted);
+
+            _ = await restartedRepository.ConsumeAsync(
+                sequentialUserId,
+                dayId,
+                CancellationToken.None);
+            var secondSequentialShare = await restartedRepository.GrantShareBonusAsync(
+                sequentialUserId,
+                dayId,
+                "share-operation-sequential-2",
+                1,
+                CancellationToken.None);
+            Assert.Equal(ShareTicketGrantStatus.Granted, secondSequentialShare.Status);
+            Assert.Equal(1, secondSequentialShare.RemainingTickets);
+            Assert.Equal(2, secondSequentialShare.ShareBonusTicketsGrantedToday);
+            Assert.Equal(1, secondSequentialShare.TicketsGranted);
+
+            _ = await restartedRepository.ConsumeAsync(
+                sequentialUserId,
+                dayId,
+                CancellationToken.None);
+            var thirdSequentialShare = await restartedRepository.GrantShareBonusAsync(
+                sequentialUserId,
+                dayId,
+                "share-operation-sequential-3",
+                1,
+                CancellationToken.None);
+            Assert.Equal(
+                ShareTicketGrantStatus.DailyLimitReached,
+                thirdSequentialShare.Status);
 
             var database = secondConnection.GetDatabase();
             var userHashTag = $"{{{userId}}}";
@@ -111,12 +169,37 @@ public sealed class RedisPlayTicketRepositoryIntegrationTests
             var shareCountKey = $"{options.Value.KeyPrefix}:{userHashTag}:{dayId}:share-count";
             var shareReceiptKey =
                 $"{options.Value.KeyPrefix}:{userHashTag}:{dayId}:share-receipt:{Hash("share-operation-1")}";
+            const string legacyShareReceiptId = "share-operation-from-v1";
+            var legacyShareReceiptKey =
+                $"{options.Value.KeyPrefix}:{userHashTag}:{dayId}:share-receipt:{Hash(legacyShareReceiptId)}";
 
             Assert.Equal(1, (int)await database.StringGetAsync(adCountKey));
-            Assert.Equal(1, (int)await database.StringGetAsync(shareCountKey));
+            Assert.Equal(2, (int)await database.StringGetAsync(shareCountKey));
+            Assert.Equal(2, (int)await database.StringGetAsync(shareReceiptKey));
             Assert.True(await database.KeyExistsAsync(adReceiptKey));
             Assert.True(await database.KeyExistsAsync(shareReceiptKey));
-            foreach (var key in new[] { remainingKey, adCountKey, adReceiptKey, shareCountKey, shareReceiptKey })
+            await database.StringSetAsync(
+                legacyShareReceiptKey,
+                "1",
+                TimeSpan.FromDays(2));
+            var legacyDuplicate = await restartedRepository.GrantShareBonusAsync(
+                userId,
+                dayId,
+                legacyShareReceiptId,
+                2,
+                CancellationToken.None);
+            Assert.Equal(ShareTicketGrantStatus.AlreadyClaimed, legacyDuplicate.Status);
+            Assert.Equal(1, legacyDuplicate.TicketsGranted);
+
+            foreach (var key in new[]
+            {
+                remainingKey,
+                adCountKey,
+                adReceiptKey,
+                shareCountKey,
+                shareReceiptKey,
+                legacyShareReceiptKey,
+            })
             {
                 var ttl = await database.KeyTimeToLiveAsync(key);
                 Assert.NotNull(ttl);

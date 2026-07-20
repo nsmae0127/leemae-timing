@@ -7,6 +7,7 @@ describe("ranking ticket reward actions", () => {
       remainingTickets: 1,
       canClaimShareTicket: true,
       canClaimAdTicket: true,
+      shareTicketRewardPending: false,
     })).toEqual({
       visible: false,
       showShare: false,
@@ -20,6 +21,7 @@ describe("ranking ticket reward actions", () => {
       remainingTickets: 0,
       canClaimShareTicket: true,
       canClaimAdTicket: false,
+      shareTicketRewardPending: false,
     })).toMatchObject({
       visible: true,
       showShare: true,
@@ -28,23 +30,38 @@ describe("ranking ticket reward actions", () => {
     });
   });
 
-  it("keeps share primary and also exposes the ad reward when both are available", () => {
+  it("shows only the ad when both fresh reward routes are available", () => {
     expect(resolveRankingTicketRewardActions({
       remainingTickets: 0,
       canClaimShareTicket: true,
       canClaimAdTicket: true,
+      shareTicketRewardPending: false,
     })).toMatchObject({
-      showShare: true,
+      showShare: false,
       showAd: true,
       showExhausted: false,
     });
   });
 
-  it("shows only the ad after the share reward has already been claimed", () => {
+  it("prioritizes a persisted verified share claim over a fresh ad", () => {
+    expect(resolveRankingTicketRewardActions({
+      remainingTickets: 0,
+      canClaimShareTicket: true,
+      canClaimAdTicket: true,
+      shareTicketRewardPending: true,
+    })).toMatchObject({
+      showShare: true,
+      showAd: false,
+      showExhausted: false,
+    });
+  });
+
+  it("shows only the ad when no share reward remains", () => {
     expect(resolveRankingTicketRewardActions({
       remainingTickets: 0,
       canClaimShareTicket: false,
       canClaimAdTicket: true,
+      shareTicketRewardPending: false,
     })).toMatchObject({
       showShare: false,
       showAd: true,
@@ -57,6 +74,7 @@ describe("ranking ticket reward actions", () => {
       remainingTickets: 0,
       canClaimShareTicket: false,
       canClaimAdTicket: false,
+      shareTicketRewardPending: false,
     })).toMatchObject({
       visible: true,
       showShare: false,

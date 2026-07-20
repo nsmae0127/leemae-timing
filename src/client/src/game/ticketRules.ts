@@ -1,4 +1,4 @@
-export const SHARE_TICKET_DAILY_LIMIT = 1;
+export const SHARE_TICKET_DAILY_LIMIT = 2;
 export const AD_TICKET_DAILY_LIMIT = 1;
 
 interface TicketRewardEligibility {

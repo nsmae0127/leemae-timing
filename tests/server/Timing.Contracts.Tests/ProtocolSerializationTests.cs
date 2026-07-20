@@ -136,6 +136,28 @@ public sealed class ProtocolSerializationTests
     }
 
     [Fact]
+    public void ShareRewardResponseReportsTheAtomicBatchSize()
+    {
+        var payload = new ShareRewardGrantedPayload
+        {
+            DayId = "20260719",
+            RemainingTickets = 2,
+            TicketsGranted = 2,
+            ShareBonusTicketsGrantedToday = 2,
+        };
+
+        var json = JsonSerializer.Serialize(payload, JsonOptions);
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        Assert.Equal(2, root.GetProperty("remainingTickets").GetInt32());
+        Assert.Equal(2, root.GetProperty("ticketsGranted").GetInt32());
+        Assert.Equal(
+            2,
+            root.GetProperty("shareBonusTicketsGrantedToday").GetInt32());
+    }
+
+    [Fact]
     public void AdRewardClaimSerializesWithServerValidatedFields()
     {
         var payload = new ClaimAdRewardPayload

@@ -231,6 +231,7 @@ export interface DailyChallengePayload {
 export interface ShareRewardGrantedPayload {
   dayId: string;
   remainingTickets: number;
+  ticketsGranted: number;
   shareBonusTicketsGrantedToday: number;
 }
 
@@ -369,8 +370,12 @@ const serverPayloadValidators: Record<ServerMessageType, PayloadValidator> = {
   playerState: isPlayerStatePayload,
   shareRewardGranted: payload => isObject(payload) &&
     isNonEmptyString(payload.dayId) &&
-    isFiniteInteger(payload.remainingTickets) &&
-    isFiniteInteger(payload.shareBonusTicketsGrantedToday),
+    isNonNegativeInteger(payload.remainingTickets) &&
+    isFiniteInteger(payload.ticketsGranted) &&
+    payload.ticketsGranted >= 1 &&
+    payload.ticketsGranted <= 2 &&
+    isNonNegativeInteger(payload.shareBonusTicketsGrantedToday) &&
+    payload.shareBonusTicketsGrantedToday <= 2,
   adRewardGranted: payload => isObject(payload) &&
     isNonEmptyString(payload.dayId) &&
     isNonNegativeInteger(payload.remainingTickets) &&
@@ -512,7 +517,8 @@ function isPlayerStatePayload(payload: unknown): payload is PlayerStatePayload {
     isNonEmptyString(payload.dayId) &&
     isFiniteInteger(payload.remainingTickets) &&
     isFiniteInteger(payload.dailyBaseTickets) &&
-    isFiniteInteger(payload.shareBonusTicketsGrantedToday) &&
+    isNonNegativeInteger(payload.shareBonusTicketsGrantedToday) &&
+    payload.shareBonusTicketsGrantedToday <= 2 &&
     isOptional(payload.shareRewardEnabled, isBoolean) &&
     isOptional(payload.adBonusTicketsGrantedToday, isNonNegativeInteger) &&
     isOptional(payload.adRewardEnabled, isBoolean) &&

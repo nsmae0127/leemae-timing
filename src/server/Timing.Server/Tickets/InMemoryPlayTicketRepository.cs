@@ -6,7 +6,7 @@ public sealed class InMemoryPlayTicketRepository(IOptions<PlayTicketOptions> opt
 {
     private readonly object _lock = new();
     private readonly Dictionary<(string UserId, string DayId), TicketRecord> _tickets = new();
-    private readonly HashSet<(string UserId, string DayId, string ReceiptId)> _shareReceipts = new();
+    private readonly Dictionary<(string UserId, string DayId, string ReceiptId), int> _shareReceipts = new();
     private readonly HashSet<(string UserId, string DayId, string ReceiptId)> _adReceipts = new();
     private readonly HashSet<(string UserId, int Threshold)> _starMilestoneRewards = new();
 
@@ -54,15 +54,21 @@ public sealed class InMemoryPlayTicketRepository(IOptions<PlayTicketOptions> opt
         string userId,
         string dayId,
         string receiptId,
+        int ticketCount,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_lock)
         {
             var record = GetOrCreate(userId, dayId);
-            if (_shareReceipts.Contains((userId, dayId, receiptId)))
+            if (_shareReceipts.TryGetValue(
+                    (userId, dayId, receiptId),
+                    out var previouslyGranted))
             {
-                return Task.FromResult(ToGrant(ShareTicketGrantStatus.AlreadyClaimed, record));
+                return Task.FromResult(ToGrant(
+                    ShareTicketGrantStatus.AlreadyClaimed,
+                    record,
+                    previouslyGranted));
             }
 
             if (record.Remaining > 0)
@@ -70,15 +76,19 @@ public sealed class InMemoryPlayTicketRepository(IOptions<PlayTicketOptions> opt
                 return Task.FromResult(ToGrant(ShareTicketGrantStatus.TicketsRemaining, record));
             }
 
-            if (record.ShareBonusCount >= options.Value.MaximumShareBonusTickets)
+            if (ticketCount <= 0 ||
+                record.ShareBonusCount + ticketCount > options.Value.MaximumShareBonusTickets)
             {
                 return Task.FromResult(ToGrant(ShareTicketGrantStatus.DailyLimitReached, record));
             }
 
-            _shareReceipts.Add((userId, dayId, receiptId));
-            record.Remaining++;
-            record.ShareBonusCount++;
-            return Task.FromResult(ToGrant(ShareTicketGrantStatus.Granted, record));
+            _shareReceipts.Add((userId, dayId, receiptId), ticketCount);
+            record.Remaining += ticketCount;
+            record.ShareBonusCount += ticketCount;
+            return Task.FromResult(ToGrant(
+                ShareTicketGrantStatus.Granted,
+                record,
+                ticketCount));
         }
     }
 
@@ -170,8 +180,11 @@ public sealed class InMemoryPlayTicketRepository(IOptions<PlayTicketOptions> opt
         return record;
     }
 
-    private static ShareTicketGrant ToGrant(ShareTicketGrantStatus status, TicketRecord record) =>
-        new(status, record.Remaining, record.ShareBonusCount);
+    private static ShareTicketGrant ToGrant(
+        ShareTicketGrantStatus status,
+        TicketRecord record,
+        int ticketsGranted = 0) =>
+        new(status, record.Remaining, record.ShareBonusCount, ticketsGranted);
 
     private static AdTicketGrant ToAdGrant(AdTicketGrantStatus status, TicketRecord record) =>
         new(status, record.Remaining, record.AdBonusCount);

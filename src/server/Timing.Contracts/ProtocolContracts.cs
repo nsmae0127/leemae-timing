@@ -443,6 +443,8 @@ namespace Timing.Contracts
 
         public int RemainingTickets { get; set; }
 
+        public int TicketsGranted { get; set; }
+
         public int ShareBonusTicketsGrantedToday { get; set; }
     }
 

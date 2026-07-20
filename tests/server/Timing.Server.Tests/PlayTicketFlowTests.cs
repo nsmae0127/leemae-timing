@@ -26,11 +26,13 @@ public sealed class PlayTicketFlowTests
     [Fact]
     public async Task ShareRewardRequiresExhaustionAndIsIdempotent()
     {
-        var repository = new FakePlayTicketRepository();
+        var repository = new FakePlayTicketRepository(
+            maximumShareBonusTickets: 1);
         var beforeExhaustion = await repository.GrantShareBonusAsync(
             "player",
             "20260622",
             "receipt-1",
+            1,
             CancellationToken.None);
 
         for (var index = 0; index < 5; index++)
@@ -42,11 +44,13 @@ public sealed class PlayTicketFlowTests
             "player",
             "20260622",
             "receipt-1",
+            1,
             CancellationToken.None);
         var duplicate = await repository.GrantShareBonusAsync(
             "player",
             "20260622",
             "receipt-1",
+            1,
             CancellationToken.None);
         var shareAttempt = await repository.ConsumeAsync(
             "player",
@@ -56,6 +60,7 @@ public sealed class PlayTicketFlowTests
             "player",
             "20260622",
             "receipt-2",
+            1,
             CancellationToken.None);
 
         Assert.Equal(ShareTicketGrantStatus.TicketsRemaining, beforeExhaustion.Status);
@@ -68,12 +73,12 @@ public sealed class PlayTicketFlowTests
     }
 
     [Fact]
-    public async Task ConcurrentShareClaimsGrantExactlyOneTicket()
+    public async Task ConcurrentShareClaimsGrantExactlyOneAtomicBatch()
     {
         var repository = new InMemoryPlayTicketRepository(Options.Create(new PlayTicketOptions
         {
             DailyBaseTickets = 1,
-            MaximumShareBonusTickets = 1,
+            MaximumShareBonusTickets = 2,
         }));
         _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
 
@@ -82,11 +87,87 @@ public sealed class PlayTicketFlowTests
                 "player",
                 "20260622",
                 $"operation-{index}",
+                2,
                 CancellationToken.None)));
         var state = await repository.GetStateAsync("player", "20260622", CancellationToken.None);
 
         Assert.Single(grants, grant => grant.Status == ShareTicketGrantStatus.Granted);
+        Assert.Equal(2, state.RemainingTickets);
+        Assert.Equal(2, state.ShareBonusTicketsGrantedToday);
+        Assert.All(
+            grants.Where(grant => grant.Status == ShareTicketGrantStatus.Granted),
+            grant => Assert.Equal(2, grant.TicketsGranted));
+    }
+
+    [Fact]
+    public async Task ShareBatchRetryReturnsOriginalGrantWithoutAddingTickets()
+    {
+        var repository = new InMemoryPlayTicketRepository(Options.Create(new PlayTicketOptions
+        {
+            DailyBaseTickets = 1,
+            MaximumShareBonusTickets = 2,
+        }));
+        _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
+
+        var granted = await repository.GrantShareBonusAsync(
+            "player",
+            "20260622",
+            "batch-operation",
+            2,
+            CancellationToken.None);
+        _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
+        var duplicate = await repository.GrantShareBonusAsync(
+            "player",
+            "20260622",
+            "batch-operation",
+            1,
+            CancellationToken.None);
+        var state = await repository.GetStateAsync(
+            "player",
+            "20260622",
+            CancellationToken.None);
+
+        Assert.Equal(ShareTicketGrantStatus.Granted, granted.Status);
+        Assert.Equal(2, granted.RemainingTickets);
+        Assert.Equal(2, granted.TicketsGranted);
+        Assert.Equal(ShareTicketGrantStatus.AlreadyClaimed, duplicate.Status);
+        Assert.Equal(1, duplicate.RemainingTickets);
+        Assert.Equal(2, duplicate.TicketsGranted);
         Assert.Equal(1, state.RemainingTickets);
+        Assert.Equal(2, state.ShareBonusTicketsGrantedToday);
+    }
+
+    [Fact]
+    public async Task ShareBatchThatExceedsRemainingDailyLimitIsRejectedAtomically()
+    {
+        var repository = new InMemoryPlayTicketRepository(Options.Create(new PlayTicketOptions
+        {
+            DailyBaseTickets = 1,
+            MaximumShareBonusTickets = 2,
+        }));
+        _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
+        _ = await repository.GrantShareBonusAsync(
+            "player",
+            "20260622",
+            "single-operation",
+            1,
+            CancellationToken.None);
+        _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
+
+        var rejected = await repository.GrantShareBonusAsync(
+            "player",
+            "20260622",
+            "too-large-operation",
+            2,
+            CancellationToken.None);
+        var state = await repository.GetStateAsync(
+            "player",
+            "20260622",
+            CancellationToken.None);
+
+        Assert.Equal(ShareTicketGrantStatus.DailyLimitReached, rejected.Status);
+        Assert.Equal(0, rejected.TicketsGranted);
+        Assert.Equal(0, state.RemainingTickets);
         Assert.Equal(1, state.ShareBonusTicketsGrantedToday);
     }
 
@@ -137,7 +218,8 @@ public sealed class PlayTicketFlowTests
     [Fact]
     public async Task ShareAndAdRewardsHaveIndependentDailyLimits()
     {
-        var repository = new FakePlayTicketRepository();
+        var repository = new FakePlayTicketRepository(
+            maximumShareBonusTickets: 1);
         for (var index = 0; index < 5; index++)
         {
             _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
@@ -147,6 +229,7 @@ public sealed class PlayTicketFlowTests
             "player",
             "20260622",
             "share-operation-1",
+            1,
             CancellationToken.None);
         _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
         var ad = await repository.GrantAdBonusAsync(
@@ -160,6 +243,7 @@ public sealed class PlayTicketFlowTests
             "player",
             "20260622",
             "share-operation-2",
+            1,
             CancellationToken.None);
         var secondAd = await repository.GrantAdBonusAsync(
             "player",

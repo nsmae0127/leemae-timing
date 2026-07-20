@@ -15,7 +15,29 @@ validates the deployable client version without requiring parent directories.
 - Production server release: `20260719T160004Z-2b0964046e01-clean`
 - Released: 2026-07-20 08:41 KST
 
-## Current release
+## Current QA candidate
+
+- Candidate version: `1.1.2-qa.1`
+- Released baseline: `1.1.1`
+- Channel: Vercel QA
+- Prepared: 2026-07-20
+
+This candidate gives the rewarded ad a single primary CTA when ranking tickets
+first reach zero, then reveals the contacts-share reward only after the ad
+ticket is consumed, or immediately when the native ad cannot be loaded or
+shown. A verified contacts-share session can grant one ticket per recipient,
+up to two share tickets per authenticated user and Korean day, in one atomic
+and idempotent server claim.
+
+The ranking screen now uses the clearer `실시간 랭킹` title, moves the daily
+point policy into a help button next to refresh, and compresses tomorrow's
+challenge preview without removing its target or gimmick. The header ticket
+control and its existing behavior are intentionally unchanged.
+
+Do not promote this candidate to `1.1.2` or build the review `.ait` until the
+Vercel QA flow and the matching isolated QA server have passed.
+
+## Released baseline
 
 - Version: `1.1.1`
 - Console bundle: `20260720-8`

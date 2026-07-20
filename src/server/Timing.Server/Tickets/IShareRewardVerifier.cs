@@ -11,4 +11,7 @@ public interface IShareRewardVerifier
         CancellationToken cancellationToken);
 }
 
-public sealed record ShareRewardVerification(bool Succeeded, string? OperationId);
+public sealed record ShareRewardVerification(
+    bool Succeeded,
+    string? OperationId,
+    int TicketCount);

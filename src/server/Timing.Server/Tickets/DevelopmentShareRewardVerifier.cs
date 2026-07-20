@@ -18,7 +18,7 @@ public sealed partial class DevelopmentShareRewardVerifier : IShareRewardVerifie
         if (!string.IsNullOrEmpty(claim.Source) &&
             !string.Equals(claim.Source, "development", StringComparison.Ordinal))
         {
-            return ValueTask.FromResult(new ShareRewardVerification(false, null));
+            return ValueTask.FromResult(new ShareRewardVerification(false, null, 0));
         }
 
         if ((!string.IsNullOrEmpty(claim.DayId) &&
@@ -26,14 +26,21 @@ public sealed partial class DevelopmentShareRewardVerifier : IShareRewardVerifie
             string.IsNullOrEmpty(receiptToken) ||
             !receiptToken.StartsWith(Prefix, StringComparison.Ordinal))
         {
-            return ValueTask.FromResult(new ShareRewardVerification(false, null));
+            return ValueTask.FromResult(new ShareRewardVerification(false, null, 0));
         }
 
         var receiptId = receiptToken[Prefix.Length..];
-        var succeeded = ReceiptPattern().IsMatch(receiptId);
+        // Legacy development clients omitted rewardAmount and represented a
+        // single recipient. Keep that path compatible while exercising the
+        // same two-recipient batch contract as production.
+        var ticketCount = claim.RewardAmount == 0 ? 1 : claim.RewardAmount;
+        var succeeded =
+            ReceiptPattern().IsMatch(receiptId) &&
+            ticketCount is >= 1 and <= ContactsViralRewardOptions.MaximumRecipientsPerClaim;
         return ValueTask.FromResult(new ShareRewardVerification(
             succeeded,
-            succeeded ? receiptId : null));
+            succeeded ? receiptId : null,
+            succeeded ? ticketCount : 0));
     }
 
     [GeneratedRegex("^[A-Za-z0-9._-]{8,128}$", RegexOptions.CultureInvariant)]

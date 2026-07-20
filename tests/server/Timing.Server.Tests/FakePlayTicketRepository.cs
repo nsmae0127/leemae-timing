@@ -4,13 +4,13 @@ namespace Timing.Server.Tests;
 
 public sealed class FakePlayTicketRepository(
     int dailyBaseTickets = 5,
-    int maximumShareBonusTickets = 1,
+    int maximumShareBonusTickets = 2,
     int maximumAdBonusTickets = 1)
     : IPlayTicketRepository
 {
     private readonly object _lock = new();
     private readonly Dictionary<(string UserId, string DayId), TicketRecord> _tickets = new();
-    private readonly HashSet<(string UserId, string DayId, string ReceiptId)> _shareReceipts = new();
+    private readonly Dictionary<(string UserId, string DayId, string ReceiptId), int> _shareReceipts = new();
     private readonly HashSet<(string UserId, string DayId, string ReceiptId)> _adReceipts = new();
     private readonly HashSet<(string UserId, int Threshold)> _starMilestoneRewards = new();
 
@@ -58,15 +58,21 @@ public sealed class FakePlayTicketRepository(
         string userId,
         string dayId,
         string receiptId,
+        int ticketCount,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_lock)
         {
             var record = GetOrCreate(userId, dayId);
-            if (_shareReceipts.Contains((userId, dayId, receiptId)))
+            if (_shareReceipts.TryGetValue(
+                    (userId, dayId, receiptId),
+                    out var previouslyGranted))
             {
-                return Task.FromResult(ToGrant(ShareTicketGrantStatus.AlreadyClaimed, record));
+                return Task.FromResult(ToGrant(
+                    ShareTicketGrantStatus.AlreadyClaimed,
+                    record,
+                    previouslyGranted));
             }
 
             if (record.Remaining > 0)
@@ -74,15 +80,19 @@ public sealed class FakePlayTicketRepository(
                 return Task.FromResult(ToGrant(ShareTicketGrantStatus.TicketsRemaining, record));
             }
 
-            if (record.ShareBonusCount >= maximumShareBonusTickets)
+            if (ticketCount <= 0 ||
+                record.ShareBonusCount + ticketCount > maximumShareBonusTickets)
             {
                 return Task.FromResult(ToGrant(ShareTicketGrantStatus.DailyLimitReached, record));
             }
 
-            _shareReceipts.Add((userId, dayId, receiptId));
-            record.Remaining++;
-            record.ShareBonusCount++;
-            return Task.FromResult(ToGrant(ShareTicketGrantStatus.Granted, record));
+            _shareReceipts.Add((userId, dayId, receiptId), ticketCount);
+            record.Remaining += ticketCount;
+            record.ShareBonusCount += ticketCount;
+            return Task.FromResult(ToGrant(
+                ShareTicketGrantStatus.Granted,
+                record,
+                ticketCount));
         }
     }
 
@@ -173,8 +183,11 @@ public sealed class FakePlayTicketRepository(
         return record;
     }
 
-    private static ShareTicketGrant ToGrant(ShareTicketGrantStatus status, TicketRecord record) =>
-        new(status, record.Remaining, record.ShareBonusCount);
+    private static ShareTicketGrant ToGrant(
+        ShareTicketGrantStatus status,
+        TicketRecord record,
+        int ticketsGranted = 0) =>
+        new(status, record.Remaining, record.ShareBonusCount, ticketsGranted);
 
     private static AdTicketGrant ToAdGrant(AdTicketGrantStatus status, TicketRecord record) =>
         new(status, record.Remaining, record.AdBonusCount);

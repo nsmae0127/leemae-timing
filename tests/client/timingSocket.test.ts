@@ -113,6 +113,7 @@ describe("request lifecycle", () => {
     expect(result).toEqual({
       dayId: "20260719",
       remainingTickets: 1,
+      ticketsGranted: 1,
       shareBonusTicketsGrantedToday: 1,
     });
     expect(MockWebSocket.instances).toHaveLength(2);
@@ -408,6 +409,7 @@ class MockWebSocket {
       payload: {
         dayId: "20260719",
         remainingTickets: 1,
+        ticketsGranted: 1,
         shareBonusTicketsGrantedToday: 1,
       },
     }), 0);

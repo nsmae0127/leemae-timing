@@ -8,7 +8,10 @@ import { StorySelectScreen } from "./StorySelectScreen";
 import { StopwatchLCD } from "./StopwatchLCD";
 import { RankingPointsSheet } from "./RankingPointsSheet";
 import { RankingTicketRewardActions } from "./RankingTicketRewardActions";
+import { NextDailyChallengePreview } from "./NextDailyChallengePreview";
+import { RankingHeader } from "./RankingHeader";
 import { isStoryStageLocked } from "../game/progressionRules";
+import { SHARE_TICKET_DAILY_LIMIT } from "../game/ticketRules";
 import {
   getDailyGimmickBadgeClass,
   getGimmickDisplayName,
@@ -182,7 +185,12 @@ export function TimingGame() {
   const remainingTickets = game.bootstrap?.playerState.remainingTickets ?? 0;
   const shareBonusTicketsGrantedToday =
     game.bootstrap?.playerState.shareBonusTicketsGrantedToday ?? 0;
-  const hasClaimedShareTicketToday = shareBonusTicketsGrantedToday >= 1;
+  const shareRewardsRemaining = Math.max(
+    0,
+    SHARE_TICKET_DAILY_LIMIT - shareBonusTicketsGrantedToday,
+  );
+  const hasExhaustedShareRewardsToday =
+    shareRewardsRemaining === 0;
   const adBonusTicketsGrantedToday =
     game.bootstrap?.playerState.adBonusTicketsGrantedToday ?? 0;
   const hasClaimedAdTicketToday = adBonusTicketsGrantedToday >= 1;
@@ -266,7 +274,9 @@ export function TimingGame() {
       remainingTickets={remainingTickets}
       canClaimShareTicket={game.canClaimShareTicket}
       shareTicketClaiming={game.shareTicketClaiming}
-      hasClaimedShareTicketToday={hasClaimedShareTicketToday}
+      shareTicketRewardPending={game.shareTicketRewardPending}
+      shareRewardsRemaining={shareRewardsRemaining}
+      hasExhaustedShareRewardsToday={hasExhaustedShareRewardsToday}
       onClaimShareTicket={() => {
         activateAudio();
         playSound("tap");
@@ -496,17 +506,7 @@ export function TimingGame() {
                       {dailyChallenge?.title ?? "블라인드"} : {(dailyGimmickStartMs / 1000).toFixed(1)}초부터 발동
                     </span>
                     {nextDailyChallenge && (
-                      <div className="mx-auto mt-4 w-full max-w-[17rem] rounded-2xl border border-violet-300/15 bg-violet-300/[0.06] px-3.5 py-3 text-left">
-                        <p className="text-[10px] font-black uppercase tracking-[0.14em] text-violet-200">
-                          🌙 내일의 랭킹전
-                        </p>
-                        <p className="mt-1.5 text-sm font-extrabold text-white">
-                          {(nextDailyChallenge.targetDurationMs / 1000).toFixed(3)}초 · {nextDailyChallenge.title}
-                        </p>
-                        <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
-                          {nextDailyChallenge.description}
-                        </p>
-                      </div>
+                      <NextDailyChallengePreview challenge={nextDailyChallenge} />
                     )}
                   </div>
                 )}
@@ -628,37 +628,25 @@ export function TimingGame() {
               exit={{ x: 50, opacity: 0 }}
               className="flex min-h-0 flex-1 flex-col py-4"
             >
-              <div className="mb-3 flex items-center justify-between">
-                <div>
-                  <p className="text-[11px] font-bold tracking-widest text-[#858594] uppercase">Leaderboard</p>
-                  <h2 className="text-2xl font-black">실시간 전광판</h2>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSound("tap");
-                      game.loadLeaderboard(activeRankTab);
-                    }}
-                    aria-label="랭킹 새로고침"
-                    disabled={game.leaderboardLoading || !isServerReady}
-                    className="flex h-11 w-11 items-center justify-center rounded-full bg-white/5 text-base font-bold transition-all hover:bg-white/10 active:scale-95 cursor-pointer"
-                  >
-                    ↻
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSound("tap");
-                      game.closeRanking();
-                    }}
-                    aria-label="랭킹 닫기"
-                    className="flex h-11 w-11 items-center justify-center rounded-full bg-white/5 text-xl font-bold transition-all hover:bg-white/10 cursor-pointer"
-                  >
-                    ×
-                  </button>
-                </div>
-              </div>
+              <RankingHeader
+                leaderboardLoading={game.leaderboardLoading}
+                serverReady={isServerReady}
+                pointPolicyAvailable={Boolean(dailyRankingPointPolicy)}
+                pointPolicyOpen={showRankingPoints}
+                onRefresh={() => {
+                  playSound("tap");
+                  game.loadLeaderboard(activeRankTab);
+                }}
+                onOpenPointPolicy={() => {
+                  if (!dailyRankingPointPolicy) return;
+                  playSound("tap");
+                  setShowRankingPoints(true);
+                }}
+                onClose={() => {
+                  playSound("tap");
+                  game.closeRanking();
+                }}
+              />
 
               {/* Leaderboard sub-tabs */}
               <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl border border-white/5 bg-black/45 p-1" role="tablist" aria-label="랭킹 기간">
@@ -686,7 +674,7 @@ export function TimingGame() {
                 })}
               </div>
 
-              <div className="mb-3 grid gap-2">
+              <div className="mb-3">
                 <div className="flex items-center justify-between rounded-2xl border border-white/8 bg-white/[0.025] px-4 py-3">
                   <div>
                     <p className="text-xs font-bold text-[#a4a4af]">내 {activeRankTab === "daily" ? "최고 오차" : "누적 점수"}</p>
@@ -699,24 +687,6 @@ export function TimingGame() {
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-expanded={showRankingPoints}
-                  disabled={!dailyRankingPointPolicy}
-                  onClick={() => {
-                    if (!dailyRankingPointPolicy) return;
-                    playSound("tap");
-                    setShowRankingPoints(true);
-                  }}
-                  className="flex min-h-11 w-full items-center justify-between rounded-2xl border border-cyan-300/20 bg-white/[0.035] px-4 text-left transition hover:bg-white/[0.07] active:scale-[0.99]"
-                >
-                  <span className="min-w-0">
-                    <span className="block text-sm font-extrabold text-cyan-200">일일 순위별 포인트 보기</span>
-                    <span className="mt-0.5 block text-[11px] font-semibold text-slate-400">자정 이후 순차 반영 기준 확인</span>
-                  </span>
-                  <span className="ml-3 shrink-0 text-xl text-cyan-300" aria-hidden="true">›</span>
-                </button>
               </div>
 
               {/* Leaderboard Entries List */}

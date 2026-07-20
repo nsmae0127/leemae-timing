@@ -3,6 +3,7 @@ import {
   AIT_TEST_REWARDED_AD_GROUP_ID,
   clearPendingRankingTicketAdRewardClaim,
   createPendingRankingTicketAdRewardClaim,
+  isRankingTicketRewardedAdAvailable,
   RankingTicketRewardedAdController,
   RANKING_TICKET_AD_REWARD_AMOUNT,
   RANKING_TICKET_AD_REWARD_UNIT,
@@ -113,6 +114,13 @@ describe("Apps in Toss rewarded-ad configuration", () => {
       unitType: "",
       unitAmount: 1,
     }, AIT_TEST_REWARDED_AD_GROUP_ID)).toBe(false);
+  });
+
+  it("falls back from an unavailable ad unless an earned claim is pending", () => {
+    expect(isRankingTicketRewardedAdAvailable("unavailable", false)).toBe(false);
+    expect(isRankingTicketRewardedAdAvailable("disabled", false)).toBe(false);
+    expect(isRankingTicketRewardedAdAvailable("loading", false)).toBe(true);
+    expect(isRankingTicketRewardedAdAvailable("unavailable", true)).toBe(true);
   });
 });
 
@@ -285,7 +293,7 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
     expect(onDiagnostic).toHaveBeenCalledWith("reward", expect.any(Error));
   });
 
-  it("fails open on native display errors and can preload again", async () => {
+  it("marks the ad unavailable after a native display error", async () => {
     const load = createLoadBridge();
     const show = createShowBridge();
     const controller = new RankingTicketRewardedAdController({
@@ -300,11 +308,11 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
     show.event({ type: "failedToShow" });
 
     await expect(result).resolves.toBe("failed");
-    expect(controller.currentStatus).toBe("idle");
-    expect(controller.preload()).toBe(true);
+    expect(controller.currentStatus).toBe("unavailable");
+    expect(controller.preload()).toBe(false);
   });
 
-  it("returns to idle and unregisters callbacks when loading times out", () => {
+  it("marks the ad unavailable and unregisters callbacks when loading times out", () => {
     vi.useFakeTimers();
     const load = createLoadBridge();
     const show = createShowBridge();
@@ -320,9 +328,25 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
     controller.preload();
     vi.advanceTimersByTime(500);
 
-    expect(controller.currentStatus).toBe("idle");
+    expect(controller.currentStatus).toBe("unavailable");
     expect(load.cleanup).toHaveBeenCalledOnce();
     expect(onDiagnostic).toHaveBeenCalledWith("load", expect.any(Error));
+  });
+
+  it("marks the ad unavailable when the load bridge reports an error", () => {
+    const load = createLoadBridge();
+    const show = createShowBridge();
+    const controller = new RankingTicketRewardedAdController({
+      adGroupId: AIT_TEST_REWARDED_AD_GROUP_ID,
+      loadAd: load.bridge,
+      showAd: show.bridge,
+    });
+
+    controller.preload();
+    load.fail();
+
+    expect(controller.currentStatus).toBe("unavailable");
+    expect(controller.preload()).toBe(false);
   });
 
   it("stays disabled when either native bridge is unsupported", () => {

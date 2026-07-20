@@ -18,7 +18,7 @@ public interface IGameAnalyticsRecorder
 
     void ProgressSnapshot(GameAnalyticsProgressSnapshotRecord record);
 
-    void ShareRewardClaim(string dayId, string status);
+    void ShareRewardClaim(string dayId, string status, int ticketsGranted = 0);
 
     void AdRewardClaim(string dayId, string status);
 }

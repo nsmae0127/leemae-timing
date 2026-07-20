@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearPendingContactsViralRewardClaim,
+  createDevelopmentShareReceipt,
   readPendingContactsViralRewardClaim,
   type ShareRewardRecoveryContext,
 } from "../../src/client/src/bridge/toss";
@@ -119,9 +120,9 @@ describe("contactsViral pending reward state", () => {
       { userId: "toss-user-1", dayId: "20260719" },
       { receiptToken: "contacts-viral:ffffffffffffffffffffffffffffffff" },
     )],
-    ["different reward", createStoredRecord(
+    ["reward above the daily limit", createStoredRecord(
       { userId: "toss-user-1", dayId: "20260719" },
-      { rewardAmount: 2 },
+      { rewardAmount: 3 },
     )],
   ])("deletes a %s pending record instead of recovering it", (_label, serialized) => {
     const context = { userId: "toss-user-1", dayId: "20260719" };
@@ -147,5 +148,33 @@ describe("contactsViral pending reward state", () => {
     expect(readPendingContactsViralRewardClaim(otherUser)).toBeDefined();
     expect(readPendingContactsViralRewardClaim(otherDay)).toBeDefined();
     expect(storage.length).toBe(2);
+  });
+
+  it("recovers a batched two-ticket claim without changing its idempotency key", () => {
+    const context = { userId: "toss-user-1", dayId: "20260719" };
+    storage.setItem(pendingKey(context), createStoredRecord(context, {
+      rewardAmount: 2,
+    }));
+
+    expect(readPendingContactsViralRewardClaim(context)).toMatchObject({
+      claimId,
+      receiptToken: `contacts-viral:${claimId}`,
+      rewardAmount: 2,
+    });
+  });
+});
+
+describe("development share reward receipts", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_AUTH_MODE", "development");
+  });
+
+  it("creates a distinct receipt for each verified QA share", () => {
+    const first = createDevelopmentShareReceipt();
+    const second = createDevelopmentShareReceipt();
+
+    expect(first).toMatch(/^dev-share:[A-Za-z0-9._-]{32}$/);
+    expect(second).toMatch(/^dev-share:[A-Za-z0-9._-]{32}$/);
+    expect(second).not.toBe(first);
   });
 });

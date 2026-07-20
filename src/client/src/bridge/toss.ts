@@ -6,6 +6,7 @@ import {
 } from "@apps-in-toss/web-framework";
 import {
   collectContactsViralReward,
+  CONTACTS_VIRAL_MAX_REWARDS_PER_SESSION,
   CONTACTS_VIRAL_MINIMUM_TOSS_VERSION,
   CONTACTS_VIRAL_REWARD_AMOUNT,
   CONTACTS_VIRAL_REWARD_UNIT,
@@ -15,11 +16,9 @@ import {
 } from "./shareReward";
 
 const developmentUserKey = "timing.developmentUserId";
-const developmentShareReceiptKeyPrefix = "timing.shareRewardReceipt";
 const pendingContactsViralRewardKey = "timing.pendingContactsViralReward";
 const randomAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const productionShareUrl = "https://leemae-timing.apps.tossmini.com";
-const developmentShareReceiptPattern = /^dev-share:[A-Za-z0-9._-]{8,128}$/;
 const contactsViralClaimIdPattern = /^[0-9a-f]{32}$/;
 
 type AppsInTossLoginToken = {
@@ -141,8 +140,17 @@ export function isShareTicketRewardEnabled(): boolean {
 
 export async function shareForTicketReward(
   context: ShareRewardRecoveryContext,
+  maxRewardCount: number,
   signal?: AbortSignal,
 ): Promise<ShareRewardClaim> {
+  if (
+    !Number.isInteger(maxRewardCount) ||
+    maxRewardCount < 1 ||
+    maxRewardCount > CONTACTS_VIRAL_MAX_REWARDS_PER_SESSION
+  ) {
+    throw new Error("받을 수 있는 공유 보상 수를 확인하지 못했어요. 서버에 다시 연결해 주세요.");
+  }
+
   if (!isShareTicketRewardEnabled()) {
     throw new Error("공유 리워드 설정을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
@@ -166,6 +174,7 @@ export async function shareForTicketReward(
     const claim = await collectContactsViralReward({
       moduleId,
       dayId: context.dayId,
+      maxRewardCount,
       isSupported: supported,
       start: contactsViral,
       onVerifiedReward: verified =>
@@ -180,26 +189,18 @@ export async function shareForTicketReward(
   return {
     source: "development",
     dayId: context.dayId,
-    receiptToken: createDevelopmentShareReceipt(context.dayId),
+    receiptToken: createDevelopmentShareReceipt(),
     rewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
     rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
   };
 }
 
-export function createDevelopmentShareReceipt(dayId = getKoreanDayId(Date.now())): string {
+export function createDevelopmentShareReceipt(): string {
   if (import.meta.env.VITE_AUTH_MODE === "toss") {
     throw new Error("운영 빌드에서는 개발용 공유 영수증을 사용할 수 없습니다.");
   }
 
-  const storageKey = `${developmentShareReceiptKeyPrefix}.${dayId}`;
-  const storedReceipt = readLocalStorage(storageKey);
-  if (storedReceipt && developmentShareReceiptPattern.test(storedReceipt)) {
-    return storedReceipt;
-  }
-
-  const receipt = `dev-share:${createRandomId(32)}`;
-  writeLocalStorage(storageKey, receipt);
-  return receipt;
+  return `dev-share:${createRandomId(32)}`;
 }
 
 export function readPendingContactsViralRewardClaim(
@@ -215,6 +216,7 @@ export function readPendingContactsViralRewardClaim(
       claim?: Partial<ContactsViralRewardClaim>;
     };
     const claim = record.claim;
+    const rewardAmount = claim?.rewardAmount;
     if (
       record.moduleId !== moduleId ||
       claim?.source !== "contactsViral" ||
@@ -222,7 +224,10 @@ export function readPendingContactsViralRewardClaim(
       typeof claim.claimId !== "string" ||
       !contactsViralClaimIdPattern.test(claim.claimId) ||
       claim.receiptToken !== `contacts-viral:${claim.claimId}` ||
-      claim.rewardAmount !== CONTACTS_VIRAL_REWARD_AMOUNT ||
+      !Number.isInteger(rewardAmount) ||
+      rewardAmount === undefined ||
+      rewardAmount < CONTACTS_VIRAL_REWARD_AMOUNT ||
+      rewardAmount > CONTACTS_VIRAL_MAX_REWARDS_PER_SESSION ||
       claim.rewardUnit !== CONTACTS_VIRAL_REWARD_UNIT
     ) {
       clearPendingContactsViralRewardClaim(context);
@@ -234,7 +239,7 @@ export function readPendingContactsViralRewardClaim(
       dayId: context.dayId,
       claimId: claim.claimId,
       receiptToken: claim.receiptToken,
-      rewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
+      rewardAmount,
       rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
     };
   } catch {
@@ -344,9 +349,4 @@ async function shareRewardMessage(message: string): Promise<void> {
   }
 
   throw new Error("공유 보상은 공유 기능을 지원하는 모바일 브라우저에서 받을 수 있어요.");
-}
-
-function getKoreanDayId(unixMs: number): string {
-  const shifted = new Date(unixMs + 9 * 60 * 60 * 1000);
-  return shifted.toISOString().slice(0, 10).replaceAll("-", "");
 }
