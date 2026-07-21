@@ -3,33 +3,25 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
   RankingPromotionStartAction,
-  RankingPromotionResultStatus,
-  RankingPromotionSheet,
-  shouldPersistRankingPromotionStatus,
   shouldShowRankingPromotionInvitation,
 } from "../../src/client/src/components/RankingPromotion";
 
 describe("ranking promotion UI", () => {
-  it("keeps the fixed benefit inside one compact start action", () => {
+  it("keeps ranking entry as one fixed primary action without reward details", () => {
     const markup = renderToStaticMarkup(createElement(RankingPromotionStartAction, {
-      amount: 10,
       disabled: false,
-      isDetailsOpen: false,
       label: "게임 시작하기",
-      onOpenDetails: vi.fn(),
       onStart: vi.fn(),
     }));
 
     expect(markup).toContain("게임 시작하기");
-    expect(markup).toContain("🎁");
-    expect(markup).toContain("10P");
-    expect(markup).not.toContain("기간 중 1회 · 완료 즉시 지급");
-    expect(markup).toContain('role="group"');
-    expect(markup.match(/<button/g)).toHaveLength(2);
-    expect(markup).toContain('aria-haspopup="dialog"');
-    expect(markup).toContain('aria-expanded="false"');
-    expect(markup).not.toContain("등 이내");
-    expect(markup).not.toContain("점 이상");
+    expect(markup).toContain("clay-button-blue");
+    expect(markup.match(/<button/g)).toHaveLength(1);
+    expect(markup).not.toContain("🎁");
+    expect(markup).not.toContain("10P");
+    expect(markup).not.toContain('role="group"');
+    expect(markup).not.toContain('aria-haspopup="dialog"');
+    expect(markup).not.toContain("자세히");
   });
 
   it("keeps the home promotion non-interactive inside the two mode buttons", async () => {
@@ -62,25 +54,6 @@ describe("ranking promotion UI", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders the required terms in an accessible detail sheet", () => {
-    const markup = renderToStaticMarkup(createElement(RankingPromotionSheet, {
-      amount: 10,
-      onClose: vi.fn(),
-    }));
-
-    expect(markup).toContain('role="dialog"');
-    expect(markup).toContain('aria-modal="true"');
-    expect(markup).toContain("유효한 일일 랭킹전 완료");
-    expect(markup).toContain("토스 포인트 10P");
-    expect(markup).toContain("서버 검증 완료 즉시");
-    expect(markup).toContain("프로모션 기간 중 계정당 1회");
-    expect(markup).toContain("점수·순위·승패는 지급 조건에 영향을 주지 않아요");
-    expect(markup).toContain("비정상·중복 참여 또는 서버 검증에 실패한 기록은 지급되지 않습니다");
-    expect(markup).toContain("본 프로모션은 사전 고지 없이 중단될 수 있습니다");
-    expect(markup.match(/<button/g)).toHaveLength(2);
-    expect(markup).toContain('aria-hidden="true" class="absolute inset-0 cursor-default"');
-  });
-
   it("only invites users while the campaign is available", () => {
     expect(shouldShowRankingPromotionInvitation("available")).toBe(true);
     expect(shouldShowRankingPromotionInvitation("pending")).toBe(false);
@@ -89,99 +62,25 @@ describe("ranking promotion UI", () => {
     expect(shouldShowRankingPromotionInvitation("exhausted")).toBe(false);
   });
 
-  it("persists unresolved states but never a completed grant", () => {
-    expect(shouldPersistRankingPromotionStatus("pending")).toBe(true);
-    expect(shouldPersistRankingPromotionStatus("unsupported")).toBe(true);
-    expect(shouldPersistRankingPromotionStatus("misconfigured")).toBe(true);
-    expect(shouldPersistRankingPromotionStatus("granted")).toBe(false);
-    expect(shouldPersistRankingPromotionStatus("available")).toBe(false);
-  });
+  it("does not render point-delivery status UI from the game shell", async () => {
+    const timingGameSource = await import("node:fs/promises").then(fs =>
+      fs.readFile(
+        new URL("../../src/client/src/components/TimingGame.tsx", import.meta.url),
+        "utf8",
+      ),
+    );
+    const resultViewSource = await import("node:fs/promises").then(fs =>
+      fs.readFile(
+        new URL("../../src/client/src/components/ResultView.tsx", import.meta.url),
+        "utf8",
+      ),
+    );
 
-  it("renders a fresh grant separately from an already completed campaign", () => {
-    const freshMarkup = renderToStaticMarkup(createElement(
-      RankingPromotionResultStatus,
-      {
-        amount: 10,
-        status: "granted",
-        outcome: { status: "granted", source: "fresh" },
-        onRetry: vi.fn(),
-      },
-    ));
-    const cachedMarkup = renderToStaticMarkup(createElement(
-      RankingPromotionResultStatus,
-      {
-        amount: 10,
-        status: "granted",
-        outcome: { status: "granted", source: "alreadyGranted" },
-        onRetry: vi.fn(),
-      },
-    ));
-
-    expect(freshMarkup).toContain("토스 포인트 10P 지급 완료");
-    expect(cachedMarkup).toContain("이미 지급된 프로모션이에요");
-    expect(cachedMarkup).toContain("계정당 1회 지급돼요");
-
-    const restoredMarkup = renderToStaticMarkup(createElement(
-      RankingPromotionResultStatus,
-      {
-        amount: 10,
-        status: "granted",
-        outcome: { status: "granted", source: "cache" },
-        onRetry: vi.fn(),
-      },
-    ));
-    expect(restoredMarkup).toBe("");
-
-  });
-
-  it("offers a retry only after a retryable pending failure", () => {
-    const waitingMarkup = renderToStaticMarkup(createElement(
-      RankingPromotionResultStatus,
-      {
-        amount: 10,
-        status: "pending",
-        outcome: { status: "pending" },
-        onRetry: vi.fn(),
-      },
-    ));
-    const retryMarkup = renderToStaticMarkup(createElement(
-      RankingPromotionResultStatus,
-      {
-        amount: 10,
-        status: "pending",
-        outcome: { status: "pending", errorCode: "BRIDGE_TIMEOUT" },
-        onRetry: vi.fn(),
-      },
-    ));
-
-    expect(waitingMarkup).toContain("토스 포인트 지급 확인 중");
-    expect(waitingMarkup).not.toContain("다시 확인");
-    expect(retryMarkup).toContain("토스 포인트 지급 상태를 확인해 주세요");
-    expect(retryMarkup).toContain("다시 확인");
-  });
-
-  it("keeps unavailable states concise and non-blocking", () => {
-    const unsupportedMarkup = renderToStaticMarkup(createElement(
-      RankingPromotionResultStatus,
-      {
-        amount: 10,
-        status: "unsupported",
-        outcome: { status: "unsupported" },
-        onRetry: vi.fn(),
-      },
-    ));
-    const exhaustedMarkup = renderToStaticMarkup(createElement(
-      RankingPromotionResultStatus,
-      {
-        amount: 10,
-        status: "exhausted",
-        outcome: { status: "exhausted" },
-        onRetry: vi.fn(),
-      },
-    ));
-
-    expect(unsupportedMarkup).toContain("토스 앱 업데이트가 필요해요");
-    expect(exhaustedMarkup).toContain("프로모션 예산이 소진됐어요");
-    expect(exhaustedMarkup).not.toContain("다시 확인");
+    expect(timingGameSource).not.toContain("RankingPromotionResultStatus");
+    expect(timingGameSource).not.toContain("showPersistentRankingPromotionStatus");
+    expect(resultViewSource).not.toContain("rankingPromotionStatus");
+    expect(`${timingGameSource}\n${resultViewSource}`).not.toContain(
+      "토스 포인트 지급 상태를 확인해 주세요",
+    );
   });
 });

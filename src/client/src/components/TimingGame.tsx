@@ -10,9 +10,6 @@ import { StopwatchLCD } from "./StopwatchLCD";
 import { RankingPointsSheet } from "./RankingPointsSheet";
 import {
   RankingPromotionStartAction,
-  RankingPromotionResultStatus,
-  RankingPromotionSheet,
-  shouldPersistRankingPromotionStatus,
   shouldShowRankingPromotionInvitation,
 } from "./RankingPromotion";
 import { RankingTicketRewardActions } from "./RankingTicketRewardActions";
@@ -51,7 +48,6 @@ export function TimingGame() {
   
   const [showCollection, setShowCollection] = useState(false);
   const [showRankingPoints, setShowRankingPoints] = useState(false);
-  const [showRankingPromotion, setShowRankingPromotion] = useState(false);
   const [activeRankTab, setActiveRankTab] = useState<"daily" | "weekly" | "monthly" | "alltime">("daily");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(() => readSoundEnabled());
@@ -74,11 +70,6 @@ export function TimingGame() {
   const closeRankingPoints = useCallback(() => {
     playSound("tap");
     setShowRankingPoints(false);
-  }, [playSound]);
-
-  const closeRankingPromotion = useCallback(() => {
-    playSound("tap");
-    setShowRankingPromotion(false);
   }, [playSound]);
 
   const activateAudio = useCallback(() => {
@@ -277,12 +268,6 @@ export function TimingGame() {
   }, [game.gameState]);
 
   useEffect(() => {
-    if (game.gameState !== "READY" && game.gameState !== "STARTING") {
-      setShowRankingPromotion(false);
-    }
-  }, [game.gameState]);
-
-  useEffect(() => {
     if (game.gameState !== "PLAYING") {
       previousBlindRef.current = false;
       previousGimmickActiveRef.current = false;
@@ -344,27 +329,6 @@ export function TimingGame() {
   const showRankingPromotionInvitation =
     game.rankingPromotionEnabled &&
     shouldShowRankingPromotionInvitation(game.rankingPromotionStatus);
-  const rankingPromotionResultStatus =
-    game.gameMode === "ranking" &&
-    game.result?.roundId === game.rankingPromotionClaimRoundId &&
-    game.rankingPromotionOutcome?.source !== "cache" ? (
-      <RankingPromotionResultStatus
-        amount={game.rankingPromotionAmount}
-        status={game.rankingPromotionStatus}
-        outcome={game.rankingPromotionOutcome}
-        onRetry={game.retryRankingPromotion}
-      />
-    ) : undefined;
-  const showPersistentRankingPromotionStatus =
-    game.rankingPromotionEnabled &&
-    Boolean(game.rankingPromotionOutcome) &&
-    shouldPersistRankingPromotionStatus(game.rankingPromotionStatus) &&
-    (
-      game.gameState === "HOME" ||
-      game.gameState === "STORY_SELECT" ||
-      game.gameState === "READY" ||
-      game.gameState === "RANKING"
-    );
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md select-none flex-col overflow-hidden bg-transparent text-white relative">
@@ -496,17 +460,6 @@ export function TimingGame() {
         </div>
       )}
 
-      {showPersistentRankingPromotionStatus && (
-        <div className="px-3 min-[360px]:px-5">
-          <RankingPromotionResultStatus
-            amount={game.rankingPromotionAmount}
-            status={game.rankingPromotionStatus}
-            outcome={game.rankingPromotionOutcome}
-            onRetry={game.retryRankingPromotion}
-          />
-        </div>
-      )}
-
       <section className="app-content relative flex min-h-0 flex-1 flex-col px-3 min-[360px]:px-5">
         <AnimatePresence mode="wait">
           
@@ -612,20 +565,14 @@ export function TimingGame() {
                   rankingTicketRewardActions
                 ) : game.gameMode === "ranking" && showRankingPromotionInvitation ? (
                   <RankingPromotionStartAction
-                    amount={game.rankingPromotionAmount}
                     disabled={
                       !isServerReady ||
                       game.shareInteractionLocked
                     }
-                    isDetailsOpen={showRankingPromotion}
                     label={!isServerReady
                       ? "서버 연결 후 시작"
                       : "게임 시작하기"}
                     onStart={handlePointerDown}
-                    onOpenDetails={() => {
-                      playSound("tap");
-                      setShowRankingPromotion(true);
-                    }}
                   />
                 ) : (
                   <motion.button
@@ -725,7 +672,6 @@ export function TimingGame() {
                 rankingTicketRewardActions={
                   game.gameMode === "ranking" ? rankingTicketRewardActions : undefined
                 }
-                rankingPromotionStatus={rankingPromotionResultStatus}
                 equipTitle={game.equipTitle}
                 playSound={playSound}
               />
@@ -893,15 +839,6 @@ export function TimingGame() {
           <RankingPointsSheet
             policy={dailyRankingPointPolicy}
             onClose={closeRankingPoints}
-          />
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {showRankingPromotion && showRankingPromotionInvitation && (
-          <RankingPromotionSheet
-            amount={game.rankingPromotionAmount}
-            onClose={closeRankingPromotion}
           />
         )}
       </AnimatePresence>

@@ -32,7 +32,6 @@ interface ResultViewProps {
   onRetry: () => void;
   onNextStage?: () => void;
   rankingTicketRewardActions?: ReactNode;
-  rankingPromotionStatus?: ReactNode;
   equipTitle?: (titleName: string, titleId: string) => void;
   playSound?: (effect: SoundEffectName) => void;
 }
@@ -58,7 +57,6 @@ export function ResultView({
   onRetry,
   onNextStage,
   rankingTicketRewardActions,
-  rankingPromotionStatus,
   equipTitle,
   playSound,
 }: ResultViewProps) {
@@ -374,8 +372,6 @@ export function ResultView({
               </span>
             </div>
           )}
-
-          {gameMode === "ranking" && rankingPromotionStatus}
 
           {result.starMilestoneTicketGranted && (
             <motion.div
