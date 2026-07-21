@@ -44,7 +44,12 @@ describe("ranking promotion UI", () => {
       onSelectMode: vi.fn(),
     }));
 
-    expect(markup).toContain("첫 완료 시 토스 포인트 10P");
+    expect(markup).toContain("데일리 랭킹전");
+    expect(markup).toContain('aria-label="토스 포인트 10P"');
+    expect(markup).toContain(">P</span>");
+    expect(markup).toContain(">10</span>");
+    expect(markup).not.toContain("첫 완료 시");
+    expect(markup).not.toContain("🎁");
     expect(markup.match(/<button/g)).toHaveLength(2);
     expect(markup).not.toContain("자세히");
     vi.unstubAllGlobals();
