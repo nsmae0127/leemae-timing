@@ -32,15 +32,18 @@ export function HomeScreen({
           animate={{ y: [0, -8, 0] }}
           transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
         >
-          <img
-            src="/logo.png"
-            alt="타이밍 로고"
-            width="128"
-            height="128"
-            decoding="async"
-            fetchPriority="high"
-            className="h-28 w-28 rounded-[2rem] border-4 border-[#3a82f6]/50 object-cover shadow-2xl shadow-[#3a82f6]/30 min-[380px]:h-32 min-[380px]:w-32 min-[380px]:rounded-[2.25rem]"
-          />
+          <picture>
+            <source srcSet="/logo-256.avif" type="image/avif" />
+            <img
+              src="/logo.png"
+              alt="타이밍 로고"
+              width="128"
+              height="128"
+              decoding="async"
+              fetchPriority="high"
+              className="h-28 w-28 rounded-[2rem] border-4 border-[#3a82f6]/50 object-cover shadow-2xl shadow-[#3a82f6]/30 min-[380px]:h-32 min-[380px]:w-32 min-[380px]:rounded-[2.25rem]"
+            />
+          </picture>
         </motion.div>
         <h1 className="mb-2 bg-gradient-to-r from-white to-[#a4a4af] bg-clip-text text-3xl font-extrabold tracking-tight text-transparent min-[380px]:text-4xl">오직 감각만으로</h1>
         <p className="text-sm text-[#858594] leading-relaxed">목표 시간에 딱 맞춰 멈춰보세요.</p>

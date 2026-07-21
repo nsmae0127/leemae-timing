@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTimingGame } from "../game/useTimingGame";
 import { isRankingPromotionEntryPath } from "../routing";
-import { ResultView } from "./ResultView";
-import { CollectionView } from "./CollectionView";
 import { HomeScreen } from "./HomeScreen";
-import { StorySelectScreen } from "./StorySelectScreen";
 import { StopwatchLCD } from "./StopwatchLCD";
-import { RankingPointsSheet } from "./RankingPointsSheet";
 import {
   RankingPromotionStartAction,
   shouldShowRankingPromotionInvitation,
@@ -42,6 +46,37 @@ import {
   writeSoundEnabled,
   type SoundEffectName,
 } from "../sound/soundEffects";
+
+const ResultView = lazy(() => import("./ResultView").then(module => ({
+  default: module.ResultView,
+})));
+const CollectionView = lazy(() => import("./CollectionView").then(module => ({
+  default: module.CollectionView,
+})));
+const StorySelectScreen = lazy(() => import("./StorySelectScreen").then(module => ({
+  default: module.StorySelectScreen,
+})));
+const RankingPointsSheet = lazy(() => import("./RankingPointsSheet").then(module => ({
+  default: module.RankingPointsSheet,
+})));
+
+function DeferredViewFallback({ label }: { label: string }) {
+  return (
+    <div className="flex min-h-48 flex-1 flex-col items-center justify-center gap-3 text-center" role="status">
+      <span className="h-9 w-9 animate-spin rounded-full border-2 border-white/10 border-t-cyan-300" aria-hidden="true" />
+      <p className="text-sm font-bold text-slate-300">{label}</p>
+    </div>
+  );
+}
+
+function DeferredOverlayFallback({ label }: { label: string }) {
+  return (
+    <div className="ait-native-overlay absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-[#090a10]/95 text-center" role="status">
+      <span className="h-9 w-9 animate-spin rounded-full border-2 border-white/10 border-t-cyan-300" aria-hidden="true" />
+      <p className="text-sm font-bold text-slate-300">{label}</p>
+    </div>
+  );
+}
 
 export function TimingGame() {
   const game = useTimingGame();
@@ -327,7 +362,7 @@ export function TimingGame() {
     shouldShowRankingPromotionInvitation(game.rankingPromotionStatus);
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md select-none flex-col overflow-hidden bg-transparent text-white relative">
+    <div className={`mx-auto flex min-h-dvh w-full max-w-md select-none flex-col overflow-hidden bg-transparent text-white relative ${game.gameState === "PLAYING" ? "gameplay-active" : ""}`}>
       
       {/* AUTHORITATIVE HEADER (TDS Style) */}
       <header className="app-header z-30 grid grid-cols-1 gap-2 border-b border-white/5 pb-3 text-sm min-[390px]:grid-cols-[minmax(0,1fr)_auto] min-[390px]:items-center min-[390px]:gap-0">
@@ -476,22 +511,23 @@ export function TimingGame() {
 
           {/* STORY SELECT STATE VIEWPORT */}
           {game.gameState === "STORY_SELECT" && (
-            <StorySelectScreen
-              key="story_select"
-              worlds={game.worlds}
-              stars={game.stars}
-              currentStageId={game.currentStageId}
-              playSound={playSound}
-              onSelectStage={(stageId) => {
-                if (isStoryStageLocked(stageId, game.currentStageId)) {
-                  playSound("error");
-                  showToast("이전 단계를 완료하면 도전할 수 있어요.");
-                  return;
-                }
-                activateAudio();
-                game.selectMode("story", stageId);
-              }}
-            />
+            <Suspense key="story_select" fallback={<DeferredViewFallback label="스테이지를 준비하고 있어요" />}>
+              <StorySelectScreen
+                worlds={game.worlds}
+                stars={game.stars}
+                currentStageId={game.currentStageId}
+                playSound={playSound}
+                onSelectStage={(stageId) => {
+                  if (isStoryStageLocked(stageId, game.currentStageId)) {
+                    playSound("error");
+                    showToast("이전 단계를 완료하면 도전할 수 있어요.");
+                    return;
+                  }
+                  activateAudio();
+                  game.selectMode("story", stageId);
+                }}
+              />
+            </Suspense>
           )}
           
           {/* READY STATE VIEWPORT */}
@@ -601,13 +637,14 @@ export function TimingGame() {
               <div className="text-center flex-1 flex flex-col justify-center items-center">
                 <StopwatchLCD
                   targetText={`목표 시간 ${activeTargetText}`}
-                  timerText={game.blind ? "?.???" : (game.elapsedMs / 1000).toFixed(3)}
+                  timerText={game.blind ? "?.???" : "0.000"}
                   subText={playingSubText}
                   isGlitch={game.blind || (game.gimmickActive && isGlitchGimmick(game.gimmickType))}
                   isGlow={!game.blind}
                   glowColorClass="timer-glow text-white"
                   timerAnimation={timerAnimation}
                   timerTransition={timerTransition}
+                  readElapsedMs={game.blind ? undefined : game.getElapsedMs}
                 />
                 
                 <p className="text-xs font-semibold text-[#a4a4af] h-6 mt-4">
@@ -652,26 +689,28 @@ export function TimingGame() {
 
           {/* RESULT STATE VIEWPORT */}
           {game.gameState === "RESULT" && game.result && (
-            <motion.div
-              key="result"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="flex-1 flex flex-col h-full"
-            >
-              <ResultView
-                result={game.result}
-                gameMode={game.gameMode}
-                selectedStageDetails={currentStage || undefined}
-                onRetry={game.retry}
-                onNextStage={nextStageId ? () => game.selectMode("story", nextStageId) : undefined}
-                rankingTicketRewardActions={
-                  game.gameMode === "ranking" ? rankingTicketRewardActions : undefined
-                }
-                equipTitle={game.equipTitle}
-                playSound={playSound}
-              />
-            </motion.div>
+            <Suspense key="result" fallback={<DeferredViewFallback label="결과 화면을 준비하고 있어요" />}>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="flex-1 flex flex-col h-full"
+              >
+                <ResultView
+                  result={game.result}
+                  gameMode={game.gameMode}
+                  selectedStageDetails={currentStage || undefined}
+                  onRetry={game.retry}
+                  onNextStage={nextStageId ? () => game.selectMode("story", nextStageId) : undefined}
+                  rankingTicketRewardActions={
+                    game.gameMode === "ranking" ? rankingTicketRewardActions : undefined
+                  }
+                  catalogTitles={game.titles}
+                  equipTitle={game.equipTitle}
+                  playSound={playSound}
+                />
+              </motion.div>
+            </Suspense>
           )}
 
           {/* RANKING STATE VIEWPORT */}
@@ -814,28 +853,34 @@ export function TimingGame() {
       {/* COLLECTION VIEW OVERLAY */}
       <AnimatePresence>
         {showCollection && (
-          <CollectionView
-            onClose={() => {
-              playSound("tap");
-              setShowCollection(false);
-            }}
-            equippedTitle={game.equippedTitle}
-            onEquip={(title, titleId) => {
-              playSound("equip");
-              game.equipTitle(title, titleId);
-            }}
-            unlockedAchievementIds={game.bootstrap?.achievementProfile.unlockedAchievements.map(achievement => achievement.id)}
-            playSound={playSound}
-          />
+          <Suspense fallback={<DeferredOverlayFallback label="칭호 도감을 준비하고 있어요" />}>
+            <CollectionView
+              onClose={() => {
+                playSound("tap");
+                setShowCollection(false);
+              }}
+              equippedTitle={game.equippedTitle}
+              onEquip={(title, titleId) => {
+                playSound("equip");
+                game.equipTitle(title, titleId);
+              }}
+              titles={game.titles}
+              loadState={game.titleCatalogState}
+              unlockedAchievementIds={game.bootstrap?.achievementProfile.unlockedAchievements.map(achievement => achievement.id)}
+              playSound={playSound}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 
       <AnimatePresence>
         {showRankingPoints && dailyRankingPointPolicy && (
-          <RankingPointsSheet
-            policy={dailyRankingPointPolicy}
-            onClose={closeRankingPoints}
-          />
+          <Suspense fallback={<DeferredOverlayFallback label="포인트 안내를 준비하고 있어요" />}>
+            <RankingPointsSheet
+              policy={dailyRankingPointPolicy}
+              onClose={closeRankingPoints}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 

@@ -151,6 +151,16 @@ button:disabled {
     0 8px 32px rgba(0, 0, 0, 0.4);
 }
 
+/* Keep the visual tokens intact while reducing compositing work during the
+   timing-critical PLAYING state. */
+.gameplay-active .clay-card-dark {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.04),
+    0 4px 16px rgba(0, 0, 0, 0.24);
+}
+
 /* Claymorphic 3D Action Buttons */
 .clay-button-coral {
   width: 100%;
@@ -458,6 +468,24 @@ button:disabled {
   overflow: hidden;
   text-align: center;
   z-index: 4;
+}
+
+.gameplay-active .clay-stopwatch-body {
+  box-shadow:
+    inset 0 8px 10px rgba(255, 255, 255, 0.5),
+    inset 0 -10px 14px rgba(0, 0, 0, 0.23),
+    0 10px 24px rgba(29, 78, 216, 0.24);
+}
+
+.gameplay-active .stopwatch-lcd {
+  box-shadow:
+    inset 0 5px 10px rgba(0, 0, 0, 0.72),
+    inset 0 -2px 5px rgba(255, 255, 255, 0.04),
+    0 4px 12px rgba(29, 78, 216, 0.1);
+}
+
+.gameplay-active .lcd-digits {
+  contain: content;
 }
 
 .stopwatch-lcd > * {

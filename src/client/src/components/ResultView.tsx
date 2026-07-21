@@ -8,7 +8,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import confetti from "canvas-confetti";
 import type { RoundResultPayload, TimingTier } from "../protocol";
 import {
   findBestUnlockedTitle,
@@ -32,6 +31,7 @@ interface ResultViewProps {
   onRetry: () => void;
   onNextStage?: () => void;
   rankingTicketRewardActions?: ReactNode;
+  catalogTitles: Title[];
   equipTitle?: (titleName: string, titleId: string) => void;
   playSound?: (effect: SoundEffectName) => void;
 }
@@ -57,6 +57,7 @@ export function ResultView({
   onRetry,
   onNextStage,
   rankingTicketRewardActions,
+  catalogTitles,
   equipTitle,
   playSound,
 }: ResultViewProps) {
@@ -169,40 +170,37 @@ export function ResultView({
     return () => window.clearTimeout(timerId);
   }, [result.roundId, result.tier, starCount]);
 
-  // 2. Load titles and show only server-confirmed new unlocks.
+  // 2. Use the app-level catalog and show only server-confirmed new unlocks.
   useEffect(() => {
     let isMounted = true;
     let timerId: ReturnType<typeof setTimeout> | undefined;
-    fetch("/data/titles.json")
-      .then((res) => res.json())
-      .then((titles: Title[]) => {
-        if (!isMounted) return;
 
-        const newAchievementIds = result.newAchievements?.map(achievement => achievement.id) ?? [];
-        const targetTitle = findBestUnlockedTitle(titles.filter(isEnabledTitle), newAchievementIds);
-        if (targetTitle) {
-          const unlockKey = `${result.roundId}:${targetTitle.titleId}`;
-          titleUnlockKeyRef.current = unlockKey;
-          setUnlockedTitle(targetTitle);
-          if (!acknowledgedTitleUnlocks.has(unlockKey)) {
-            timerId = setTimeout(() => {
-              if (isMounted) {
-                playSoundRef.current?.("titleUnlock");
-                setShowCardPopup(true);
-              }
-            }, 1800);
+    const newAchievementIds = result.newAchievements?.map(achievement => achievement.id) ?? [];
+    const targetTitle = findBestUnlockedTitle(
+      catalogTitles.filter(isEnabledTitle),
+      newAchievementIds,
+    );
+    if (targetTitle) {
+      const unlockKey = `${result.roundId}:${targetTitle.titleId}`;
+      titleUnlockKeyRef.current = unlockKey;
+      setUnlockedTitle(targetTitle);
+      if (!acknowledgedTitleUnlocks.has(unlockKey)) {
+        timerId = setTimeout(() => {
+          if (isMounted) {
+            playSoundRef.current?.("titleUnlock");
+            setShowCardPopup(true);
           }
+        }, 1800);
+      }
 
-          addUnlockedTitleId(targetTitle.titleId);
-        }
-      })
-      .catch((err) => console.error("Failed to load titles in ResultView:", err));
+      addUnlockedTitleId(targetTitle.titleId);
+    }
 
     return () => {
       isMounted = false;
       if (timerId) clearTimeout(timerId);
     };
-  }, [result]);
+  }, [catalogTitles, result]);
 
   // 3. Determine if title is Gold tier or above
   const isGoldOrAbove = useMemo(() => {
@@ -216,22 +214,32 @@ export function ResultView({
   useEffect(() => {
     if (isFlipped && isGoldOrAbove && unlockedTitle) {
       const colors = [unlockedTitle.badgeColor, "#ffffff", "#ff8ad8", "#ffd166"];
-      
-      // Cross-fire particle configuration
-      const fire = (x: number, angle: number) => {
-        confetti({
-          particleCount: 55,
-          angle,
-          spread: 60,
-          startVelocity: 45,
-          origin: { x, y: 0.65 },
-          colors,
-          disableForReducedMotion: true,
-        });
-      };
+      let disposed = false;
+      let secondFireTimer: number | undefined;
 
-      fire(0, 55); // blast from left
-      window.setTimeout(() => fire(1, 125), 180); // blast from right
+      void import("canvas-confetti").then(({ default: confetti }) => {
+        if (disposed) return;
+
+        const fire = (x: number, angle: number) => {
+          confetti({
+            particleCount: 55,
+            angle,
+            spread: 60,
+            startVelocity: 45,
+            origin: { x, y: 0.65 },
+            colors,
+            disableForReducedMotion: true,
+          });
+        };
+
+        fire(0, 55);
+        secondFireTimer = window.setTimeout(() => fire(1, 125), 180);
+      });
+
+      return () => {
+        disposed = true;
+        window.clearTimeout(secondFireTimer);
+      };
     }
   }, [isFlipped, isGoldOrAbove, unlockedTitle]);
 

@@ -103,7 +103,7 @@ export interface TimingGameModel {
   dailyRankingPointPolicy?: DailyRankingPointPolicyPayload;
   activeRound?: RoundStartedPayload;
   result?: RoundResultPayload;
-  elapsedMs: number;
+  getElapsedMs: () => number;
   blind: boolean;
   gimmickActive: boolean;
   gimmickType: string;
@@ -147,6 +147,7 @@ export interface TimingGameModel {
   currentStageId: number;
   points: number;
   titles: Title[];
+  titleCatalogState: "loading" | "ready" | "error";
   getTitleColor: (titleName?: string) => string;
 }
 
@@ -170,6 +171,8 @@ export function useTimingGame(): TimingGameModel {
   const scheduledStartTimeout = useRef<number | undefined>(undefined);
   const serverStartedAtUnixMs = useRef<number | undefined>(undefined);
   const startTimeRef = useRef<number>(0);
+  const roundStartRequestedAtRef = useRef<number | undefined>(undefined);
+  const roundStopRequestedAtRef = useRef<number | undefined>(undefined);
   const gameStateRef = useRef<GameState>("HOME");
   const gameModeRef = useRef<"ranking" | "story">("story");
   const selectedStageRef = useRef(101);
@@ -217,7 +220,7 @@ export function useTimingGame(): TimingGameModel {
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
 
   const [equippedTitle, setEquippedTitle] = useState<string>(() => readEquippedTitle());
-  const { titles, getTitleColor } = useTitleCatalog();
+  const { titles, titleCatalogState, getTitleColor } = useTitleCatalog();
   const { worlds, selectedStageDetails } = useStageCatalog(selectedStage, setSelectedStage);
   const [stars, setStars] = useState<Record<number, number>>(() => readStars());
   const [serverHighestUnlockedStageId, setServerHighestUnlockedStageId] = useState<number>();
@@ -359,12 +362,28 @@ export function useTimingGame(): TimingGameModel {
     serverBootstrap?.playerState.adRewardEnabled,
     serverBootstrap?.playerState.dayId,
   ]);
-  const { elapsedMs, setElapsedMs } = useRoundTimer({
+  const dailyChallenge = bootstrap.dailyChallenge ?? createFallbackDailyChallenge();
+  const roundGimmickType =
+    activeRound?.gimmickType ??
+    (gameMode === "ranking" ? dailyChallenge.gimmickType : selectedStageDetails?.gimmickType) ??
+    "None";
+  const roundGimmickStartMs =
+    activeRound?.gimmickStartMs ??
+    activeRound?.blindStartMs ??
+    (gameMode === "ranking" ? dailyChallenge.gimmickStartMs : selectedStageDetails?.blindStartMs) ??
+    3000;
+  const blindStartMs = activeRound?.blindStartMs ?? dailyChallenge.blindStartMs ?? 3000;
+  const phaseThresholdsMs = useMemo(
+    () => [roundGimmickStartMs, blindStartMs],
+    [blindStartMs, roundGimmickStartMs],
+  );
+  const { elapsedMs, setElapsedMs, getElapsedMs } = useRoundTimer({
     gameState,
     activeRound,
     socketRef,
     serverStartedAtUnixMs,
     startTimeRef,
+    phaseThresholdsMs,
   });
 
   const resetActiveRound = useCallback(() => {
@@ -372,6 +391,8 @@ export function useTimingGame(): TimingGameModel {
     scheduledStartTimeout.current = undefined;
     serverStartedAtUnixMs.current = undefined;
     activeRoundRef.current = undefined;
+    roundStartRequestedAtRef.current = undefined;
+    roundStopRequestedAtRef.current = undefined;
     setActiveRound(undefined);
     setElapsedMs(0);
   }, [setElapsedMs]);
@@ -520,6 +541,7 @@ export function useTimingGame(): TimingGameModel {
         mode: pending.gameMode,
         stageId: pending.gameMode === "story" ? pending.selectedStage : undefined,
       });
+      roundStartRequestedAtRef.current = performance.now();
       startRequestInFlightRef.current = true;
       void socket.startRound(
         pending.gameMode === "ranking" ? "daily" : "story",
@@ -649,9 +671,14 @@ export function useTimingGame(): TimingGameModel {
           setElapsedMs(Math.max(0, socket.estimatedServerUnixMs - payload.startedAtUnixMs));
           gameStateRef.current = "PLAYING";
           dispatch("ROUND_STARTED");
+          const startRequestedAt = roundStartRequestedAtRef.current;
+          roundStartRequestedAtRef.current = undefined;
           recordClientTelemetry("round_started", {
             mode: payload.gameMode ?? "unknown",
             stageId: payload.stageId,
+            requestToPlayingMs: startRequestedAt === undefined
+              ? undefined
+              : Math.round(performance.now() - startRequestedAt),
           });
         };
 
@@ -683,10 +710,15 @@ export function useTimingGame(): TimingGameModel {
         setError(undefined);
         gameStateRef.current = "RESULT";
         dispatch("ROUND_RESULT");
+        const stopRequestedAt = roundStopRequestedAtRef.current;
+        roundStopRequestedAtRef.current = undefined;
         recordClientTelemetry("round_result", {
           mode: payload.gameMode ?? "unknown",
           scoreMs: payload.scoreMs,
           ranked: payload.isRankedAttempt ?? false,
+          stopToResultMs: stopRequestedAt === undefined
+            ? undefined
+            : Math.round(performance.now() - stopRequestedAt),
         });
         const promotionCode = rankingPromotionCodeRef.current;
         const promotionUserId = authenticatedUserIdRef.current;
@@ -1011,6 +1043,7 @@ export function useTimingGame(): TimingGameModel {
         return;
       }
       startRequestInFlightRef.current = true;
+      roundStartRequestedAtRef.current = performance.now();
       recordClientTelemetry("round_start_requested", {
         mode: pending.gameMode,
         stageId: pending.gameMode === "story" ? pending.selectedStage : undefined,
@@ -1064,6 +1097,7 @@ export function useTimingGame(): TimingGameModel {
 
     gameStateRef.current = "CALCULATING";
     dispatch("STOP_REQUESTED");
+    roundStopRequestedAtRef.current = performance.now();
     recordClientTelemetry("round_stop_requested", {
       mode: activeRound.gameMode ?? "unknown",
       stageId: activeRound.stageId,
@@ -1444,20 +1478,11 @@ export function useTimingGame(): TimingGameModel {
       gameStateRef.current = "READY";
       dispatch("SELECT_MODE"); // Transition to READY (daily ranking game screen)
     }
-    loadLeaderboard("daily");
+    if (mode === "ranking") {
+      loadLeaderboard("daily");
+    }
   }, [loadLeaderboard]);
 
-  const dailyChallenge = bootstrap.dailyChallenge ?? createFallbackDailyChallenge();
-  const roundGimmickType =
-    activeRound?.gimmickType ??
-    (gameMode === "ranking" ? dailyChallenge.gimmickType : selectedStageDetails?.gimmickType) ??
-    "None";
-  const roundGimmickStartMs =
-    activeRound?.gimmickStartMs ??
-    activeRound?.blindStartMs ??
-    (gameMode === "ranking" ? dailyChallenge.gimmickStartMs : selectedStageDetails?.blindStartMs) ??
-    3000;
-  const blindStartMs = activeRound?.blindStartMs ?? dailyChallenge.blindStartMs ?? 3000;
   const isDailyRound = activeRound?.gameMode === "daily" || gameMode === "ranking";
   const isGimmickActive = gameState === "PLAYING" &&
     hasActiveGimmick(roundGimmickType) &&
@@ -1505,7 +1530,7 @@ export function useTimingGame(): TimingGameModel {
     dailyRankingPointPolicy,
     activeRound,
     result,
-    elapsedMs,
+    getElapsedMs,
     blind: isBlind,
     gimmickActive: isGimmickActive,
     gimmickType: roundGimmickType,
@@ -1549,6 +1574,7 @@ export function useTimingGame(): TimingGameModel {
     equipTitle,
     points,
     titles,
+    titleCatalogState,
     getTitleColor
   };
 }

@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type RefObject,
+} from "react";
 import type { RoundStartedPayload } from "../protocol";
 import type { TimingSocket } from "../network/TimingSocket";
 import type { GameState } from "./stateMachine";
@@ -9,6 +14,7 @@ interface RoundTimerParams {
   socketRef: RefObject<TimingSocket | undefined>;
   serverStartedAtUnixMs: RefObject<number | undefined>;
   startTimeRef: RefObject<number>;
+  phaseThresholdsMs: readonly number[];
 }
 
 export function useRoundTimer({
@@ -17,30 +23,39 @@ export function useRoundTimer({
   socketRef,
   serverStartedAtUnixMs,
   startTimeRef,
+  phaseThresholdsMs,
 }: RoundTimerParams) {
+  // This state is intentionally updated only at gameplay phase boundaries.
+  // The visible stopwatch reads the live value through getElapsedMs so the
+  // large game tree does not render on every animation frame.
   const [elapsedMs, setElapsedMs] = useState(0);
-  const animationFrame = useRef<number>(0);
+
+  const getElapsedMs = useCallback(() => {
+    const serverStartedAt = serverStartedAtUnixMs.current;
+    const socket = socketRef.current;
+    const elapsed =
+      serverStartedAt && socket
+        ? socket.estimatedServerUnixMs - serverStartedAt
+        : performance.now() - startTimeRef.current;
+    return Math.max(0, elapsed);
+  }, [serverStartedAtUnixMs, socketRef, startTimeRef]);
 
   useEffect(() => {
-    if (gameState !== "PLAYING" || !activeRound) {
-      cancelAnimationFrame(animationFrame.current);
-      return;
-    }
+    if (gameState !== "PLAYING" || !activeRound) return;
 
-    const update = () => {
-      const serverStartedAt = serverStartedAtUnixMs.current;
-      const socket = socketRef.current;
-      const elapsed =
-        serverStartedAt && socket
-          ? socket.estimatedServerUnixMs - serverStartedAt
-          : performance.now() - startTimeRef.current;
-      setElapsedMs(Math.max(0, elapsed));
-      animationFrame.current = requestAnimationFrame(update);
-    };
+    const initialElapsedMs = getElapsedMs();
+    setElapsedMs(initialElapsedMs);
 
-    animationFrame.current = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(animationFrame.current);
-  }, [gameState, activeRound, serverStartedAtUnixMs, socketRef, startTimeRef]);
+    const timeoutIds = [...new Set(phaseThresholdsMs)]
+      .filter(thresholdMs => Number.isFinite(thresholdMs) && thresholdMs >= 0)
+      .map(thresholdMs => window.setTimeout(() => {
+        // Use the threshold as a floor so a timer firing a fraction early can
+        // never delay the corresponding gimmick phase by another render.
+        setElapsedMs(Math.max(thresholdMs, getElapsedMs()));
+      }, Math.max(0, Math.ceil(thresholdMs - initialElapsedMs))));
 
-  return { elapsedMs, setElapsedMs };
+    return () => timeoutIds.forEach(window.clearTimeout);
+  }, [activeRound, gameState, getElapsedMs, phaseThresholdsMs]);
+
+  return { elapsedMs, setElapsedMs, getElapsedMs };
 }

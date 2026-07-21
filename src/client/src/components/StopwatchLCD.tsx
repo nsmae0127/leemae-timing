@@ -1,3 +1,4 @@
+import { memo, useCallback, useEffect, useRef } from "react";
 import { motion, type TargetAndTransition, type Transition } from "framer-motion";
 
 export interface StopwatchLCDProps {
@@ -9,7 +10,62 @@ export interface StopwatchLCDProps {
   glowColorClass?: string;
   timerAnimation?: TargetAndTransition;
   timerTransition?: Transition;
+  readElapsedMs?: () => number;
 }
+
+interface LiveTimerDigitsProps {
+  className: string;
+  readElapsedMs: () => number;
+  timerAnimation?: TargetAndTransition;
+  timerTransition?: Transition;
+}
+
+const LiveTimerDigits = memo(function LiveTimerDigits({
+  className,
+  readElapsedMs,
+  timerAnimation,
+  timerTransition,
+}: LiveTimerDigitsProps) {
+  const elementRef = useRef<HTMLElement | null>(null);
+  const setElementRef = useCallback((element: HTMLElement | null) => {
+    elementRef.current = element;
+  }, []);
+
+  useEffect(() => {
+    let animationFrameId = 0;
+    let previousText = "";
+
+    const update = () => {
+      const nextText = (readElapsedMs() / 1000).toFixed(3);
+      if (nextText !== previousText && elementRef.current) {
+        elementRef.current.textContent = nextText;
+        previousText = nextText;
+      }
+      animationFrameId = window.requestAnimationFrame(update);
+    };
+
+    update();
+    return () => window.cancelAnimationFrame(animationFrameId);
+  }, [readElapsedMs]);
+
+  const sharedProps = {
+    className,
+    style: { fontVariantNumeric: "tabular-nums" },
+  };
+
+  return timerAnimation ? (
+    <motion.div
+      {...sharedProps}
+      ref={setElementRef}
+      animate={timerAnimation}
+      transition={timerTransition}
+    >
+      0.000
+    </motion.div>
+  ) : (
+    <h1 {...sharedProps} ref={setElementRef}>0.000</h1>
+  );
+});
 
 export function StopwatchLCD({
   targetText,
@@ -20,6 +76,7 @@ export function StopwatchLCD({
   glowColorClass,
   timerAnimation,
   timerTransition,
+  readElapsedMs,
 }: StopwatchLCDProps) {
   const digitClassName = `lcd-digits max-w-full whitespace-nowrap text-[clamp(1.75rem,9.5vw,2.125rem)] font-black leading-none tracking-normal ${
     isGlitch ? "timer-glitch text-[#cbd5e1]/60" : isGlow ? glowColorClass : "text-white"
@@ -43,7 +100,14 @@ export function StopwatchLCD({
               {targetText}
             </span>
           )}
-          {timerAnimation ? (
+          {readElapsedMs ? (
+            <LiveTimerDigits
+              className={digitClassName}
+              readElapsedMs={readElapsedMs}
+              timerAnimation={timerAnimation}
+              timerTransition={timerTransition}
+            />
+          ) : timerAnimation ? (
             <motion.div
               className={digitClassName}
               animate={timerAnimation}

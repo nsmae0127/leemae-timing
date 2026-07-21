@@ -14,6 +14,8 @@ interface CollectionViewProps {
   onClose: () => void;
   equippedTitle: string;
   onEquip: (titleName: string, titleId: string) => void;
+  titles: Title[];
+  loadState: "loading" | "ready" | "error";
   unlockedAchievementIds?: string[];
   playSound?: (effect: SoundEffectName) => void;
 }
@@ -22,13 +24,13 @@ export function CollectionView({
   onClose,
   equippedTitle,
   onEquip,
+  titles: catalogTitles,
+  loadState,
   unlockedAchievementIds,
   playSound,
 }: CollectionViewProps) {
-  const [titles, setTitles] = useState<Title[]>([]);
   const [fallbackUnlockedIds, setFallbackUnlockedIds] = useState<string[]>([]);
   const [filter, setFilter] = useState<"all" | TitleCategory>("all");
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -38,29 +40,15 @@ export function CollectionView({
   }, [onClose]);
 
   useEffect(() => {
-    const controller = new AbortController();
-
-    fetch("/data/titles.json", { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(`칭호 데이터 요청 실패 (${res.status})`);
-        return res.json();
-      })
-      .then((data: Title[]) => {
-        setTitles(data.filter(isEnabledTitle));
-        setLoadState("ready");
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        console.error("Failed to load titles for collection view:", err);
-        setLoadState("error");
-      });
-
     const unlockedTitleIds = readUnlockedTitleIds();
     setFallbackUnlockedIds(unlockedTitleIds);
     writeUnlockedTitleIds(unlockedTitleIds);
-
-    return () => controller.abort();
   }, []);
+
+  const titles = useMemo(
+    () => catalogTitles.filter(isEnabledTitle),
+    [catalogTitles],
+  );
 
   useEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement

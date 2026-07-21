@@ -3,6 +3,7 @@ import type { Title } from "./titleCatalog";
 
 export function useTitleCatalog() {
   const [titles, setTitles] = useState<Title[]>([]);
+  const [titleCatalogState, setTitleCatalogState] = useState<"loading" | "ready" | "error">("loading");
 
   useEffect(() => {
     let disposed = false;
@@ -10,9 +11,16 @@ export function useTitleCatalog() {
     fetch("/data/titles.json")
       .then(res => res.json())
       .then(data => {
-        if (!disposed) setTitles(data);
+        if (!disposed) {
+          setTitles(data);
+          setTitleCatalogState("ready");
+        }
       })
-      .catch(err => console.error("Failed to load titles:", err));
+      .catch(err => {
+        if (disposed) return;
+        console.error("Failed to load titles:", err);
+        setTitleCatalogState("error");
+      });
 
     return () => {
       disposed = true;
@@ -25,5 +33,5 @@ export function useTitleCatalog() {
     return match ? match.badgeColor : "#858594";
   }, [titles]);
 
-  return { titles, getTitleColor };
+  return { titles, titleCatalogState, getTitleColor };
 }
