@@ -41,9 +41,9 @@ validates the deployable client version without requiring parent directories.
 
 ## QA candidate
 
-- Candidate version: `1.1.3-qa.4`
+- Candidate version: `1.1.3-qa.5`
 - Channel: Vercel and Apps in Toss QA only
-- Candidate source commit: `4194118`
+- Candidate source commit: pending QA 5 release commit
 - QA server: `20260721T015349Z-144b8f4774b7-clean`
 - Vercel deployment: `dpl_35SfW2FCjx4jr1TVHXX4iGB2LBkH`
 - QA URL: `https://client-five-sepia-27.vercel.app`
