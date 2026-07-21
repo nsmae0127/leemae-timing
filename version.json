@@ -14,6 +14,13 @@
     "deployedAt": "2026-07-21T10:42:59+09:00",
     "releasedClientCompatibility": "1.1.2"
   },
+  "productionServerRelease": {
+    "releaseId": "20260721T050243Z-ccf00cd9cd14-clean",
+    "sourceCommit": "ccf00cd9cd140119038c52e1fe74ce196c84343f",
+    "deployedAt": "2026-07-21T14:07:30+09:00",
+    "releasedClientCompatibility": "1.1.2",
+    "status": "active"
+  },
   "previousRelease": {
     "version": "1.1.1",
     "appsInTossBundle": "20260720-8",
@@ -62,8 +69,9 @@
     "sourceCommit": "ccf00cd9cd140119038c52e1fe74ce196c84343f",
     "sourceQaVersion": "1.1.4-qa.1",
     "sourceQaCommit": "b95409ac8459f88af18b17e03d8e79536a3c728c",
-    "productionServerCurrent": "20260721T014144Z-b79718dec6e0-clean",
+    "productionServerCurrent": "20260721T050243Z-ccf00cd9cd14-clean",
     "productionServerPrepared": "20260721T050243Z-ccf00cd9cd14-clean",
+    "productionServerActivatedAt": "2026-07-21T14:07:30+09:00",
     "deploymentId": "019f830f-16d1-71f6-8b98-1813c974302b",
     "artifactSha256": "a989593a1070563e7bab9bc96fa155cd6ce74fcd049dc92e36c8a64a928fadc3",
     "generatedAt": "2026-07-21T14:03:57+09:00",

@@ -115,8 +115,8 @@ promotion profile and is not a production artifact.
 - Source QA: `1.1.4-qa.1`
 - Candidate source commit: `ccf00cd`
 - Channel: Apps in Toss production review
-- Active production server: `20260721T014144Z-b79718dec6e0-clean`
-- Prepared production server: `20260721T050243Z-ccf00cd9cd14-clean`
+- Active production server: `20260721T050243Z-ccf00cd9cd14-clean`
+- Production server activated: 2026-07-21 14:07 KST
 - Production `.ait`: `src/client/leemae-timing.ait`
 - Production deployment ID: `019f830f-16d1-71f6-8b98-1813c974302b`
 - Production artifact SHA-256:
@@ -132,13 +132,12 @@ contains no QA WebSocket endpoint or test promotion code. The previous 1.1.3
 review candidate is superseded before release and must not be submitted or
 released.
 
-The compatible 1.1.4 production server is installed and smoke-tested as a
-staged candidate but has not received live traffic. The released 1.1.2 client
-keeps its own one-ad client limit, so the prepared server remains protocol- and
-behavior-compatible. Cut over the prepared server before releasing 1.1.4;
-prefer the Korean 00:00-00:14 operations window unless an explicitly approved
-midday cutover is required. The active production server remains unchanged
-until that step.
+The compatible 1.1.4 production server is active. The released 1.1.2 client
+keeps its own one-ad client limit, so the server remains protocol- and
+behavior-compatible while the 1.1.4 review is pending. Post-cutover readiness
+reported `redis+postgres+mtls`, both reward flags were enabled, the registered
+public/private Toss origins returned WebSocket 101, and an untrusted origin
+returned 403. The QA server remained on its isolated QA release.
 
 The `1.1.2` release promotes the verified `qa.3` behavior. It keeps
 the successful grant confirmation on the matching
