@@ -43,13 +43,14 @@ validates the deployable client version without requiring parent directories.
 
 - Candidate version: `1.1.3-qa.6`
 - Channel: Vercel and Apps in Toss QA only
-- Candidate source commit: pending release-preparation commit
+- Candidate source commit: `1bf7316`
 - QA server: `20260721T015349Z-144b8f4774b7-clean`
-- Vercel deployment: pending
+- Vercel deployment: `dpl_3EGsr3sNrmCMESJG5QJyJ1xABWBq`
 - QA URL: `https://client-five-sepia-27.vercel.app`
-- QA `.ait` deployment ID: pending
-- QA `.ait` SHA-256: pending
-- QA verified: pending
+- QA `.ait` deployment ID: `019f82e3-5b87-721f-a3e4-15cf50cc8b66`
+- QA `.ait` SHA-256:
+  `f9f5362e6eb83f99be3c148af4b2ce0b4c2a16a1108ea4498449ea6ba503fc09`
+- QA verified: 2026-07-21 13:18 KST
 - Production compatibility server:
   `20260721T014144Z-b79718dec6e0-clean`
 - Server source commit: `b79718d`
@@ -68,8 +69,11 @@ from the ranking start button and removes promotion-delivery status cards from
 both RESULT and safe shell screens while retaining the background claim,
 duplicate protection, and scheduled retry paths. The diagonal `P 10` label on
 the home ranking card remains unchanged. OpenDesign verified a single fixed
-primary action and no residual status-card spacing. The Apps in Toss QA artifact
-uses the test promotion profile and is not a production artifact.
+primary action and no residual status-card spacing. The aliased Vercel build
+reported `QA v1.1.3-qa.6`, connected to the QA server, and showed no promotion
+status card after bootstrap. Its compiled bundle contains only the QA WebSocket
+endpoint and test promotion code. The Apps in Toss QA artifact uses the test
+promotion profile and is not a production artifact.
 
 The `1.1.2` release promotes the verified `qa.3` behavior. It keeps
 the successful grant confirmation on the matching
