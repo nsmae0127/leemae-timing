@@ -4,7 +4,7 @@ namespace Timing.Server.Tests;
 
 public sealed class FakePlayTicketRepository(
     int dailyBaseTickets = 5,
-    int maximumShareBonusTickets = 2,
+    int maximumShareBonusTickets = 5,
     int maximumAdBonusTickets = 1)
     : IPlayTicketRepository
 {

@@ -8,7 +8,7 @@ public sealed class ContactsViralRewardOptions
     public const string RequiredModuleId = "5cf78f1c-d0ab-45c3-a9b4-60b1069defdd";
     public const int RequiredRewardAmount = 1;
     public const string RequiredRewardUnit = "랭킹 티켓";
-    public const int MaximumRecipientsPerClaim = 2;
+    public const int MaximumRecipientsPerClaim = 5;
 
     public bool Enabled { get; set; }
 

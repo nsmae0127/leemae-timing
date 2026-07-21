@@ -6,14 +6,33 @@ using Timing.Contracts;
 
 namespace Timing.Server.Progression;
 
-public sealed class GameCalendar(TimeProvider timeProvider, IOptions<GameCalendarOptions> options)
+public sealed class GameCalendar
 {
-    private readonly TimeZoneInfo _timeZone = TimeZoneInfo.FindSystemTimeZoneById(options.Value.TimeZoneId);
-    private readonly GameCalendarOptions _options = options.Value;
+    private const int WholeSecondStepMs = 1_000;
+    private const int BlindWholeSecondMinimumMs = 5_000;
+
+    private readonly TimeProvider _timeProvider;
+    private readonly TimeZoneInfo _timeZone;
+    private readonly GameCalendarOptions _options;
+    private readonly DateOnly _wholeSecondTargetsEffectiveDate;
+    private readonly object _wholeSecondTargetLock = new();
+    private readonly Dictionary<DateOnly, int> _wholeSecondTargetCache = [];
+    private DateOnly? _latestWholeSecondTargetDate;
+
+    public GameCalendar(TimeProvider timeProvider, IOptions<GameCalendarOptions> options)
+    {
+        _timeProvider = timeProvider;
+        _options = options.Value;
+        _timeZone = TimeZoneInfo.FindSystemTimeZoneById(_options.TimeZoneId);
+        _wholeSecondTargetsEffectiveDate = DateOnly.ParseExact(
+            _options.WholeSecondTargetsEffectiveDayId,
+            "yyyyMMdd",
+            CultureInfo.InvariantCulture);
+    }
 
     public GameCalendarSnapshot GetCurrent()
     {
-        var utcNow = timeProvider.GetUtcNow();
+        var utcNow = _timeProvider.GetUtcNow();
         var localNow = TimeZoneInfo.ConvertTime(utcNow, _timeZone);
         var localDate = DateOnly.FromDateTime(localNow.DateTime);
         var daysSinceMonday = ((int)localDate.DayOfWeek + 6) % 7;
@@ -41,21 +60,10 @@ public sealed class GameCalendar(TimeProvider timeProvider, IOptions<GameCalenda
 
     private DailyChallengeSnapshot CreateDailyChallenge(DateOnly localDate, string dayId)
     {
-        var gimmickType = CreateWeeklyGimmickBag(GetMonday(localDate))[
-            ((int)localDate.DayOfWeek + 6) % 7];
-        var targetMinimumMs = string.Equals(
-                gimmickType,
-                DailyGimmickTypes.Blind,
-                StringComparison.Ordinal)
-            ? Math.Max(
-                _options.DailyTargetMinMs,
-                _options.DailyGimmickLeadMs + _options.MinimumVisibleBeforeBlindMs)
-            : _options.DailyTargetMinMs;
-        targetMinimumMs = AlignUpToStep(targetMinimumMs);
-        var targetStepCount = checked((_options.DailyTargetMaxMs - targetMinimumMs) /
-            _options.DailyTargetStepMs + 1);
-        var targetIndex = StableIndex($"{dayId}:target", targetStepCount);
-        var targetDurationMs = checked(targetMinimumMs + targetIndex * _options.DailyTargetStepMs);
+        var gimmickType = GetGimmickType(localDate);
+        var targetDurationMs = localDate < _wholeSecondTargetsEffectiveDate
+            ? CreateLegacyTargetDurationMs(dayId, gimmickType)
+            : GetWholeSecondTargetDurationMs(localDate);
         var gimmickStartMs = Math.Max(0, targetDurationMs - _options.DailyGimmickLeadMs);
         var blindStartMs = string.Equals(gimmickType, DailyGimmickTypes.Blind, StringComparison.Ordinal)
             ? gimmickStartMs
@@ -70,6 +78,94 @@ public sealed class GameCalendar(TimeProvider timeProvider, IOptions<GameCalenda
             gimmickType,
             title,
             description);
+    }
+
+    private string GetGimmickType(DateOnly localDate) =>
+        CreateWeeklyGimmickBag(GetMonday(localDate))[
+            ((int)localDate.DayOfWeek + 6) % 7];
+
+    private int CreateLegacyTargetDurationMs(string dayId, string gimmickType)
+    {
+        var targetMinimumMs = string.Equals(
+                gimmickType,
+                DailyGimmickTypes.Blind,
+                StringComparison.Ordinal)
+            ? Math.Max(
+                _options.DailyTargetMinMs,
+                _options.DailyGimmickLeadMs + _options.MinimumVisibleBeforeBlindMs)
+            : _options.DailyTargetMinMs;
+        targetMinimumMs = AlignUpToStep(targetMinimumMs, _options.DailyTargetStepMs);
+        var targetStepCount = checked((_options.DailyTargetMaxMs - targetMinimumMs) /
+            _options.DailyTargetStepMs + 1);
+        var targetIndex = StableIndex($"{dayId}:target", targetStepCount);
+        return checked(targetMinimumMs + targetIndex * _options.DailyTargetStepMs);
+    }
+
+    private int GetWholeSecondTargetDurationMs(DateOnly localDate)
+    {
+        lock (_wholeSecondTargetLock)
+        {
+            if (_wholeSecondTargetCache.TryGetValue(localDate, out var cachedTarget))
+            {
+                return cachedTarget;
+            }
+
+            var cursor = _latestWholeSecondTargetDate?.AddDays(1) ??
+                _wholeSecondTargetsEffectiveDate;
+            var previousDate = cursor.AddDays(-1);
+            var previousTarget = _latestWholeSecondTargetDate is { } latestDate
+                ? _wholeSecondTargetCache[latestDate]
+                : CreateLegacyTargetDurationMs(
+                    previousDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
+                    GetGimmickType(previousDate));
+
+            while (cursor <= localDate)
+            {
+                var target = CreateWholeSecondTargetDurationMs(
+                    cursor,
+                    GetGimmickType(cursor),
+                    previousTarget);
+                _wholeSecondTargetCache[cursor] = target;
+                _latestWholeSecondTargetDate = cursor;
+                previousTarget = target;
+                cursor = cursor.AddDays(1);
+            }
+
+            return _wholeSecondTargetCache[localDate];
+        }
+    }
+
+    private int CreateWholeSecondTargetDurationMs(
+        DateOnly localDate,
+        string gimmickType,
+        int previousTargetDurationMs)
+    {
+        var targetMinimumMs = string.Equals(
+                gimmickType,
+                DailyGimmickTypes.Blind,
+                StringComparison.Ordinal)
+            ? Math.Max(
+                BlindWholeSecondMinimumMs,
+                Math.Max(
+                    _options.DailyTargetMinMs,
+                    _options.DailyGimmickLeadMs + _options.MinimumVisibleBeforeBlindMs))
+            : _options.DailyTargetMinMs;
+        targetMinimumMs = AlignUpToStep(targetMinimumMs, WholeSecondStepMs);
+
+        var candidates = new List<int>();
+        for (var target = targetMinimumMs;
+             target <= _options.DailyTargetMaxMs;
+             target = checked(target + WholeSecondStepMs))
+        {
+            if (target != previousTargetDurationMs)
+            {
+                candidates.Add(target);
+            }
+        }
+
+        var dayId = localDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        var targetIndex = StableIndex($"{dayId}:whole-second-target:v1", candidates.Count);
+        return candidates[targetIndex];
     }
 
     private IReadOnlyList<string> CreateWeeklyGimmickBag(DateOnly weekStart)
@@ -102,12 +198,11 @@ public sealed class GameCalendar(TimeProvider timeProvider, IOptions<GameCalenda
     private DateOnly GetMonday(DateOnly date) =>
         date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
 
-    private int AlignUpToStep(int value)
+    private int AlignUpToStep(int value, int stepMs)
     {
         var offset = Math.Max(0, value - _options.DailyTargetMinMs);
-        var stepCount = (offset + _options.DailyTargetStepMs - 1) /
-            _options.DailyTargetStepMs;
-        return checked(_options.DailyTargetMinMs + stepCount * _options.DailyTargetStepMs);
+        var stepCount = (offset + stepMs - 1) / stepMs;
+        return checked(_options.DailyTargetMinMs + stepCount * stepMs);
     }
 
     private static int StableIndex(string input, int modulo)

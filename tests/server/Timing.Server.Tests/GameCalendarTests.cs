@@ -95,6 +95,80 @@ public sealed class GameCalendarTests
     }
 
     [Fact]
+    public void WholeSecondTargetsActivateAtConfiguredKoreanDayBoundary()
+    {
+        var clock = new ManualTimeProvider(
+            new DateTimeOffset(2026, 7, 21, 3, 0, 0, TimeSpan.Zero));
+        var calendar = new GameCalendar(
+            clock,
+            Options.Create(new GameCalendarOptions
+            {
+                TimeZoneId = "Asia/Seoul",
+                WholeSecondTargetsEffectiveDayId = "20260722",
+            }));
+
+        var beforeActivation = calendar.GetCurrent();
+
+        Assert.Equal("20260721", beforeActivation.DayId);
+        Assert.Equal(DailyGimmickTypes.Blind, beforeActivation.DailyChallenge.GimmickType);
+        Assert.Equal(7_750, beforeActivation.DailyChallenge.TargetDurationMs);
+        Assert.Equal(0, beforeActivation.NextDailyChallenge.TargetDurationMs % 1_000);
+
+        clock.Advance(TimeSpan.FromDays(1));
+        var afterActivation = calendar.GetCurrent();
+
+        Assert.Equal("20260722", afterActivation.DayId);
+        Assert.Equal(beforeActivation.NextDailyChallenge, afterActivation.DailyChallenge);
+        Assert.Equal(0, afterActivation.DailyChallenge.TargetDurationMs % 1_000);
+    }
+
+    [Fact]
+    public void WholeSecondTargetsStayInRangeAndNeverRepeatOnConsecutiveDays()
+    {
+        var clock = new ManualTimeProvider(
+            new DateTimeOffset(2026, 7, 21, 15, 0, 0, TimeSpan.Zero));
+        var options = new GameCalendarOptions
+        {
+            TimeZoneId = "Asia/Seoul",
+            WholeSecondTargetsEffectiveDayId = "20260722",
+        };
+        var calendar = new GameCalendar(clock, Options.Create(options));
+        int? previousTargetDurationMs = null;
+
+        for (var day = 0; day < 120; day++)
+        {
+            var challenge = calendar.GetCurrent().DailyChallenge;
+
+            Assert.InRange(challenge.TargetDurationMs, 3_000, 10_000);
+            Assert.Equal(0, challenge.TargetDurationMs % 1_000);
+            Assert.NotEqual(previousTargetDurationMs, challenge.TargetDurationMs);
+            if (challenge.GimmickType == DailyGimmickTypes.Blind)
+            {
+                Assert.InRange(challenge.TargetDurationMs, 5_000, 10_000);
+            }
+
+            previousTargetDurationMs = challenge.TargetDurationMs;
+            clock.Advance(TimeSpan.FromDays(1));
+        }
+    }
+
+    [Fact]
+    public void WholeSecondTargetSequenceIsDeterministicAcrossCalendarInstances()
+    {
+        var instant = new DateTimeOffset(2026, 8, 15, 3, 0, 0, TimeSpan.Zero);
+        var options = Options.Create(new GameCalendarOptions
+        {
+            TimeZoneId = "Asia/Seoul",
+            WholeSecondTargetsEffectiveDayId = "20260722",
+        });
+        var first = new GameCalendar(new ManualTimeProvider(instant), options).GetCurrent();
+        var second = new GameCalendar(new ManualTimeProvider(instant), options).GetCurrent();
+
+        Assert.Equal(first.DailyChallenge, second.DailyChallenge);
+        Assert.Equal(first.NextDailyChallenge, second.NextDailyChallenge);
+    }
+
+    [Fact]
     public void WeeklyShuffleBagIncludesRestDayAndPreventsThreeDayGimmickStreaks()
     {
         var clock = new ManualTimeProvider(

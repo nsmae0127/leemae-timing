@@ -78,7 +78,7 @@ public sealed class PlayTicketFlowTests
         var repository = new InMemoryPlayTicketRepository(Options.Create(new PlayTicketOptions
         {
             DailyBaseTickets = 1,
-            MaximumShareBonusTickets = 2,
+            MaximumShareBonusTickets = 5,
         }));
         _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
 
@@ -87,16 +87,16 @@ public sealed class PlayTicketFlowTests
                 "player",
                 "20260622",
                 $"operation-{index}",
-                2,
+                5,
                 CancellationToken.None)));
         var state = await repository.GetStateAsync("player", "20260622", CancellationToken.None);
 
         Assert.Single(grants, grant => grant.Status == ShareTicketGrantStatus.Granted);
-        Assert.Equal(2, state.RemainingTickets);
-        Assert.Equal(2, state.ShareBonusTicketsGrantedToday);
+        Assert.Equal(5, state.RemainingTickets);
+        Assert.Equal(5, state.ShareBonusTicketsGrantedToday);
         Assert.All(
             grants.Where(grant => grant.Status == ShareTicketGrantStatus.Granted),
-            grant => Assert.Equal(2, grant.TicketsGranted));
+            grant => Assert.Equal(5, grant.TicketsGranted));
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class PlayTicketFlowTests
         var repository = new InMemoryPlayTicketRepository(Options.Create(new PlayTicketOptions
         {
             DailyBaseTickets = 1,
-            MaximumShareBonusTickets = 2,
+            MaximumShareBonusTickets = 5,
         }));
         _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
 
@@ -113,7 +113,7 @@ public sealed class PlayTicketFlowTests
             "player",
             "20260622",
             "batch-operation",
-            2,
+            5,
             CancellationToken.None);
         _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
         var duplicate = await repository.GrantShareBonusAsync(
@@ -128,13 +128,13 @@ public sealed class PlayTicketFlowTests
             CancellationToken.None);
 
         Assert.Equal(ShareTicketGrantStatus.Granted, granted.Status);
-        Assert.Equal(2, granted.RemainingTickets);
-        Assert.Equal(2, granted.TicketsGranted);
+        Assert.Equal(5, granted.RemainingTickets);
+        Assert.Equal(5, granted.TicketsGranted);
         Assert.Equal(ShareTicketGrantStatus.AlreadyClaimed, duplicate.Status);
-        Assert.Equal(1, duplicate.RemainingTickets);
-        Assert.Equal(2, duplicate.TicketsGranted);
-        Assert.Equal(1, state.RemainingTickets);
-        Assert.Equal(2, state.ShareBonusTicketsGrantedToday);
+        Assert.Equal(4, duplicate.RemainingTickets);
+        Assert.Equal(5, duplicate.TicketsGranted);
+        Assert.Equal(4, state.RemainingTickets);
+        Assert.Equal(5, state.ShareBonusTicketsGrantedToday);
     }
 
     [Fact]
@@ -143,22 +143,23 @@ public sealed class PlayTicketFlowTests
         var repository = new InMemoryPlayTicketRepository(Options.Create(new PlayTicketOptions
         {
             DailyBaseTickets = 1,
-            MaximumShareBonusTickets = 2,
+            MaximumShareBonusTickets = 5,
         }));
         _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
         _ = await repository.GrantShareBonusAsync(
             "player",
             "20260622",
             "single-operation",
-            1,
+            2,
             CancellationToken.None);
+        _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
         _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
 
         var rejected = await repository.GrantShareBonusAsync(
             "player",
             "20260622",
             "too-large-operation",
-            2,
+            4,
             CancellationToken.None);
         var state = await repository.GetStateAsync(
             "player",
@@ -168,7 +169,7 @@ public sealed class PlayTicketFlowTests
         Assert.Equal(ShareTicketGrantStatus.DailyLimitReached, rejected.Status);
         Assert.Equal(0, rejected.TicketsGranted);
         Assert.Equal(0, state.RemainingTickets);
-        Assert.Equal(1, state.ShareBonusTicketsGrantedToday);
+        Assert.Equal(2, state.ShareBonusTicketsGrantedToday);
     }
 
     [Fact]

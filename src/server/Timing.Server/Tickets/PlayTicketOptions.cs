@@ -8,7 +8,7 @@ public sealed class PlayTicketOptions
 
     public int DailyBaseTickets { get; set; } = 5;
 
-    public int MaximumShareBonusTickets { get; set; } = 2;
+    public int MaximumShareBonusTickets { get; set; } = 5;
 
     public int MaximumAdBonusTickets { get; set; } = 1;
 

@@ -32,7 +32,7 @@ public sealed partial class DevelopmentShareRewardVerifier : IShareRewardVerifie
         var receiptId = receiptToken[Prefix.Length..];
         // Legacy development clients omitted rewardAmount and represented a
         // single recipient. Keep that path compatible while exercising the
-        // same two-recipient batch contract as production.
+        // same five-recipient batch contract as production.
         var ticketCount = claim.RewardAmount == 0 ? 1 : claim.RewardAmount;
         var succeeded =
             ReceiptPattern().IsMatch(receiptId) &&

@@ -1260,7 +1260,7 @@ public sealed class WebSocketSessionTests
     }
 
     [Fact]
-    public async Task FiveTicketsThenBatchedShareRewardAllowsTwoAdditionalRounds()
+    public async Task FiveBaseTicketsThenBatchedShareRewardsAllowFiveAdditionalRounds()
     {
         var analytics = new FakeGameAnalyticsRecorder();
         await using var factory = new TestApplicationFactory(
@@ -1328,21 +1328,44 @@ public sealed class WebSocketSessionTests
         await SendAsync(socket, new ProtocolEnvelope<ClaimShareRewardPayload>
         {
             Type = MessageTypes.ClaimShareReward,
-            RequestId = "share-daily-limit",
+            RequestId = "share-2",
             SentAtUnixMs = 0,
             Payload = new ClaimShareRewardPayload
             {
                 ReceiptToken = "dev-share:receipt-0002",
+                RewardAmount = 3,
+            },
+        });
+        var secondReward = await ReceiveAsync<ShareRewardGrantedPayload>(socket);
+        Assert.Equal(3, secondReward.Payload?.RemainingTickets);
+        Assert.Equal(3, secondReward.Payload?.TicketsGranted);
+        Assert.Equal(5, secondReward.Payload?.ShareBonusTicketsGrantedToday);
+
+        for (var index = 8; index < 11; index++)
+        {
+            var bonusRound = await PlayImmediateRoundAsync(socket, index);
+            Assert.True(bonusRound.Started.IsRankedAttempt);
+            Assert.True(bonusRound.Result.LeaderboardRecorded);
+        }
+
+        await SendAsync(socket, new ProtocolEnvelope<ClaimShareRewardPayload>
+        {
+            Type = MessageTypes.ClaimShareReward,
+            RequestId = "share-daily-limit",
+            SentAtUnixMs = 0,
+            Payload = new ClaimShareRewardPayload
+            {
+                ReceiptToken = "dev-share:receipt-0003",
                 RewardAmount = 1,
             },
         });
         var dailyLimit = await ReceiveAsync<ErrorPayload>(socket);
         Assert.Equal(ProtocolErrorCodes.ShareBonusLimitReached, dailyLimit.Payload?.Code);
         Assert.Equal(
-            ["granted", "idempotent", "DailyLimitReached"],
+            ["granted", "idempotent", "granted", "DailyLimitReached"],
             analytics.ShareRewardClaims.Select(claim => claim.Status).ToArray());
         Assert.Equal(
-            [2, 0, 0],
+            [2, 0, 3, 0],
             analytics.ShareRewardClaims.Select(claim => claim.TicketsGranted).ToArray());
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
@@ -1388,16 +1411,16 @@ public sealed class WebSocketSessionTests
                 DayId = dayId,
                 ClaimId = claimId,
                 ReceiptToken = $"contacts-viral:{claimId}",
-                RewardAmount = 2,
+                RewardAmount = 5,
                 RewardUnit = "랭킹 티켓",
             },
         });
 
         var reward = await ReceiveAsync<ShareRewardGrantedPayload>(socket);
         Assert.Equal(dayId, reward.Payload?.DayId);
-        Assert.Equal(2, reward.Payload?.RemainingTickets);
-        Assert.Equal(2, reward.Payload?.TicketsGranted);
-        Assert.Equal(2, reward.Payload?.ShareBonusTicketsGrantedToday);
+        Assert.Equal(5, reward.Payload?.RemainingTickets);
+        Assert.Equal(5, reward.Payload?.TicketsGranted);
+        Assert.Equal(5, reward.Payload?.ShareBonusTicketsGrantedToday);
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
     }

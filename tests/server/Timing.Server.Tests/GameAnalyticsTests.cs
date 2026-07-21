@@ -131,8 +131,8 @@ public sealed class GameAnalyticsTests
             "tickets_remaining",
             RedisGameAnalyticsRecorder.NormalizeAdRewardStatus("TicketsRemaining"));
         Assert.Equal(
-            2,
-            RedisGameAnalyticsRecorder.ResolveShareRewardCounterIncrement("granted", 2));
+            5,
+            RedisGameAnalyticsRecorder.ResolveShareRewardCounterIncrement("granted", 5));
         Assert.Equal(
             1,
             RedisGameAnalyticsRecorder.ResolveShareRewardCounterIncrement("idempotent", 0));

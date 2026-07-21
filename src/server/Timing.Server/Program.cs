@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
@@ -195,11 +196,35 @@ builder.Services
     .Validate(options => options.DailyTargetStepMs is >= 1 and <= 10_000 &&
         (options.DailyTargetMaxMs - options.DailyTargetMinMs) % options.DailyTargetStepMs == 0,
         "GameCalendar:DailyTargetStepMs must evenly divide the daily target range.")
+    .Validate(options => DateOnly.TryParseExact(
+            options.WholeSecondTargetsEffectiveDayId,
+            "yyyyMMdd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out _),
+        "GameCalendar:WholeSecondTargetsEffectiveDayId must use yyyyMMdd format.")
+    .Validate(options => options.DailyTargetMinMs == 3_000 &&
+        options.DailyTargetMaxMs == 10_000,
+        "GameCalendar whole-second daily targets require a 3000-10000 ms range.")
     .Validate(options => options.DailyGimmickLeadMs is >= 0 and <= 30_000,
         "GameCalendar:DailyGimmickLeadMs must be between 0 and 30000.")
     .Validate(options => options.MinimumVisibleBeforeBlindMs is >= 0 and <= 30_000 &&
         options.DailyGimmickLeadMs + options.MinimumVisibleBeforeBlindMs <= options.DailyTargetMaxMs,
         "GameCalendar blind visibility window must fit within DailyTargetMaxMs.")
+    .Validate(options =>
+    {
+        const int wholeSecondStepMs = 1_000;
+        const int blindMinimumMs = 5_000;
+        var minimumMs = Math.Max(
+            blindMinimumMs,
+            Math.Max(
+                options.DailyTargetMinMs,
+                options.DailyGimmickLeadMs + options.MinimumVisibleBeforeBlindMs));
+        var offsetMs = Math.Max(0, minimumMs - options.DailyTargetMinMs);
+        var alignedMinimumMs = checked(options.DailyTargetMinMs +
+            (offsetMs + wholeSecondStepMs - 1) / wholeSecondStepMs * wholeSecondStepMs);
+        return alignedMinimumMs + wholeSecondStepMs <= options.DailyTargetMaxMs;
+    }, "GameCalendar blind whole-second targets require at least two candidates at or above 5000 ms.")
     .Validate(options =>
     {
         try
