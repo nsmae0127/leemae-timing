@@ -45,7 +45,9 @@ describe("ranking promotion UI", () => {
     }));
 
     expect(markup).toContain("데일리 랭킹전");
-    expect(markup).toContain('aria-label="토스 포인트 10P"');
+    expect(markup).toContain('pointer-events-none absolute left-4 top-3');
+    expect(markup).toContain('<span class="sr-only">토스 포인트 10P</span>');
+    expect(markup).not.toContain('aria-label="토스 포인트 10P"');
     expect(markup).toContain(">P</span>");
     expect(markup).toContain(">10</span>");
     expect(markup).not.toContain("첫 완료 시");

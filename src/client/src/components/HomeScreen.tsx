@@ -72,27 +72,25 @@ export function HomeScreen({
           whileTap={{ scale: 0.96 }}
           transition={spring}
           onClick={() => onSelectMode("ranking")}
-          className="block w-full min-w-0 overflow-hidden text-left clay-card-coral p-4 min-[380px]:p-5 border border-white/10 cursor-pointer shadow-lg hover:shadow-rose-500/10 transition-all"
+          className="relative block w-full min-w-0 overflow-hidden text-left clay-card-coral p-4 min-[380px]:p-5 border border-white/10 cursor-pointer shadow-lg hover:shadow-rose-500/10 transition-all"
         >
+          {typeof rankingPromotionAmount === "number" && (
+            <span className="pointer-events-none absolute left-4 top-3 z-10 inline-flex h-[23px] items-center gap-1 rounded-full border border-white/25 bg-white/15 px-2 text-[11px] font-black leading-none text-white shadow-[0_2px_8px_rgba(0,0,0,0.12)] backdrop-blur-sm min-[380px]:left-5">
+              <span className="sr-only">토스 포인트 {rankingPromotionAmount}P</span>
+              <span aria-hidden="true" className="text-white/75">+</span>
+              <span
+                aria-hidden="true"
+                className="grid h-[15px] w-[15px] place-items-center rounded-full bg-[#3182f6] text-[9px] font-black leading-none text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
+              >
+                P
+              </span>
+              <span aria-hidden="true" className="tabular-nums">{rankingPromotionAmount}</span>
+            </span>
+          )}
           <div className="flex min-w-0 items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="flex items-center gap-1.5 whitespace-nowrap text-xl font-black text-white min-[380px]:gap-2 min-[380px]:text-2xl">
-                <span>데일리 랭킹전</span>
-                {typeof rankingPromotionAmount === "number" && (
-                  <span
-                    aria-label={`토스 포인트 ${rankingPromotionAmount}P`}
-                    className="inline-flex shrink-0 items-center gap-1 text-sm font-black text-white min-[380px]:text-base"
-                  >
-                    <span aria-hidden="true" className="text-white/70">+</span>
-                    <span
-                      aria-hidden="true"
-                      className="grid h-5 w-5 place-items-center rounded-full bg-[#3182f6] text-[11px] font-black leading-none text-white shadow-[0_2px_8px_rgba(49,130,246,0.35)] min-[380px]:h-[1.375rem] min-[380px]:w-[1.375rem] min-[380px]:text-xs"
-                    >
-                      P
-                    </span>
-                    <span aria-hidden="true" className="tabular-nums">{rankingPromotionAmount}</span>
-                  </span>
-                )}
+            <div className={`min-w-0 ${typeof rankingPromotionAmount === "number" ? "pt-8" : ""}`}>
+              <h2 className="whitespace-nowrap text-xl font-black text-white min-[380px]:text-2xl">
+                데일리 랭킹전
               </h2>
               <p className="text-xs text-white/90 mt-1">매일 바뀌는 목표초와 글로벌 경쟁</p>
             </div>
