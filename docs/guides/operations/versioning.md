@@ -111,24 +111,34 @@ promotion profile and is not a production artifact.
 
 ## Production review candidate
 
-- Candidate version: `1.1.3`
-- Source QA: `1.1.3-qa.6`
-- Candidate source commit: `0cac783`
+- Candidate version: `1.1.4`
+- Source QA: `1.1.4-qa.1`
+- Candidate source commit: `ccf00cd`
 - Channel: Apps in Toss production review
-- Production server: `20260721T014144Z-b79718dec6e0-clean`
+- Active production server: `20260721T014144Z-b79718dec6e0-clean`
+- Prepared production server: `20260721T050243Z-ccf00cd9cd14-clean`
 - Production `.ait`: `src/client/leemae-timing.ait`
-- Production deployment ID: `019f82ef-1f67-7205-b504-c1d9e9bd5bf6`
+- Production deployment ID: `019f830f-16d1-71f6-8b98-1813c974302b`
 - Production artifact SHA-256:
-  `e17b27c1329c5d4e341b08a50b891df985255a721f8c540b3649f318ebdde173`
-- Generated: 2026-07-21 13:29 KST
+  `a989593a1070563e7bab9bc96fa155cd6ce74fcd049dc92e36c8a64a928fadc3`
+- Generated: 2026-07-21 14:03 KST
 - Apps in Toss release status: not submitted or released
 
 The production candidate promotes the exact application behavior verified in
-`1.1.3-qa.6`. Only repository version metadata and the build profile change:
+`1.1.4-qa.1`. Only repository version metadata and the build profile changed:
 the production artifact uses Toss authentication, the live WebSocket endpoint,
-the registered contacts-share module, and the live ranking-promotion code. No
-server cutover is required because the compatible production server is already
-live and accepts both the released 1.1.2 and candidate 1.1.3 clients.
+the registered contacts-share module, and the live ranking-promotion code. It
+contains no QA WebSocket endpoint or test promotion code. The previous 1.1.3
+review candidate is superseded before release and must not be submitted or
+released.
+
+The compatible 1.1.4 production server is installed and smoke-tested as a
+staged candidate but has not received live traffic. The released 1.1.2 client
+keeps its own one-ad client limit, so the prepared server remains protocol- and
+behavior-compatible. Cut over the prepared server before releasing 1.1.4;
+prefer the Korean 00:00-00:14 operations window unless an explicitly approved
+midday cutover is required. The active production server remains unchanged
+until that step.
 
 The `1.1.2` release promotes the verified `qa.3` behavior. It keeps
 the successful grant confirmation on the matching
