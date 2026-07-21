@@ -35,6 +35,17 @@
     "artifactSha256": "f9f5362e6eb83f99be3c148af4b2ce0b4c2a16a1108ea4498449ea6ba503fc09",
     "generatedAt": "2026-07-21T13:16:12+09:00"
   },
+  "releaseCandidate": {
+    "version": "1.1.3",
+    "sourceCommit": "0cac78365d895642b5185c1b27b95a8263108e59",
+    "sourceQaVersion": "1.1.3-qa.6",
+    "sourceQaCommit": "1bf73167d7b5a84fd4df5ba9fe33dcbc311abd86",
+    "productionServer": "20260721T014144Z-b79718dec6e0-clean",
+    "deploymentId": "019f82ef-1f67-7205-b504-c1d9e9bd5bf6",
+    "artifactSha256": "e17b27c1329c5d4e341b08a50b891df985255a721f8c540b3649f318ebdde173",
+    "generatedAt": "2026-07-21T13:29:04+09:00",
+    "status": "readyForAppsInTossReview"
+  },
   "previousAppsInTossQa": {
     "version": "1.1.2-qa.2",
     "artifactSha256": "8b18bd0cf81d5ffeaabcd335b825376b17e6ddf90495df55884060c78b46e43b",

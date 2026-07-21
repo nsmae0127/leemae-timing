@@ -79,13 +79,14 @@ promotion profile and is not a production artifact.
 
 - Candidate version: `1.1.3`
 - Source QA: `1.1.3-qa.6`
-- Candidate source commit: pending release-preparation commit
+- Candidate source commit: `0cac783`
 - Channel: Apps in Toss production review
 - Production server: `20260721T014144Z-b79718dec6e0-clean`
 - Production `.ait`: `src/client/leemae-timing.ait`
-- Production deployment ID: pending
-- Production artifact SHA-256: pending
-- Generated: pending
+- Production deployment ID: `019f82ef-1f67-7205-b504-c1d9e9bd5bf6`
+- Production artifact SHA-256:
+  `e17b27c1329c5d4e341b08a50b891df985255a721f8c540b3649f318ebdde173`
+- Generated: 2026-07-21 13:29 KST
 - Apps in Toss release status: not submitted or released
 
 The production candidate promotes the exact application behavior verified in
