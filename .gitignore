@@ -38,16 +38,22 @@ tmp/
 
 # Secret/key material.
 .ssh/
+/secrets/
 **/secrets/
 mTLS_*/
+mTLS_*.zip
+*mtls*.zip
 *.pem
 *.key
+*.csr
 *.p8
 *.p12
 *.pfx
 *.crt
 *.cer
 *.der
+*.p7b
+*.p7c
 *.jks
 *.keystore
 *.mobileprovision

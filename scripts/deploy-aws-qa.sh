@@ -4,7 +4,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 remote_host="${TIMING_AWS_HOST:-13.124.169.109}"
 remote_user="${TIMING_AWS_USER:-ubuntu}"
-key_file="${TIMING_AWS_KEY:-$HOME/Downloads/timing.pem}"
+key_file="${TIMING_AWS_KEY:-$repo_root/secrets/infrastructure/aws/timing-aws-ssh.pem}"
 public_ready_url="${TIMING_QA_READY_URL:-https://13.124.169.109.sslip.io/health/ready}"
 public_ws_url="${TIMING_QA_WS_URL:-wss://13.124.169.109.sslip.io/ws}"
 prod_ready_url="${TIMING_PROD_READY_URL:-https://prod.13.124.169.109.sslip.io/health/ready}"

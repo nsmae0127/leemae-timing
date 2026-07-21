@@ -6,7 +6,7 @@ certificate_path="${TIMING_TOSS_MTLS_CERTIFICATE:-}"
 private_key_path="${TIMING_TOSS_MTLS_PRIVATE_KEY:-}"
 remote_host="${TIMING_AWS_HOST:-13.124.169.109}"
 remote_user="${TIMING_AWS_USER:-ubuntu}"
-ssh_key_file="${TIMING_AWS_KEY:-$HOME/Downloads/timing.pem}"
+ssh_key_file="${TIMING_AWS_KEY:-$repo_root/secrets/infrastructure/aws/timing-aws-ssh.pem}"
 
 usage() {
   cat <<'USAGE'

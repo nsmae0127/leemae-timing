@@ -4,7 +4,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 remote_host="${TIMING_AWS_HOST:-13.124.169.109}"
 remote_user="${TIMING_AWS_USER:-ubuntu}"
-key_file="${TIMING_AWS_KEY:-$HOME/Downloads/timing.pem}"
+key_file="${TIMING_AWS_KEY:-$repo_root/secrets/infrastructure/aws/timing-aws-ssh.pem}"
 prod_ready_url="${TIMING_PROD_READY_URL:-https://prod.13.124.169.109.sslip.io/health/ready}"
 prod_ws_url="${TIMING_PROD_WS_URL:-https://prod.13.124.169.109.sslip.io/ws}"
 public_origin="${TIMING_PROD_PUBLIC_ORIGIN:-https://leemae-timing.apps.tossmini.com}"
@@ -33,9 +33,10 @@ not changed.
 `cutover` requires the release ID twice as an explicit operator gate. It
 performs a short stop/symlink/start cutover, verifies readiness and all
 WebSocket origin rules, and then disarms the remote rollback timer. By default
-it may start only from 00:00 through 00:14 Asia/Seoul so one daily ranking does
-not span two ticket policies. Set TIMING_ALLOW_MIDDAY_RANKING_CUTOVER=true only
-for an explicitly approved exception. The single service restart closes
+it may start only from 00:00 through 00:14 Asia/Seoul so one daily ranking day
+does not span two ranking or ticket policies. Set
+TIMING_ALLOW_MIDDAY_RANKING_CUTOVER=true only for an explicitly approved
+exception. The single service restart closes
 in-flight WebSockets and does not refund an already consumed round ticket.
 
 `discard` removes only a prepared release whose exact staged marker matches.

@@ -138,16 +138,18 @@ passes.
 ### 1. Issue and validate the mTLS pair
 
 Issue the certificate and private key from the selected mini-app's **mTLS
-certificate** page in the Apps in Toss console. Store both outside this
-repository. The key must be an unencrypted PEM because the production process
-has no interactive password channel.
+certificate** page in the Apps in Toss console. On the trusted operator machine,
+store both only under the repository's Git-ignored `secrets/apps-in-toss/mtls/`
+vault (or an equivalently protected external path). The key must be an
+unencrypted PEM because the production process has no interactive password
+channel. Never force-add files below `secrets/` to Git.
 
 Run the local material and transport preflight:
 
 ```bash
 ./scripts/verify-apps-in-toss-mtls.sh \
-  --cert /secure/path/client-cert.pem \
-  --key /secure/path/client-key.pem
+  --cert "$PWD/secrets/apps-in-toss/mtls/20260716/client-cert.pem" \
+  --key "$PWD/secrets/apps-in-toss/mtls/20260716/client-key.pem"
 ```
 
 The check verifies PEM parsing, key matching, client-auth purpose, the validity
@@ -167,8 +169,8 @@ already active production service and never changes Caddy.
 
 ```bash
 ./scripts/install-aws-prod-mtls.sh \
-  --cert /secure/path/client-cert.pem \
-  --key /secure/path/client-key.pem
+  --cert "$PWD/secrets/apps-in-toss/mtls/20260716/client-cert.pem" \
+  --key "$PWD/secrets/apps-in-toss/mtls/20260716/client-key.pem"
 ```
 
 If SSH times out, first allow the operator's current public IP to reach TCP 22
@@ -304,8 +306,8 @@ confirmation gate:
   --confirm-release <release-id>
 ```
 
-Because this update changes whether bonus tickets count in the daily ranking,
-cutover may start only from `00:00` through `00:14` Asia/Seoul by default. The
+Because a server update can change a daily ranking or ticket policy, cutover
+may start only from `00:00` through `00:14` Asia/Seoul by default. The
 gate uses the production host's KST clock, preventing one Korean ranking day
 from spanning two ticket policies. An exceptional midday cutover requires an
 explicit incident/change approval and the one-command override:

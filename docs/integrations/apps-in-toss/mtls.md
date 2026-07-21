@@ -18,23 +18,35 @@
 
 ## 인증서 발급 후 설치
 
-앱인토스 콘솔에서 선택한 미니앱의 클라이언트 인증서와 암호화되지 않은 PEM 개인 키를 내려받습니다. 두 파일은 Git, 메신저, 일반 문서 폴더에 복사하지 않습니다.
+앱인토스 콘솔에서 선택한 미니앱의 클라이언트 인증서와 암호화되지 않은 PEM 개인 키를 내려받습니다. 두 파일은 Git, 메신저, 일반 문서 폴더에 복사하지 않습니다. 이 프로젝트를 운영하는 신뢰된 로컬 머신에서는 Git에서 명시적으로 제외된 `secrets/` 아래에만 보관합니다.
+
+현재 로컬 운영 자료는 다음처럼 분리합니다.
+
+```text
+secrets/
+├── infrastructure/aws/timing-aws-ssh.pem
+└── apps-in-toss/mtls/
+    ├── 20260716/client-cert.pem
+    ├── 20260716/client-key.pem
+    └── archive/apps-in-toss-mtls-20260716.zip
+```
+
+`secrets/`는 저장소의 `.gitignore`로 차단되며, 디렉터리는 소유자 전용, SSH 키는 `0400`, mTLS 개인 자료는 `0600` 권한을 유지합니다. 인증서를 갱신할 때는 새 발급일 디렉터리를 만들고 기존 ZIP은 `archive/`에 보관합니다.
 
 저장소 루트에서 먼저 로컬 형식, 키 일치 여부, client-auth 용도, 유효기간과 실제 mTLS 연결을 검사합니다.
 
 ```bash
 ./scripts/verify-apps-in-toss-mtls.sh \
-  --cert /secure/path/client-cert.pem \
-  --key /secure/path/client-key.pem
+  --cert "$PWD/secrets/apps-in-toss/mtls/20260716/client-cert.pem" \
+  --key "$PWD/secrets/apps-in-toss/mtls/20260716/client-key.pem"
 ```
 
 검사를 통과하면 AWS에 설치합니다.
 
 ```bash
-TIMING_AWS_KEY="$HOME/Downloads/timing.pem" \
 ./scripts/install-aws-prod-mtls.sh \
-  --cert /secure/path/client-cert.pem \
-  --key /secure/path/client-key.pem
+  --cert "$PWD/secrets/apps-in-toss/mtls/20260716/client-cert.pem" \
+  --key "$PWD/secrets/apps-in-toss/mtls/20260716/client-key.pem"
 ```
 
 설치 스크립트는 인증서 지문별 root 소유 디렉터리를 만들고 `/etc/timing/secrets/apps-in-toss/current` 심볼릭 링크를 원자적으로 교체합니다. 초기 설치 시 production 서비스가 정확히 `inactive/disabled`인지 확인하며, 서비스를 시작하거나 Caddy 라우트를 변경하지 않습니다.

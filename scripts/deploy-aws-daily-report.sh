@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+repository_root="$(cd -- "$script_directory/.." && pwd)"
 remote_host="${TIMING_AWS_HOST:-13.124.169.109}"
 remote_user="${TIMING_AWS_USER:-ubuntu}"
-key_file="${TIMING_AWS_KEY:-$HOME/Downloads/timing.pem}"
+key_file="${TIMING_AWS_KEY:-$repository_root/secrets/infrastructure/aws/timing-aws-ssh.pem}"
 recipient="${TIMING_REPORT_RECIPIENT:-}"
 sender="${TIMING_REPORT_FROM:-$recipient}"
 smtp_username="${TIMING_REPORT_SMTP_USERNAME:-$sender}"
@@ -88,8 +90,6 @@ for command_name in scp ssh; do
   }
 done
 
-script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-repository_root="$(cd -- "$script_directory/.." && pwd)"
 nonce="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 remote_root="/tmp/timing-daily-report-$nonce"
 
