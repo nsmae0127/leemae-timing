@@ -41,6 +41,28 @@ validates the deployable client version without requiring parent directories.
 
 ## QA candidate
 
+- Candidate version: `1.1.5-qa.1`
+- Channel: Vercel QA only
+- Candidate source commit: `91707cb`
+- QA server: `20260721T045222Z-b95409ac8459-clean`
+- Vercel deployment: `dpl_E7z6YGd3g5a7uU2381DCFRJL2Bc1`
+- QA URL: `https://client-five-sepia-27.vercel.app`
+- Deployed: 2026-07-21 17:55 KST
+- Apps in Toss QA artifact: not built or changed
+
+This Vercel-only candidate isolates the live millisecond display from the
+top-level React state so gameplay phase changes, rather than every animation
+frame, drive full-screen renders. It also lazy-loads secondary screens and
+rare confetti, reuses one title catalog request, skips the story-mode ranking
+request, serves a 256px AVIF home logo with PNG fallback, and reduces expensive
+glass/shadow compositing only while a round is actively playing. The server
+protocol, authoritative timing validation, and QA server deployment are
+unchanged. Client tests (188), server tests (234), contract tests (7), the
+production build, Vercel alias/CSP check, and a browser start/timer/stop/result
+smoke test passed.
+
+### Previous QA candidate (`1.1.4-qa.1`)
+
 - Candidate version: `1.1.4-qa.1`
 - Channel: Vercel and Apps in Toss QA only
 - Candidate source commit: `b95409a`
@@ -53,25 +75,14 @@ validates the deployable client version without requiring parent directories.
 - QA artifact generated: 2026-07-21 13:55 KST
 - OpenDesign project: `timing-ticket-reward-picker-20260721`
 
-This candidate replaces the competing zero-ticket actions with one compact
+This candidate replaced the competing zero-ticket actions with one compact
 `티켓 받기` CTA. Its bottom sheet presents rewarded ads first and contacts
 sharing second, shows the real `오늘 n/5장 받음` share progress, and disables
 sharing after five granted tickets. Verified rewarded ads have no application
 daily count cap, but both client and server still require zero remaining
 tickets before every grant. Each native reward receipt remains idempotent, and
 simultaneous claims can grant only one ticket because the first atomic grant
-makes the remaining count positive. The QA server exposes both
-`shareRewardEnabled: true` and `adRewardEnabled: true` so both choices can be
-tested without changing the production server.
-
-OpenDesign passed all seven checks for the single main CTA, bottom-sheet-only
-reward choices, loading/claim states, five-share progress, post-grant retry
-flow, 44px touch targets, and compact mobile layout. Client tests (185), server
-tests (234), contract tests (7), the production client build, QA server public
-WebSocket smoke, and the Apps in Toss QA artifact build all passed. The Vercel
-bundle contains `1.1.4-qa.1` and only the QA WebSocket endpoint; the QA `.ait`
-also contains the QA endpoint and test promotion profile while excluding the
-production WebSocket endpoint.
+makes the remaining count positive.
 
 ### Previous QA candidate (`1.1.3-qa.6`)
 
