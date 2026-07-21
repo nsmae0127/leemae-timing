@@ -43,14 +43,14 @@ validates the deployable client version without requiring parent directories.
 
 - Candidate version: `1.1.3-qa.5`
 - Channel: Vercel and Apps in Toss QA only
-- Candidate source commit: pending QA 5 release commit
+- Candidate source commit: `db63d65`
 - QA server: `20260721T015349Z-144b8f4774b7-clean`
-- Vercel deployment: `dpl_35SfW2FCjx4jr1TVHXX4iGB2LBkH`
+- Vercel deployment: `dpl_5HbB24Sc67WDZ59AVWuw5s7xQhEk`
 - QA URL: `https://client-five-sepia-27.vercel.app`
-- QA `.ait` deployment ID: `019f82bf-81a9-7dd9-b718-0d4cb79bafbf`
+- QA `.ait` deployment ID: `019f82d1-4d5f-705e-95c2-dec0396e6990`
 - QA `.ait` SHA-256:
-  `b541bd6cf4a1462740c853a0d08368bff77524218be59b7fff47760ea4ceb66f`
-- QA verified: 2026-07-21 12:42 KST
+  `0ff21e648ceeaaef20c1842a9aaea197951ebb25e2374c13d4d8c402d0aa6644`
+- QA verified: 2026-07-21 12:58 KST
 - Production compatibility server:
   `20260721T014144Z-b79718dec6e0-clean`
 - Server source commit: `b79718d`
@@ -63,14 +63,15 @@ two-recipient requests remain valid. It also preserves the active 2026-07-21
 daily target and activates whole-second daily targets only at the 2026-07-22
 Korean date boundary.
 
-The QA server remains on the compatible `qa.1` release because `qa.4` changes
+The QA server remains on the compatible `qa.1` release because `qa.5` changes
 only client presentation. The aliased Vercel build connected to that server and
-reported `QA v1.1.3-qa.4`. Its initial eligible render exposed the non-interactive
-upper-left `+ P 10` label with 17px clearance above the title and no document
-overflow. OpenDesign and layout arithmetic covered 320px, 360px, and 390px
-widths. The previously verified final-ticket scheduled `STARTING` guard remains
-unchanged and covered by the full 189-test client suite. The QA `.ait` contains
-the test promotion profile and is not a production release artifact.
+reported `QA v1.1.3-qa.5`. Its initial eligible render kept the ranking card at
+102px beside the 102.1px stage baseline, displayed only the diagonal `P 10`
+sticker, and preserved 8.6px of clearance above the title with no overlap or
+document overflow. OpenDesign covered the fixed 94px/102px card at 320px,
+360px, and 390px. The previously verified final-ticket scheduled `STARTING`
+guard remains unchanged and covered by the full 189-test client suite. The QA
+`.ait` contains the test promotion profile and is not a production artifact.
 
 The `1.1.2` release promotes the verified `qa.3` behavior. It keeps
 the successful grant confirmation on the matching
