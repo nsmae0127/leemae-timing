@@ -28,6 +28,7 @@ import {
   RANKING_TICKET_TOAST_LABEL,
   SHARE_TICKET_DAILY_LIMIT,
 } from "../game/ticketRules";
+import { isRankingTicketRewardWindowOpen } from "../game/rankingTicketRewardActions";
 import {
   getDailyGimmickBadgeClass,
   getGimmickDisplayName,
@@ -309,7 +310,13 @@ export function TimingGame() {
     previousTicketsRef.current = tickets;
   }, [game.bootstrap?.playerState.remainingTickets, playSound]);
 
-  const rankingTicketRewardActions = remainingTickets <= 0 ? (
+  const rankingTicketRewardWindowOpen = isRankingTicketRewardWindowOpen({
+    gameMode: game.gameMode,
+    gameState: game.gameState,
+    hasActiveRound: Boolean(game.activeRound),
+  });
+  const rankingTicketRewardActions =
+    rankingTicketRewardWindowOpen && remainingTickets <= 0 ? (
     <RankingTicketRewardActions
       remainingTickets={remainingTickets}
       canClaimShareTicket={game.canClaimShareTicket}
@@ -594,20 +601,24 @@ export function TimingGame() {
 
               {/* Main Action trigger button */}
               <div>
-                {game.gameMode === "ranking" && rankingTicketRewardActions ? (
+                {game.gameState === "STARTING" ? (
+                  <motion.button
+                    disabled
+                    className="clay-button-blue cursor-wait disabled:pointer-events-none"
+                  >
+                    시작 신호 기다리는 중…
+                  </motion.button>
+                ) : game.gameMode === "ranking" && rankingTicketRewardActions ? (
                   rankingTicketRewardActions
                 ) : game.gameMode === "ranking" && showRankingPromotionInvitation ? (
                   <RankingPromotionStartAction
                     amount={game.rankingPromotionAmount}
                     disabled={
-                      game.gameState === "STARTING" ||
                       !isServerReady ||
                       game.shareInteractionLocked
                     }
                     isDetailsOpen={showRankingPromotion}
-                    label={game.gameState === "STARTING"
-                      ? "시작 신호 기다리는 중…"
-                      : !isServerReady
+                    label={!isServerReady
                       ? "서버 연결 후 시작"
                       : "게임 시작하기"}
                     onStart={handlePointerDown}
@@ -621,15 +632,12 @@ export function TimingGame() {
                     whileTap={{ scale: 0.96 }}
                     onClick={handlePointerDown}
                     disabled={
-                      game.gameState === "STARTING" ||
                       !isServerReady ||
                       game.shareInteractionLocked
                     }
                     className="clay-button-blue cursor-pointer disabled:pointer-events-none"
                   >
-                    {game.gameState === "STARTING"
-                      ? "시작 신호 기다리는 중…"
-                      : !isServerReady
+                    {!isServerReady
                       ? "서버 연결 후 시작"
                       : "게임 시작하기"}
                   </motion.button>

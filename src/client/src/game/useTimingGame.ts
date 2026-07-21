@@ -80,6 +80,7 @@ import {
   canClaimShareTicketReward,
   SHARE_TICKET_DAILY_LIMIT,
 } from "./ticketRules";
+import { isRankingTicketRewardWindowOpen } from "./rankingTicketRewardActions";
 import { useRoundTimer } from "./useRoundTimer";
 import { useStageCatalog } from "./useStageCatalog";
 import { useTitleCatalog } from "./useTitleCatalog";
@@ -161,6 +162,7 @@ export function useTimingGame(): TimingGameModel {
   const [clockSynchronized, setClockSynchronized] = useState(false);
   const [serverBootstrap, setServerBootstrap] = useState<BootstrapPayload>();
   const [activeRound, setActiveRound] = useState<RoundStartedPayload>();
+  const activeRoundRef = useRef<RoundStartedPayload | undefined>(undefined);
   const [result, setResult] = useState<RoundResultPayload>();
   const [error, setError] = useState<string>();
   const socketRef = useRef<TimingSocket | undefined>(undefined);
@@ -305,6 +307,28 @@ export function useTimingGame(): TimingGameModel {
       Date.now() < shareInteractionBlockedUntilRef.current;
   }, []);
 
+  const isGameplayInteractionBlocked = useCallback(() => {
+    return (
+      isShareInteractionBlocked() ||
+      Boolean(rewardActionInFlightRef.current) ||
+      adClaimInFlightRef.current ||
+      rewardedAdControllerRef.current?.currentStatus === "showing"
+    );
+  }, [isShareInteractionBlocked]);
+
+  const isRewardClaimWindowOpen = useCallback(() => {
+    return isRankingTicketRewardWindowOpen({
+      gameMode: gameModeRef.current,
+      gameState: gameStateRef.current,
+      hasActiveRound: Boolean(activeRoundRef.current),
+      hasPendingStart: Boolean(pendingStartRef.current),
+      hasScheduledStart: Boolean(
+        scheduledStartTimeout.current || serverStartedAtUnixMs.current,
+      ),
+      startRequestInFlight: startRequestInFlightRef.current,
+    });
+  }, []);
+
   const shareRewardAvailable =
     isShareTicketRewardEnabled() &&
     (
@@ -343,6 +367,15 @@ export function useTimingGame(): TimingGameModel {
     serverStartedAtUnixMs,
     startTimeRef,
   });
+
+  const resetActiveRound = useCallback(() => {
+    window.clearTimeout(scheduledStartTimeout.current);
+    scheduledStartTimeout.current = undefined;
+    serverStartedAtUnixMs.current = undefined;
+    activeRoundRef.current = undefined;
+    setActiveRound(undefined);
+    setElapsedMs(0);
+  }, [setElapsedMs]);
 
   useEffect(() => {
     gameStateRef.current = gameState;
@@ -452,14 +485,6 @@ export function useTimingGame(): TimingGameModel {
       setServerBootstrap(current => current ? update(current) : current);
     };
 
-    const resetActiveRound = () => {
-      window.clearTimeout(scheduledStartTimeout.current);
-      scheduledStartTimeout.current = undefined;
-      serverStartedAtUnixMs.current = undefined;
-      setActiveRound(undefined);
-      setElapsedMs(0);
-    };
-
     const failGameplayRequest = (requestError: unknown, fallbackMessage: string) => {
       if (disposed) return;
       const message = requestError instanceof Error ? requestError.message : fallbackMessage;
@@ -477,7 +502,7 @@ export function useTimingGame(): TimingGameModel {
     const requestPendingStart = () => {
       const pending = pendingStartRef.current;
       if (!pending || startRequestInFlightRef.current || socket.connectionState !== "connected") return;
-      if (isShareInteractionBlocked()) {
+      if (isGameplayInteractionBlocked()) {
         pendingStartRef.current = undefined;
         startRequestInFlightRef.current = false;
         if (gameStateRef.current === "STARTING") {
@@ -595,6 +620,7 @@ export function useTimingGame(): TimingGameModel {
         pendingStartRef.current = undefined;
         startRequestInFlightRef.current = false;
         serverStartedAtUnixMs.current = payload.startedAtUnixMs;
+        activeRoundRef.current = payload;
         setActiveRound(payload);
         setResult(undefined);
         setElapsedMs(0);
@@ -653,6 +679,7 @@ export function useTimingGame(): TimingGameModel {
           }));
         }
         setResult(payload);
+        activeRoundRef.current = undefined;
         setActiveRound(undefined);
         setError(undefined);
         gameStateRef.current = "RESULT";
@@ -780,6 +807,7 @@ export function useTimingGame(): TimingGameModel {
       setError(connectError instanceof Error ? connectError.message : "서버 연결에 실패했습니다.");
       if ((connectError as { retryable?: boolean }).retryable === false && gameStateRef.current === "STARTING") {
         pendingStartRef.current = undefined;
+        startRequestInFlightRef.current = false;
         gameStateRef.current = "READY";
         dispatch("FAILURE");
       }
@@ -788,6 +816,11 @@ export function useTimingGame(): TimingGameModel {
     return () => {
       disposed = true;
       window.clearTimeout(scheduledStartTimeout.current);
+      scheduledStartTimeout.current = undefined;
+      serverStartedAtUnixMs.current = undefined;
+      activeRoundRef.current = undefined;
+      pendingStartRef.current = undefined;
+      startRequestInFlightRef.current = false;
       window.clearInterval(dayBoundaryTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       unsubscribers.forEach(unsubscribe => unsubscribe());
@@ -811,7 +844,8 @@ export function useTimingGame(): TimingGameModel {
     applyRoundResultProgress,
     applyServerStageProgress,
     commitRankingPromotionOutcome,
-    isShareInteractionBlocked,
+    isGameplayInteractionBlocked,
+    resetActiveRound,
     setElapsedMs,
   ]);
 
@@ -921,20 +955,32 @@ export function useTimingGame(): TimingGameModel {
   }, [activeLeaderboardId, connected, loadLeaderboard]);
 
   const startRound = useCallback(() => {
-    if (gameState !== "READY" && gameState !== "RESULT") return;
-    if (isShareInteractionBlocked()) return;
+    if (gameStateRef.current !== "READY" && gameStateRef.current !== "RESULT") return;
+    if (
+      pendingStartRef.current ||
+      startRequestInFlightRef.current ||
+      activeRoundRef.current ||
+      scheduledStartTimeout.current ||
+      serverStartedAtUnixMs.current
+    ) return;
+    if (isGameplayInteractionBlocked()) return;
     if (document.visibilityState !== "visible") {
       setError("앱이 화면에 보일 때 게임을 시작해 주세요.");
       return;
     }
 
-    if (gameMode === "ranking" && bootstrap.playerState.remainingTickets <= 0) {
+    const requestedGameMode = gameModeRef.current;
+    const requestedStage = selectedStageRef.current;
+    if (requestedGameMode === "ranking" && bootstrap.playerState.remainingTickets <= 0) {
       setError("오늘의 플레이 티켓을 모두 사용했어요.");
       return;
     }
 
     const socket = socketRef.current;
-    pendingStartRef.current = { gameMode, selectedStage };
+    pendingStartRef.current = {
+      gameMode: requestedGameMode,
+      selectedStage: requestedStage,
+    };
     startRequestInFlightRef.current = false;
     setError(undefined);
     setResult(undefined);
@@ -964,7 +1010,7 @@ export function useTimingGame(): TimingGameModel {
     const sendStart = () => {
       const pending = pendingStartRef.current;
       if (!pending || startRequestInFlightRef.current) return;
-      if (isShareInteractionBlocked()) {
+      if (isGameplayInteractionBlocked()) {
         pendingStartRef.current = undefined;
         startRequestInFlightRef.current = false;
         gameStateRef.current = "READY";
@@ -1008,10 +1054,7 @@ export function useTimingGame(): TimingGameModel {
   }, [
     bootstrap.playerState.remainingTickets,
     connected,
-    gameMode,
-    gameState,
-    isShareInteractionBlocked,
-    selectedStage,
+    isGameplayInteractionBlocked,
   ]);
 
   const stopRound = useCallback(() => {
@@ -1020,6 +1063,7 @@ export function useTimingGame(): TimingGameModel {
     const socket = socketRef.current;
     if (!connected || !socket) {
       setError("서버 연결이 준비되지 않았습니다.");
+      resetActiveRound();
       gameStateRef.current = "READY";
       dispatch("FAILURE");
       return;
@@ -1034,10 +1078,11 @@ export function useTimingGame(): TimingGameModel {
 
     void socket.stopRound(activeRound.roundId).catch(stopError => {
       setError(stopError instanceof Error ? stopError.message : "정지 요청을 보내지 못했습니다.");
+      resetActiveRound();
       gameStateRef.current = "READY";
       dispatch("FAILURE");
     });
-  }, [activeRound, connected, gameState]);
+  }, [activeRound, connected, gameState, resetActiveRound]);
 
 
   const retry = useCallback(() => {
@@ -1055,6 +1100,7 @@ export function useTimingGame(): TimingGameModel {
 
   const claimShareTicket = useCallback(async () => {
     if (shareClaimInFlightRef.current || rewardActionInFlightRef.current) return;
+    if (!isRewardClaimWindowOpen()) return;
 
     setError(undefined);
 
@@ -1174,12 +1220,14 @@ export function useTimingGame(): TimingGameModel {
     shareRewardContext,
     shareRewardAvailable,
     handleNativeShareOpenChange,
+    isRewardClaimWindowOpen,
     scheduleShareInteractionUnlock,
     tickets,
   ]);
 
   const claimAdTicket = useCallback(async () => {
     if (adClaimInFlightRef.current || rewardActionInFlightRef.current) return;
+    if (!isRewardClaimWindowOpen()) return;
 
     setError(undefined);
     if (!adRewardContext) {
@@ -1309,6 +1357,7 @@ export function useTimingGame(): TimingGameModel {
     adRewardContext,
     bootstrap.playerState.adBonusTicketsGrantedToday,
     bootstrap.playerState.remainingTickets,
+    isRewardClaimWindowOpen,
   ]);
 
   const goHome = useCallback(() => {
@@ -1397,9 +1446,11 @@ export function useTimingGame(): TimingGameModel {
   }, []);
 
   const selectMode = useCallback((mode: "ranking" | "story", stage?: number) => {
+    gameModeRef.current = mode;
     setGameMode(mode);
     if (mode === "story") {
       if (stage !== undefined) {
+        selectedStageRef.current = stage;
         setSelectedStage(stage);
         gameStateRef.current = "READY";
         dispatch("SELECT_MODE"); // Transition to READY (game screen)
@@ -1439,13 +1490,19 @@ export function useTimingGame(): TimingGameModel {
   const currentStageId = useMemo(() => {
     return serverHighestUnlockedStageId ?? resolveCurrentStageId(worlds, stars);
   }, [serverHighestUnlockedStageId, worlds, stars]);
+  const rewardClaimWindowOpen = isRankingTicketRewardWindowOpen({
+    gameMode,
+    gameState,
+    hasActiveRound: Boolean(activeRound),
+    hasScheduledStart: Boolean(serverStartedAtUnixMs.current),
+  });
   const canClaimShareTicket = canClaimShareTicketReward({
-    rewardEnabled: shareRewardAvailable,
+    rewardEnabled: rewardClaimWindowOpen && shareRewardAvailable,
     remainingTickets: bootstrap.playerState.remainingTickets,
     shareBonusTicketsGrantedToday: bootstrap.playerState.shareBonusTicketsGrantedToday,
   });
   const canClaimAdTicket = canClaimAdTicketReward({
-    rewardEnabled: Boolean(
+    rewardEnabled: rewardClaimWindowOpen && Boolean(
       adRewardContext &&
       isRankingTicketRewardedAdAvailable(
         adTicketStatus,

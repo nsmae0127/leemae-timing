@@ -1,3 +1,32 @@
+import type { GameState } from "./stateMachine";
+
+export interface RankingTicketRewardWindowInput {
+  gameMode: "ranking" | "story";
+  gameState: GameState;
+  hasActiveRound?: boolean;
+  hasPendingStart?: boolean;
+  hasScheduledStart?: boolean;
+  startRequestInFlight?: boolean;
+}
+
+export function isRankingTicketRewardWindowOpen({
+  gameMode,
+  gameState,
+  hasActiveRound = false,
+  hasPendingStart = false,
+  hasScheduledStart = false,
+  startRequestInFlight = false,
+}: RankingTicketRewardWindowInput): boolean {
+  return (
+    gameMode === "ranking" &&
+    (gameState === "READY" || gameState === "RESULT") &&
+    !hasActiveRound &&
+    !hasPendingStart &&
+    !hasScheduledStart &&
+    !startRequestInFlight
+  );
+}
+
 export interface RankingTicketRewardActionInput {
   remainingTickets: number;
   canClaimShareTicket: boolean;
