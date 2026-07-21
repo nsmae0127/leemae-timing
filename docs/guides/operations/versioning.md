@@ -43,14 +43,14 @@ validates the deployable client version without requiring parent directories.
 
 - Candidate version: `1.1.3-qa.4`
 - Channel: Vercel and Apps in Toss QA only
-- Candidate source commit: pending QA 4 release commit
+- Candidate source commit: `4194118`
 - QA server: `20260721T015349Z-144b8f4774b7-clean`
-- Vercel deployment: `dpl_9hTyWaFQvrRbf7hmY13Cz8xXicqf`
+- Vercel deployment: `dpl_35SfW2FCjx4jr1TVHXX4iGB2LBkH`
 - QA URL: `https://client-five-sepia-27.vercel.app`
-- QA `.ait` deployment ID: `019f827d-972c-7b1b-aedb-b6627378dcaf`
+- QA `.ait` deployment ID: `019f82bf-81a9-7dd9-b718-0d4cb79bafbf`
 - QA `.ait` SHA-256:
-  `41a065c5e3e206eeeab88bc7ac09ba4c6d50cd0d99d110be2b80dfd85fef431f`
-- QA verified: 2026-07-21 11:35 KST
+  `b541bd6cf4a1462740c853a0d08368bff77524218be59b7fff47760ea4ceb66f`
+- QA verified: 2026-07-21 12:42 KST
 - Production compatibility server:
   `20260721T014144Z-b79718dec6e0-clean`
 - Server source commit: `b79718d`
@@ -63,13 +63,14 @@ two-recipient requests remain valid. It also preserves the active 2026-07-21
 daily target and activates whole-second daily targets only at the 2026-07-22
 Korean date boundary.
 
-The QA server remains on the compatible `qa.1` release because `qa.2` changes
-only the client state guard. The aliased Vercel build connected to that server,
-reported `QA v1.1.3-qa.2`, and was exercised from five tickets down to zero.
-During the final ticket's scheduled `STARTING` window it showed only the disabled
-start-wait CTA; share/ad rewards remained hidden until the completed RESULT,
-where the share CTA appeared normally. The QA `.ait` contains the test promotion
-profile and is not a production release artifact.
+The QA server remains on the compatible `qa.1` release because `qa.4` changes
+only client presentation. The aliased Vercel build connected to that server and
+reported `QA v1.1.3-qa.4`. Its initial eligible render exposed the non-interactive
+upper-left `+ P 10` label with 17px clearance above the title and no document
+overflow. OpenDesign and layout arithmetic covered 320px, 360px, and 390px
+widths. The previously verified final-ticket scheduled `STARTING` guard remains
+unchanged and covered by the full 189-test client suite. The QA `.ait` contains
+the test promotion profile and is not a production release artifact.
 
 The `1.1.2` release promotes the verified `qa.3` behavior. It keeps
 the successful grant confirmation on the matching
