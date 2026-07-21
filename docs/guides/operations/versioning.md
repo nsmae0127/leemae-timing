@@ -75,6 +75,26 @@ status card after bootstrap. Its compiled bundle contains only the QA WebSocket
 endpoint and test promotion code. The Apps in Toss QA artifact uses the test
 promotion profile and is not a production artifact.
 
+## Production review candidate
+
+- Candidate version: `1.1.3`
+- Source QA: `1.1.3-qa.6`
+- Candidate source commit: pending release-preparation commit
+- Channel: Apps in Toss production review
+- Production server: `20260721T014144Z-b79718dec6e0-clean`
+- Production `.ait`: `src/client/leemae-timing.ait`
+- Production deployment ID: pending
+- Production artifact SHA-256: pending
+- Generated: pending
+- Apps in Toss release status: not submitted or released
+
+The production candidate promotes the exact application behavior verified in
+`1.1.3-qa.6`. Only repository version metadata and the build profile change:
+the production artifact uses Toss authentication, the live WebSocket endpoint,
+the registered contacts-share module, and the live ranking-promotion code. No
+server cutover is required because the compatible production server is already
+live and accepts both the released 1.1.2 and candidate 1.1.3 clients.
+
 The `1.1.2` release promotes the verified `qa.3` behavior. It keeps
 the successful grant confirmation on the matching
 RESULT screen only. Its persisted grant marker still prevents duplicate
