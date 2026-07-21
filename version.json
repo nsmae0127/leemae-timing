@@ -18,14 +18,14 @@
     "releaseId": "20260721T050243Z-ccf00cd9cd14-clean",
     "sourceCommit": "ccf00cd9cd140119038c52e1fe74ce196c84343f",
     "deployedAt": "2026-07-21T14:07:30+09:00",
-    "releasedClientCompatibility": "1.1.2",
+    "releasedClientCompatibility": "1.1.4",
     "status": "active"
   },
   "previousRelease": {
-    "version": "1.1.1",
-    "appsInTossBundle": "20260720-8",
-    "sourceCommit": "2b09640",
-    "releasedAt": "2026-07-20T08:41:00+09:00"
+    "version": "1.1.2",
+    "appsInTossDeploymentId": "019f7e16-20ca-7a05-b835-16dd4f21cf9c",
+    "artifactSha256": "3f9bd0cfcf7207263c7c804c0c41395114efbda9a0ccfb2d75faccdaa26cce39",
+    "releasedAt": "2026-07-20T17:54:00+09:00"
   },
   "previousQaDeployment": {
     "version": "1.1.4-qa.1",
@@ -63,16 +63,16 @@
     "status": "supersededBy1.1.4BeforeRelease"
   },
   "releaseCandidate": {
-    "version": "1.1.4",
-    "sourceCommit": "ccf00cd9cd140119038c52e1fe74ce196c84343f",
-    "sourceQaVersion": "1.1.4-qa.1",
-    "sourceQaCommit": "b95409ac8459f88af18b17e03d8e79536a3c728c",
+    "version": "1.1.5",
+    "sourceCommit": "71bfc04b2431dd6f84157de442920542a2fd3768",
+    "sourceQaVersion": "1.1.5-qa.1",
+    "sourceQaCommit": "91707cb60b9fe2dde08297a01a4f9d1bcf02a157",
     "productionServerCurrent": "20260721T050243Z-ccf00cd9cd14-clean",
     "productionServerPrepared": "20260721T050243Z-ccf00cd9cd14-clean",
-    "productionServerActivatedAt": "2026-07-21T14:07:30+09:00",
-    "deploymentId": "019f830f-16d1-71f6-8b98-1813c974302b",
-    "artifactSha256": "a989593a1070563e7bab9bc96fa155cd6ce74fcd049dc92e36c8a64a928fadc3",
-    "generatedAt": "2026-07-21T14:03:57+09:00",
+    "serverChangeRequired": false,
+    "deploymentId": "019f84ae-26c3-7239-bb02-1e2d8990c6a1",
+    "artifactSha256": "f965183e1c933473c3cbe859eb36c8ace994b3cce2ebf573336c2b99a887c423",
+    "generatedAt": "2026-07-21T21:37:19+09:00",
     "status": "readyForAppsInTossReview"
   },
   "previousAppsInTossQa": {
@@ -87,11 +87,12 @@
     "promotionReview": "approved"
   },
   "releasedArtifact": {
-    "version": "1.1.2",
-    "deploymentId": "019f7e16-20ca-7a05-b835-16dd4f21cf9c",
-    "artifactSha256": "3f9bd0cfcf7207263c7c804c0c41395114efbda9a0ccfb2d75faccdaa26cce39",
-    "generatedAt": "2026-07-20T14:53:33+09:00",
-    "releasedAt": "2026-07-20T17:54:00+09:00",
+    "version": "1.1.4",
+    "sourceCommit": "ccf00cd9cd140119038c52e1fe74ce196c84343f",
+    "deploymentId": "019f830f-16d1-71f6-8b98-1813c974302b",
+    "artifactSha256": "a989593a1070563e7bab9bc96fa155cd6ce74fcd049dc92e36c8a64a928fadc3",
+    "generatedAt": "2026-07-21T14:03:57+09:00",
+    "releaseConfirmedByUser": true,
     "promotionReview": "approved",
     "promotionStatus": "started"
   }

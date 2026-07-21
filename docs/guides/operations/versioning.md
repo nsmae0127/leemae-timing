@@ -8,36 +8,25 @@ validates the deployable client version without requiring parent directories.
 
 ## Baseline
 
-- Service version: `1.1.2`
-- Apps in Toss deployment ID: `019f7e16-20ca-7a05-b835-16dd4f21cf9c`
+- Service version: `1.1.4`
+- Apps in Toss deployment ID: `019f830f-16d1-71f6-8b98-1813c974302b`
 - Client artifact SHA-256:
-  `3f9bd0cfcf7207263c7c804c0c41395114efbda9a0ccfb2d75faccdaa26cce39`
-- Production server release: `20260721T014144Z-b79718dec6e0-clean`
-- Released: 2026-07-20 17:54 KST
+  `a989593a1070563e7bab9bc96fa155cd6ce74fcd049dc92e36c8a64a928fadc3`
+- Production server release: `20260721T050243Z-ccf00cd9cd14-clean`
+- Released: 2026-07-21 (user-confirmed; exact console timestamp not recorded)
 - Ranking promotion: approved and started
 
 ## Current release
 
-- Released version: `1.1.2`
-- Previous release: `1.1.1`
+- Released version: `1.1.4`
+- Previous release: `1.1.2`
 - Channel: Apps in Toss live
-- Previous QA source commit: `b53fc17` (`1.1.2-qa.1`)
-- QA server: `20260720T013835Z-b53fc17bcc1a-clean`
-- Vercel deployment: `dpl_2p8jDBVG3S5hD8uBxjdmPaVfVsJa`
-- QA URL: `https://client-five-sepia-27.vercel.app`
-- Previous QA verified: 2026-07-20 10:47 KST
-- Apps in Toss QR-tested version: `1.1.2-qa.2`
-- QR-tested artifact SHA-256:
-  `8b18bd0cf81d5ffeaabcd335b825376b17e6ddf90495df55884060c78b46e43b`
-- Final QA version: `1.1.2-qa.3`
-- Final QA artifact SHA-256:
-  `d9f4c2a6dc06883a710c639e46f7ac26cf438465e5bcd428a4f42fccf40d7a71`
-- Promotion review: approved
+- Released source commit: `ccf00cd`
 - Production review artifact: `src/client/leemae-timing.ait`
-- Production deployment ID: `019f7e16-20ca-7a05-b835-16dd4f21cf9c`
+- Production deployment ID: `019f830f-16d1-71f6-8b98-1813c974302b`
 - Production review artifact SHA-256:
-  `3f9bd0cfcf7207263c7c804c0c41395114efbda9a0ccfb2d75faccdaa26cce39`
-- Production review artifact generated: 2026-07-20 14:53:33 KST
+  `a989593a1070563e7bab9bc96fa155cd6ce74fcd049dc92e36c8a64a928fadc3`
+- Production review artifact generated: 2026-07-21 14:03:57 KST
 
 ## QA candidate
 
@@ -122,6 +111,29 @@ promotion profile and is not a production artifact.
 
 ## Production review candidate
 
+- Candidate version: `1.1.5`
+- Source QA: `1.1.5-qa.1`
+- Candidate source commit: `71bfc04`
+- Channel: Apps in Toss production review
+- Active compatible production server: `20260721T050243Z-ccf00cd9cd14-clean`
+- Server update required: no
+- Production `.ait`: `src/client/leemae-timing.ait`
+- Production deployment ID: `019f84ae-26c3-7239-bb02-1e2d8990c6a1`
+- Production artifact SHA-256:
+  `f965183e1c933473c3cbe859eb36c8ace994b3cce2ebf573336c2b99a887c423`
+- Generated: 2026-07-21 21:37:19 KST
+- Apps in Toss release status: ready for review submission
+
+This candidate promotes the exact gameplay behavior verified on Vercel as
+`1.1.5-qa.1`. Only the semantic version and production build profile differ:
+the artifact uses Toss authentication, the live WebSocket endpoint, the
+registered contacts-share module, and the live ranking-promotion code. It
+contains no QA endpoint, QA version, test promotion code, development token,
+or Vercel credential. The active 1.1.4 production server remains compatible,
+so no server cutover is required for this client-only performance patch.
+
+## Previous production release (`1.1.4`)
+
 - Candidate version: `1.1.4`
 - Source QA: `1.1.4-qa.1`
 - Candidate source commit: `ccf00cd`
@@ -133,7 +145,7 @@ promotion profile and is not a production artifact.
 - Production artifact SHA-256:
   `a989593a1070563e7bab9bc96fa155cd6ce74fcd049dc92e36c8a64a928fadc3`
 - Generated: 2026-07-21 14:03 KST
-- Apps in Toss release status: not submitted or released
+- Apps in Toss release status: released (user-confirmed)
 
 The production candidate promotes the exact application behavior verified in
 `1.1.4-qa.1`. Only repository version metadata and the build profile changed:
@@ -143,12 +155,11 @@ contains no QA WebSocket endpoint or test promotion code. The previous 1.1.3
 review candidate is superseded before release and must not be submitted or
 released.
 
-The compatible 1.1.4 production server is active. The released 1.1.2 client
-keeps its own one-ad client limit, so the server remains protocol- and
-behavior-compatible while the 1.1.4 review is pending. Post-cutover readiness
-reported `redis+postgres+mtls`, both reward flags were enabled, the registered
-public/private Toss origins returned WebSocket 101, and an untrusted origin
-returned 403. The QA server remained on its isolated QA release.
+The compatible 1.1.4 production server is active with the released 1.1.4
+client. Post-cutover readiness reported `redis+postgres+mtls`, both reward
+flags were enabled, the registered public/private Toss origins returned
+WebSocket 101, and an untrusted origin returned 403. The QA server remained on
+its isolated QA release.
 
 The `1.1.2` release promotes the verified `qa.3` behavior. It keeps
 the successful grant confirmation on the matching
@@ -184,7 +195,7 @@ client could batch two. The resulting rejected claims were corrected by the
 the share/ad flags, both trusted WebSocket origins, and untrusted-origin
 rejection passed after that cutover.
 
-## Previous release
+## Older release (`1.1.1`)
 
 - Version: `1.1.1`
 - Console bundle: `20260720-8`
