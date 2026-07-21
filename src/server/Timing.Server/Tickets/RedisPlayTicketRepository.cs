@@ -48,7 +48,9 @@ public sealed class RedisPlayTicketRepository(
         end
 
         local grantCount = tonumber(ARGV[3])
-        if grantCount <= 0 or bonusCount + grantCount > tonumber(ARGV[2]) then
+        local maximumBonusCount = tonumber(ARGV[2])
+        if grantCount <= 0 or
+           (maximumBonusCount > 0 and bonusCount + grantCount > maximumBonusCount) then
             return {3, current, bonusCount, 0}
         end
 

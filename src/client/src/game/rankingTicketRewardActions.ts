@@ -36,9 +36,9 @@ export interface RankingTicketRewardActionInput {
 
 export interface RankingTicketRewardActionState {
   visible: boolean;
-  showShare: boolean;
-  showAd: boolean;
-  showExhausted: boolean;
+  shareAvailable: boolean;
+  adAvailable: boolean;
+  hasAvailableReward: boolean;
 }
 
 export function resolveRankingTicketRewardActions({
@@ -48,16 +48,13 @@ export function resolveRankingTicketRewardActions({
   shareTicketRewardPending,
 }: RankingTicketRewardActionInput): RankingTicketRewardActionState {
   const visible = remainingTickets <= 0;
-  const showAd = visible && canClaimAdTicket && !shareTicketRewardPending;
-  const showShare =
-    visible &&
-    canClaimShareTicket &&
-    (shareTicketRewardPending || !showAd);
+  const shareAvailable = visible && (canClaimShareTicket || shareTicketRewardPending);
+  const adAvailable = visible && canClaimAdTicket;
 
   return {
     visible,
-    showShare,
-    showAd,
-    showExhausted: visible && !showShare && !showAd,
+    shareAvailable,
+    adAvailable,
+    hasAvailableReward: shareAvailable || adAvailable,
   };
 }

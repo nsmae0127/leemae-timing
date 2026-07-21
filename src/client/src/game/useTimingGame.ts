@@ -75,7 +75,6 @@ import {
 } from "./clientStateStore";
 import type { Stage, World } from "./stageTypes";
 import {
-  AD_TICKET_DAILY_LIMIT,
   canClaimAdTicketReward,
   canClaimShareTicketReward,
   SHARE_TICKET_DAILY_LIMIT,
@@ -870,8 +869,6 @@ export function useTimingGame(): TimingGameModel {
   ]);
 
   useEffect(() => {
-    const grantedToday =
-      (serverBootstrap?.playerState.adBonusTicketsGrantedToday ?? 0) >= AD_TICKET_DAILY_LIMIT;
     rewardedAdControllerRef.current?.dispose();
     rewardedAdControllerRef.current = undefined;
     pendingAdRewardClaimRef.current = undefined;
@@ -879,10 +876,6 @@ export function useTimingGame(): TimingGameModel {
     setAdTicketStatus("disabled");
 
     if (!adRewardContext) return;
-    if (grantedToday) {
-      clearPendingRankingTicketAdRewardClaim(adRewardContext);
-      return;
-    }
 
     const pendingClaim = readPendingRankingTicketAdRewardClaim(adRewardContext);
     pendingAdRewardClaimRef.current = pendingClaim;
@@ -1240,16 +1233,6 @@ export function useTimingGame(): TimingGameModel {
       return;
     }
 
-    if (
-      (bootstrap.playerState.adBonusTicketsGrantedToday ?? 0) >= AD_TICKET_DAILY_LIMIT
-    ) {
-      clearPendingRankingTicketAdRewardClaim(adRewardContext);
-      pendingAdRewardClaimRef.current = undefined;
-      setAdTicketRewardPending(false);
-      setError("오늘의 광고 티켓은 이미 받았어요. 내일 다시 받을 수 있어요.");
-      return;
-    }
-
     const socket = socketRef.current;
     if (!socket) {
       setError("서버 연결 후 이용할 수 있어요.");
@@ -1355,7 +1338,6 @@ export function useTimingGame(): TimingGameModel {
     }
   }, [
     adRewardContext,
-    bootstrap.playerState.adBonusTicketsGrantedToday,
     bootstrap.playerState.remainingTickets,
     isRewardClaimWindowOpen,
   ]);
@@ -1510,8 +1492,6 @@ export function useTimingGame(): TimingGameModel {
       ),
     ),
     remainingTickets: bootstrap.playerState.remainingTickets,
-    adBonusTicketsGrantedToday:
-      bootstrap.playerState.adBonusTicketsGrantedToday ?? 0,
   });
 
   return {
@@ -1609,7 +1589,7 @@ function getAdRewardErrorMessage(error: unknown): string {
   if (error instanceof TimingSocketError) {
     switch (error.code) {
       case "adBonusLimitReached":
-        return "오늘의 광고 티켓은 이미 받았어요. 내일 다시 받을 수 있어요.";
+        return "광고 티켓 설정을 확인하고 있어요. 잠시 후 다시 시도해 주세요.";
       case "adRequiresNoTickets":
         return "남은 티켓을 모두 사용한 뒤 광고 보상을 받을 수 있어요.";
       case "invalidAdRewardClaim":

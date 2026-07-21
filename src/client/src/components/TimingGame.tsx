@@ -217,9 +217,6 @@ export function TimingGame() {
   );
   const hasExhaustedShareRewardsToday =
     shareRewardsRemaining === 0;
-  const adBonusTicketsGrantedToday =
-    game.bootstrap?.playerState.adBonusTicketsGrantedToday ?? 0;
-  const hasClaimedAdTicketToday = adBonusTicketsGrantedToday >= 1;
   const isServerReady = game.connected && game.clockSynchronized;
   const dailyRankingPointPolicy = game.dailyRankingPointPolicy;
 
@@ -318,7 +315,6 @@ export function TimingGame() {
       adTicketClaiming={game.adTicketClaiming}
       adTicketStatus={game.adTicketStatus}
       adTicketRewardPending={game.adTicketRewardPending}
-      hasClaimedAdTicketToday={hasClaimedAdTicketToday}
       onClaimAdTicket={() => {
         activateAudio();
         playSound("tap");

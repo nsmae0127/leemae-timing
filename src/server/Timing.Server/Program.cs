@@ -252,8 +252,8 @@ builder.Services
         "PlayTickets:DailyBaseTickets must be between 1 and 100.")
     .Validate(options => options.MaximumShareBonusTickets is >= 0 and <= 100,
         "PlayTickets:MaximumShareBonusTickets must be between 0 and 100.")
-    .Validate(options => options.MaximumAdBonusTickets == 1,
-        "PlayTickets:MaximumAdBonusTickets must be 1.")
+    .Validate(options => options.MaximumAdBonusTickets is >= 0 and <= 1000,
+        "PlayTickets:MaximumAdBonusTickets must be 0 (unlimited) or between 1 and 1000.")
     .Validate(options => options.RetentionDays is >= 1 and <= 30,
         "PlayTickets:RetentionDays must be between 1 and 30.")
     .ValidateOnStart();

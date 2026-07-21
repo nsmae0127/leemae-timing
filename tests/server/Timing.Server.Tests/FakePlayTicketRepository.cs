@@ -5,7 +5,7 @@ namespace Timing.Server.Tests;
 public sealed class FakePlayTicketRepository(
     int dailyBaseTickets = 5,
     int maximumShareBonusTickets = 5,
-    int maximumAdBonusTickets = 1)
+    int maximumAdBonusTickets = 0)
     : IPlayTicketRepository
 {
     private readonly object _lock = new();
@@ -116,7 +116,8 @@ public sealed class FakePlayTicketRepository(
                 return Task.FromResult(ToAdGrant(AdTicketGrantStatus.TicketsRemaining, record));
             }
 
-            if (record.AdBonusCount >= maximumAdBonusTickets)
+            if (maximumAdBonusTickets > 0 &&
+                record.AdBonusCount >= maximumAdBonusTickets)
             {
                 return Task.FromResult(ToAdGrant(AdTicketGrantStatus.DailyLimitReached, record));
             }

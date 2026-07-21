@@ -173,7 +173,7 @@ public sealed class PlayTicketFlowTests
     }
 
     [Fact]
-    public async Task AdRewardRequiresExhaustionAndIsIdempotent()
+    public async Task AdRewardRequiresExhaustionIsIdempotentAndCanRepeat()
     {
         var repository = new FakePlayTicketRepository();
         var beforeExhaustion = await repository.GrantAdBonusAsync(
@@ -213,11 +213,13 @@ public sealed class PlayTicketFlowTests
         Assert.Equal(1, granted.AdBonusTicketsGrantedToday);
         Assert.Equal(AdTicketGrantStatus.AlreadyClaimed, duplicate.Status);
         Assert.True(adAttempt.IsRankedAttempt);
-        Assert.Equal(AdTicketGrantStatus.DailyLimitReached, secondAd.Status);
+        Assert.Equal(AdTicketGrantStatus.Granted, secondAd.Status);
+        Assert.Equal(1, secondAd.RemainingTickets);
+        Assert.Equal(2, secondAd.AdBonusTicketsGrantedToday);
     }
 
     [Fact]
-    public async Task ShareAndAdRewardsHaveIndependentDailyLimits()
+    public async Task ShareKeepsItsDailyLimitWhileAdsCanRepeatAtZeroTickets()
     {
         var repository = new FakePlayTicketRepository(
             maximumShareBonusTickets: 1);
@@ -259,9 +261,10 @@ public sealed class PlayTicketFlowTests
         Assert.Equal(ShareTicketGrantStatus.Granted, share.Status);
         Assert.Equal(AdTicketGrantStatus.Granted, ad.Status);
         Assert.Equal(ShareTicketGrantStatus.DailyLimitReached, secondShare.Status);
-        Assert.Equal(AdTicketGrantStatus.DailyLimitReached, secondAd.Status);
+        Assert.Equal(AdTicketGrantStatus.Granted, secondAd.Status);
         Assert.Equal(1, state.ShareBonusTicketsGrantedToday);
-        Assert.Equal(1, state.AdBonusTicketsGrantedToday);
+        Assert.Equal(2, state.AdBonusTicketsGrantedToday);
+        Assert.Equal(1, state.RemainingTickets);
     }
 
     [Fact]
@@ -271,7 +274,7 @@ public sealed class PlayTicketFlowTests
         {
             DailyBaseTickets = 1,
             MaximumShareBonusTickets = 1,
-            MaximumAdBonusTickets = 1,
+            MaximumAdBonusTickets = 0,
         }));
         _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
 

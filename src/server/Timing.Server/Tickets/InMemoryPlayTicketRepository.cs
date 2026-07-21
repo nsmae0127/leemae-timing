@@ -112,7 +112,8 @@ public sealed class InMemoryPlayTicketRepository(IOptions<PlayTicketOptions> opt
                 return Task.FromResult(ToAdGrant(AdTicketGrantStatus.TicketsRemaining, record));
             }
 
-            if (record.AdBonusCount >= options.Value.MaximumAdBonusTickets)
+            if (options.Value.MaximumAdBonusTickets > 0 &&
+                record.AdBonusCount >= options.Value.MaximumAdBonusTickets)
             {
                 return Task.FromResult(ToAdGrant(AdTicketGrantStatus.DailyLimitReached, record));
             }

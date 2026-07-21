@@ -61,9 +61,9 @@ describe("ranking ticket reward actions", () => {
       shareTicketRewardPending: false,
     })).toEqual({
       visible: false,
-      showShare: false,
-      showAd: false,
-      showExhausted: false,
+      shareAvailable: false,
+      adAvailable: false,
+      hasAvailableReward: false,
     });
   });
 
@@ -75,35 +75,35 @@ describe("ranking ticket reward actions", () => {
       shareTicketRewardPending: false,
     })).toMatchObject({
       visible: true,
-      showShare: true,
-      showAd: false,
-      showExhausted: false,
+      shareAvailable: true,
+      adAvailable: false,
+      hasAvailableReward: true,
     });
   });
 
-  it("shows only the ad when both fresh reward routes are available", () => {
+  it("keeps both reward choices available in the picker", () => {
     expect(resolveRankingTicketRewardActions({
       remainingTickets: 0,
       canClaimShareTicket: true,
       canClaimAdTicket: true,
       shareTicketRewardPending: false,
     })).toMatchObject({
-      showShare: false,
-      showAd: true,
-      showExhausted: false,
+      shareAvailable: true,
+      adAvailable: true,
+      hasAvailableReward: true,
     });
   });
 
-  it("prioritizes a persisted verified share claim over a fresh ad", () => {
+  it("keeps a persisted verified share claim recoverable next to the ad", () => {
     expect(resolveRankingTicketRewardActions({
       remainingTickets: 0,
       canClaimShareTicket: true,
       canClaimAdTicket: true,
       shareTicketRewardPending: true,
     })).toMatchObject({
-      showShare: true,
-      showAd: false,
-      showExhausted: false,
+      shareAvailable: true,
+      adAvailable: true,
+      hasAvailableReward: true,
     });
   });
 
@@ -114,13 +114,13 @@ describe("ranking ticket reward actions", () => {
       canClaimAdTicket: true,
       shareTicketRewardPending: false,
     })).toMatchObject({
-      showShare: false,
-      showAd: true,
-      showExhausted: false,
+      shareAvailable: false,
+      adAvailable: true,
+      hasAvailableReward: true,
     });
   });
 
-  it("shows an exhausted state when no reward route remains", () => {
+  it("reports when neither picker route is currently available", () => {
     expect(resolveRankingTicketRewardActions({
       remainingTickets: 0,
       canClaimShareTicket: false,
@@ -128,9 +128,9 @@ describe("ranking ticket reward actions", () => {
       shareTicketRewardPending: false,
     })).toMatchObject({
       visible: true,
-      showShare: false,
-      showAd: false,
-      showExhausted: true,
+      shareAvailable: false,
+      adAvailable: false,
+      hasAvailableReward: false,
     });
   });
 });

@@ -1426,7 +1426,7 @@ public sealed class WebSocketSessionTests
     }
 
     [Fact]
-    public async Task RewardedAdClaimAllowsOneIndependentRankedTicketPerDay()
+    public async Task RewardedAdClaimCanRepeatAfterEachGrantedTicketIsConsumed()
     {
         const string dayId = "20260719";
         const string firstClaimId = "0123456789abcdef0123456789abcdef";
@@ -1490,14 +1490,15 @@ public sealed class WebSocketSessionTests
         await SendAsync(socket, new ProtocolEnvelope<ClaimAdRewardPayload>
         {
             Type = MessageTypes.ClaimAdReward,
-            RequestId = "ad-reward-limit",
+            RequestId = "ad-reward-repeat",
             SentAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
             Payload = CreateAdRewardClaim(dayId, secondClaimId),
         });
-        var dailyLimit = await ReceiveAsync<ErrorPayload>(socket);
-        Assert.Equal(ProtocolErrorCodes.AdBonusLimitReached, dailyLimit.Payload?.Code);
+        var secondReward = await ReceiveAsync<AdRewardGrantedPayload>(socket);
+        Assert.Equal(1, secondReward.Payload?.RemainingTickets);
+        Assert.Equal(2, secondReward.Payload?.AdBonusTicketsGrantedToday);
         Assert.Equal(
-            ["granted", "idempotent", "DailyLimitReached"],
+            ["granted", "idempotent", "granted"],
             analytics.AdRewardClaims.Select(claim => claim.Status).ToArray());
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);

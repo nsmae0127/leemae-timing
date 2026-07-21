@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  AD_TICKET_DAILY_LIMIT,
   canClaimAdTicketReward,
   canClaimShareTicketReward,
   RANKING_TICKET_TOAST_LABEL,
@@ -52,32 +51,27 @@ describe("share ticket reward eligibility", () => {
 });
 
 describe("rewarded-ad ticket eligibility", () => {
-  it("allows one independently limited claim only at zero tickets", () => {
-    expect(AD_TICKET_DAILY_LIMIT).toBe(1);
+  it("allows verified claims whenever the ticket count is zero", () => {
     expect(canClaimAdTicketReward({
       rewardEnabled: true,
       remainingTickets: 0,
-      adBonusTicketsGrantedToday: 0,
     })).toBe(true);
 
     expect(canClaimAdTicketReward({
       rewardEnabled: true,
       remainingTickets: 1,
-      adBonusTicketsGrantedToday: 0,
     })).toBe(false);
   });
 
-  it("blocks disabled rewards and a second ad claim", () => {
+  it("does not impose a client-side daily count limit", () => {
     expect(canClaimAdTicketReward({
       rewardEnabled: false,
       remainingTickets: 0,
-      adBonusTicketsGrantedToday: 0,
     })).toBe(false);
 
     expect(canClaimAdTicketReward({
       rewardEnabled: true,
       remainingTickets: 0,
-      adBonusTicketsGrantedToday: 1,
-    })).toBe(false);
+    })).toBe(true);
   });
 });

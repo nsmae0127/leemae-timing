@@ -10,7 +10,8 @@ public sealed class PlayTicketOptions
 
     public int MaximumShareBonusTickets { get; set; } = 5;
 
-    public int MaximumAdBonusTickets { get; set; } = 1;
+    // Zero means that verified rewarded-ad grants have no daily count limit.
+    public int MaximumAdBonusTickets { get; set; }
 
     public int RetentionDays { get; set; } = 2;
 }

@@ -32,7 +32,7 @@ public sealed class RedisPlayTicketRepositoryIntegrationTests
                 KeyPrefix = $"timing:test:{Guid.NewGuid():N}:tickets:v2",
                 DailyBaseTickets = 1,
                 MaximumShareBonusTickets = 5,
-                MaximumAdBonusTickets = 1,
+                MaximumAdBonusTickets = 0,
                 RetentionDays = 2,
             });
             const string userId = "redis-player";
@@ -90,9 +90,16 @@ public sealed class RedisPlayTicketRepositoryIntegrationTests
             var secondAd = await restartedRepository.GrantAdBonusAsync(
                 userId,
                 dayId,
-                "ad-operation-after-limit",
+                "ad-operation-repeat",
                 CancellationToken.None);
-            Assert.Equal(AdTicketGrantStatus.DailyLimitReached, secondAd.Status);
+            Assert.Equal(AdTicketGrantStatus.Granted, secondAd.Status);
+            Assert.Equal(1, secondAd.RemainingTickets);
+            Assert.Equal(2, secondAd.AdBonusTicketsGrantedToday);
+
+            _ = await restartedRepository.ConsumeAsync(
+                userId,
+                dayId,
+                CancellationToken.None);
 
             var share = await restartedRepository.GrantShareBonusAsync(
                 userId,
@@ -162,7 +169,7 @@ public sealed class RedisPlayTicketRepositoryIntegrationTests
             var legacyShareReceiptKey =
                 $"{options.Value.KeyPrefix}:{userHashTag}:{dayId}:share-receipt:{Hash(legacyShareReceiptId)}";
 
-            Assert.Equal(1, (int)await database.StringGetAsync(adCountKey));
+            Assert.Equal(2, (int)await database.StringGetAsync(adCountKey));
             Assert.Equal(5, (int)await database.StringGetAsync(shareCountKey));
             Assert.Equal(5, (int)await database.StringGetAsync(shareReceiptKey));
             Assert.True(await database.KeyExistsAsync(adReceiptKey));
