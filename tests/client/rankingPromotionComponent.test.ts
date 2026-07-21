@@ -45,11 +45,16 @@ describe("ranking promotion UI", () => {
     }));
 
     expect(markup).toContain("데일리 랭킹전");
-    expect(markup).toContain('pointer-events-none absolute left-4 top-3');
+    expect(markup).toContain('h-[94px]');
+    expect(markup).toContain('min-[380px]:h-[102px]');
+    expect(markup).toContain('pointer-events-none absolute -top-2 left-4');
+    expect(markup).toContain('-rotate-[12deg]');
     expect(markup).toContain('<span class="sr-only">토스 포인트 10P</span>');
     expect(markup).not.toContain('aria-label="토스 포인트 10P"');
     expect(markup).toContain(">P</span>");
     expect(markup).toContain(">10</span>");
+    expect(markup).not.toContain(">+</span>");
+    expect(markup).not.toContain('class="min-w-0 pt-8"');
     expect(markup).not.toContain("첫 완료 시");
     expect(markup).not.toContain("🎁");
     expect(markup.match(/<button/g)).toHaveLength(2);
