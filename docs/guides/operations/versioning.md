@@ -41,16 +41,15 @@ validates the deployable client version without requiring parent directories.
 
 ## QA candidate
 
-- Candidate version: `1.1.3-qa.5`
+- Candidate version: `1.1.3-qa.6`
 - Channel: Vercel and Apps in Toss QA only
-- Candidate source commit: `db63d65`
+- Candidate source commit: pending release-preparation commit
 - QA server: `20260721T015349Z-144b8f4774b7-clean`
-- Vercel deployment: `dpl_5HbB24Sc67WDZ59AVWuw5s7xQhEk`
+- Vercel deployment: pending
 - QA URL: `https://client-five-sepia-27.vercel.app`
-- QA `.ait` deployment ID: `019f82d1-4d5f-705e-95c2-dec0396e6990`
-- QA `.ait` SHA-256:
-  `0ff21e648ceeaaef20c1842a9aaea197951ebb25e2374c13d4d8c402d0aa6644`
-- QA verified: 2026-07-21 12:58 KST
+- QA `.ait` deployment ID: pending
+- QA `.ait` SHA-256: pending
+- QA verified: pending
 - Production compatibility server:
   `20260721T014144Z-b79718dec6e0-clean`
 - Server source commit: `b79718d`
@@ -63,15 +62,14 @@ two-recipient requests remain valid. It also preserves the active 2026-07-21
 daily target and activates whole-second daily targets only at the 2026-07-22
 Korean date boundary.
 
-The QA server remains on the compatible `qa.1` release because `qa.5` changes
-only client presentation. The aliased Vercel build connected to that server and
-reported `QA v1.1.3-qa.5`. Its initial eligible render kept the ranking card at
-102px beside the 102.1px stage baseline, displayed only the diagonal `P 10`
-sticker, and preserved 8.6px of clearance above the title with no overlap or
-document overflow. OpenDesign covered the fixed 94px/102px card at 320px,
-360px, and 390px. The previously verified final-ticket scheduled `STARTING`
-guard remains unchanged and covered by the full 189-test client suite. The QA
-`.ait` contains the test promotion profile and is not a production artifact.
+The QA server remains on the compatible `qa.1` release because `qa.6` changes
+only client presentation. This candidate removes the gift/10P secondary action
+from the ranking start button and removes promotion-delivery status cards from
+both RESULT and safe shell screens while retaining the background claim,
+duplicate protection, and scheduled retry paths. The diagonal `P 10` label on
+the home ranking card remains unchanged. OpenDesign verified a single fixed
+primary action and no residual status-card spacing. The Apps in Toss QA artifact
+uses the test promotion profile and is not a production artifact.
 
 The `1.1.2` release promotes the verified `qa.3` behavior. It keeps
 the successful grant confirmation on the matching
