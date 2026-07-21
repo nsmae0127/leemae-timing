@@ -43,14 +43,14 @@ validates the deployable client version without requiring parent directories.
 
 - Candidate version: `1.1.3-qa.2`
 - Channel: Vercel and Apps in Toss QA only
-- Candidate source commit: pending client race-fix commit
+- Candidate source commit: `b307abc`
 - QA server: `20260721T015349Z-144b8f4774b7-clean`
-- Vercel deployment: `dpl_4E5d9mDdV2KapPPwcsFKmEeryULP`
+- Vercel deployment: `dpl_9hTyWaFQvrRbf7hmY13Cz8xXicqf`
 - QA URL: `https://client-five-sepia-27.vercel.app`
-- QA `.ait` deployment ID: `019f8263-4f98-71b0-bea4-c075e353ee30`
+- QA `.ait` deployment ID: `019f827d-972c-7b1b-aedb-b6627378dcaf`
 - QA `.ait` SHA-256:
-  `61382ee82ad1f92d333d0b7369b8045c1d9c1acc347507aa5c4112a5db309912`
-- QA verified: 2026-07-21 10:59 KST
+  `41a065c5e3e206eeeab88bc7ac09ba4c6d50cd0d99d110be2b80dfd85fef431f`
+- QA verified: 2026-07-21 11:35 KST
 - Production compatibility server:
   `20260721T014144Z-b79718dec6e0-clean`
 - Server source commit: `b79718d`
@@ -63,12 +63,13 @@ two-recipient requests remain valid. It also preserves the active 2026-07-21
 daily target and activates whole-second daily targets only at the 2026-07-22
 Korean date boundary.
 
-The QA server backup, isolated candidate, public WebSocket round, and production
-unchanged guard passed. The aliased Vercel build then passed its server
-connection, promotion detail interaction, current 7.750-second legacy target,
-next-day 8-second preview, and 320/360/390 px overflow checks with no browser
-warning or error logs. The QA `.ait` contains the test promotion profile and is
-not a production release artifact.
+The QA server remains on the compatible `qa.1` release because `qa.2` changes
+only the client state guard. The aliased Vercel build connected to that server,
+reported `QA v1.1.3-qa.2`, and was exercised from five tickets down to zero.
+During the final ticket's scheduled `STARTING` window it showed only the disabled
+start-wait CTA; share/ad rewards remained hidden until the completed RESULT,
+where the share CTA appeared normally. The QA `.ait` contains the test promotion
+profile and is not a production release artifact.
 
 The `1.1.2` release promotes the verified `qa.3` behavior. It keeps
 the successful grant confirmation on the matching
