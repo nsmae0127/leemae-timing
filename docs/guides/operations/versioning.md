@@ -12,7 +12,7 @@ validates the deployable client version without requiring parent directories.
 - Apps in Toss deployment ID: `019f7e16-20ca-7a05-b835-16dd4f21cf9c`
 - Client artifact SHA-256:
   `3f9bd0cfcf7207263c7c804c0c41395114efbda9a0ccfb2d75faccdaa26cce39`
-- Production server release: `20260719T160004Z-2b0964046e01-clean`
+- Production server release: `20260721T014144Z-b79718dec6e0-clean`
 - Released: 2026-07-20 17:54 KST
 - Ranking promotion: approved and started
 
@@ -39,6 +39,22 @@ validates the deployable client version without requiring parent directories.
   `3f9bd0cfcf7207263c7c804c0c41395114efbda9a0ccfb2d75faccdaa26cce39`
 - Production review artifact generated: 2026-07-20 14:53:33 KST
 
+## QA candidate
+
+- Candidate version: `1.1.3-qa.1`
+- Channel: Vercel and Apps in Toss QA only
+- Production compatibility server:
+  `20260721T014144Z-b79718dec6e0-clean`
+- Server source commit: `b79718d`
+- Production compatibility cutover: 2026-07-21 10:42 KST
+- Apps in Toss production client: unchanged at `1.1.2`
+
+The compatibility server accepts one through five verified contacts-share
+recipients in one atomic claim, so the released 1.1.2 client's one- or
+two-recipient requests remain valid. It also preserves the active 2026-07-21
+daily target and activates whole-second daily targets only at the 2026-07-22
+Korean date boundary.
+
 The `1.1.2` release promotes the verified `qa.3` behavior. It keeps
 the successful grant confirmation on the matching
 RESULT screen only. Its persisted grant marker still prevents duplicate
@@ -51,12 +67,12 @@ account-wide duplicate protection. It also replaces the ticket-button toast's
 repeated count with the stable label `데일리 랭킹전 티켓`. Its Apps in Toss QR
 promotion grant test passed; `qa.3` is the follow-up visibility fix.
 
-This release gives the rewarded ad a single primary CTA when ranking tickets
+The released 1.1.2 client gives the rewarded ad a single primary CTA when ranking tickets
 first reach zero, then reveals the contacts-share reward only after the ad
 ticket is consumed, or immediately when the native ad cannot be loaded or
-shown. A verified contacts-share session can grant one ticket per recipient,
-up to two share tickets per authenticated user and Korean day, in one atomic
-and idempotent server claim.
+shown. That client can batch up to two recipients. The compatibility server
+now accepts up to five recipients per authenticated user and Korean day for
+the 1.1.3 client while preserving the smaller released-client requests.
 
 The ranking screen now uses the clearer `실시간 랭킹` title, moves the daily
 point policy into a help button next to refresh, and compresses tomorrow's
@@ -66,10 +82,12 @@ control and its existing behavior are intentionally unchanged.
 The isolated QA server candidate and public WebSocket smoke passed before the
 Vercel cutover. Vercel then passed server connection, the final-ticket result
 CTA, ranking point-sheet interaction, 320/360 px layout checks, and a
-warning/error console-log check. The production server contract was already
-compatible, so this update required no server cutover. After release, public
-readiness remained healthy and the public/private WebSocket origins returned
-`101` while an untrusted origin returned `403`.
+warning/error console-log check. Contrary to the original release note, the
+live server still accepted exactly one contacts-share ticket while the 1.1.2
+client could batch two. The resulting rejected claims were corrected by the
+2026-07-21 compatibility cutover above. Public readiness, mTLS dependencies,
+the share/ad flags, both trusted WebSocket origins, and untrusted-origin
+rejection passed after that cutover.
 
 ## Previous release
 

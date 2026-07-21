@@ -204,8 +204,8 @@ describe("server message runtime validation", () => {
     })).toBeUndefined();
   });
 
-  it("validates a one- or two-ticket batched share reward response", () => {
-    for (const ticketsGranted of [1, 2]) {
+  it("validates a one- through five-ticket batched share reward response", () => {
+    for (const ticketsGranted of [1, 2, 3, 4, 5]) {
       expect(parseServerMessageEnvelope({
         type: "shareRewardGranted",
         requestId: `share-reward-${ticketsGranted}`,
@@ -219,7 +219,7 @@ describe("server message runtime validation", () => {
       })?.type).toBe("shareRewardGranted");
     }
 
-    for (const ticketsGranted of [0, 3]) {
+    for (const ticketsGranted of [0, 6]) {
       expect(parseServerMessageEnvelope({
         type: "shareRewardGranted",
         requestId: `share-reward-invalid-${ticketsGranted}`,

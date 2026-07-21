@@ -52,7 +52,7 @@ export function RankingTicketRewardActions({
           disabled={shareTicketClaiming || adTicketClaiming}
           onClick={onClaimShareTicket}
           aria-label={`친구 한 명당 랭킹전 티켓 1장 받기, 오늘 ${shareRewardsRemaining}장 남음`}
-          className="clay-button-blue cursor-pointer flex min-h-11 items-center justify-center gap-2 disabled:pointer-events-none disabled:opacity-60"
+          className="clay-button-blue flex min-h-11 cursor-pointer items-center justify-center gap-1.5 px-2.5 [font-size:clamp(0.9rem,4.5vw,1.15rem)] disabled:pointer-events-none disabled:opacity-60 min-[360px]:gap-2 min-[360px]:px-4"
         >
           <span>
             {shareTicketClaiming
@@ -61,7 +61,7 @@ export function RankingTicketRewardActions({
               ? "공유 보상 티켓 받기"
               : "공유하고 티켓 받기"}
           </span>
-          <span className="flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-xs font-bold">
+          <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 text-[11px] font-bold min-[360px]:px-2 min-[360px]:text-xs">
             <span>🎟️</span>
             <span>남은 {shareRewardsRemaining}장</span>
           </span>
@@ -80,7 +80,7 @@ export function RankingTicketRewardActions({
           }
           onClick={onClaimAdTicket}
           aria-label="보상형 광고를 보고 랭킹전 티켓 1장 받기"
-          className="clay-button-blue cursor-pointer flex min-h-11 items-center justify-center gap-2 disabled:pointer-events-none disabled:opacity-60"
+          className="clay-button-blue flex min-h-11 cursor-pointer items-center justify-center gap-1.5 px-2.5 [font-size:clamp(0.9rem,4.5vw,1.15rem)] disabled:pointer-events-none disabled:opacity-60 min-[360px]:gap-2 min-[360px]:px-4"
         >
           <span>
             {adTicketClaiming
@@ -93,7 +93,7 @@ export function RankingTicketRewardActions({
               ? "광고 다시 불러오기"
               : "광고 보고 티켓 받기"}
           </span>
-          <span className="flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-xs font-bold">
+          <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 text-[11px] font-bold min-[360px]:px-2 min-[360px]:text-xs">
             <span>🎟️</span>
             <span>+1</span>
           </span>

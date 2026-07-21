@@ -92,8 +92,9 @@ recipients can open the game. The ticket reward uses a separate path:
 - Toss 5.223.0 or newer is required and older versions are rejected before the
   bridge is opened;
 - each valid `sendViral` event with amount `1` and unit `랭킹 티켓` counts one
-  recipient, up to the user's remaining two-ticket Korean-day allowance; one
-  native session batches one or two recipients into a single claim;
+  recipient, up to the user's remaining five-ticket Korean-day allowance; one
+  native session batches the first one through five eligible recipients into a
+  single claim and caps any later callbacks before the server request;
 - the first verified event receives a random claim ID. The latest verified
   recipient count is saved locally under the authenticated user ID and
   authoritative server day until the server acknowledges the claim, so a
@@ -102,6 +103,11 @@ recipients can open the game. The ticket reward uses a separate path:
 - the native `close` summary can recover a missing `sendViral` callback, while
   a timeout or bridge error still settles any callbacks already verified; the
   SDK cleanup function runs exactly once after the batch resolves or fails;
+- the SDK accepts only `moduleId` and does not expose an app-controlled
+  per-launch cap or close command. The app therefore cannot suppress a native
+  reward toast for a sixth recipient while the same contacts screen remains
+  open; the server and local claim still ignore every amount above the five-
+  ticket daily allowance;
 - invalid or temporarily incompatible server responses retain that pending
   claim for recovery; success, same-claim acknowledgement, or the confirmed
   daily limit clears it;
@@ -112,7 +118,7 @@ The official event does not contain a signature, receipt ID, or server callback
 ID. The generated claim ID and `contacts-viral:*` compatibility token are
 therefore not cryptographic proof of sharing. The production server
 limits the accepted client event to a Toss-authenticated user with zero tickets,
-one fixed ticket per recipient, at most two tickets per Korean day, and an
+one fixed ticket per recipient, at most five tickets per Korean day, and an
 atomic idempotent grant. Do not use this trust model for cash or transferable
 value.
 

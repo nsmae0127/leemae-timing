@@ -10,10 +10,13 @@ export type RankingPromotionDisplayStatus =
   | "available"
   | RankingPromotionClaimStatus;
 
-interface RankingPromotionBannerProps {
+interface RankingPromotionStartActionProps {
   amount: number;
+  disabled: boolean;
   isDetailsOpen: boolean;
+  label: string;
   onOpenDetails: () => void;
+  onStart: () => void;
 }
 
 interface RankingPromotionSheetProps {
@@ -44,41 +47,43 @@ export function shouldPersistRankingPromotionStatus(
     status === "misconfigured";
 }
 
-export function RankingPromotionBanner({
+export function RankingPromotionStartAction({
   amount,
+  disabled,
   isDetailsOpen,
+  label,
   onOpenDetails,
-}: RankingPromotionBannerProps) {
+  onStart,
+}: RankingPromotionStartActionProps) {
   return (
-    <aside
-      className="mb-2 grid min-h-[4.25rem] grid-cols-[1.75rem_minmax(0,1fr)_3rem] items-center gap-2 rounded-[1.05rem] border border-cyan-300/25 bg-cyan-300/[0.07] px-3 py-2 text-left"
-      aria-label="토스 포인트 프로모션 안내"
+    <div
+      className={`clay-button-blue flex items-stretch overflow-hidden p-0 ${
+        disabled ? "opacity-60" : ""
+      }`}
+      role="group"
+      aria-label="랭킹전 시작 및 토스 포인트 프로모션"
     >
-      <span
-        className="flex h-7 w-7 items-center justify-center rounded-lg bg-cyan-300/10 text-sm"
-        aria-hidden="true"
+      <motion.button
+        whileTap={disabled ? undefined : { scale: 0.98 }}
+        type="button"
+        onClick={onStart}
+        disabled={disabled}
+        className="min-h-[4rem] min-w-0 flex-1 cursor-pointer px-3 text-[clamp(1rem,4.8vw,1.15rem)] font-extrabold disabled:pointer-events-none"
       >
-        🎁
-      </span>
-      <span className="min-w-0">
-        <strong className="block break-keep text-xs font-extrabold leading-relaxed text-white min-[380px]:text-[13px]">
-          첫 랭킹전 완료 시 토스 포인트 {amount}P
-        </strong>
-        <span className="mt-0.5 block break-keep text-[11px] font-semibold leading-snug text-slate-400">
-          기간 중 1회 · 완료 즉시 지급
-        </span>
-      </span>
+        {label}
+      </motion.button>
       <button
         type="button"
         onClick={onOpenDetails}
-        aria-label={`토스 포인트 ${amount}P 프로모션 상세 안내 열기`}
+        aria-label={`첫 랭킹전 완료 시 토스 포인트 ${amount}P 프로모션 상세 안내 열기`}
         aria-haspopup="dialog"
         aria-expanded={isDetailsOpen}
-        className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[11px] font-extrabold text-cyan-300 underline decoration-cyan-300/60 underline-offset-4 transition active:scale-95"
+        className="my-2.5 mr-2.5 flex min-h-11 shrink-0 items-center gap-1 rounded-xl border border-white/20 bg-white/15 px-2.5 text-xs font-black text-white transition active:scale-95 min-[360px]:px-3"
       >
-        자세히
+        <span aria-hidden="true">🎁</span>
+        <span>{amount}P</span>
       </button>
-    </aside>
+    </div>
   );
 }
 

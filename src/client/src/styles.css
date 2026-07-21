@@ -310,12 +310,6 @@ button:disabled {
   justify-content: center;
 }
 
-.clay-stopwatch-outer-compact {
-  width: 13.5rem;
-  height: 13.5rem;
-  margin-bottom: 0.5rem;
-}
-
 .stopwatch-crown {
   position: absolute;
   top: -0.85rem;

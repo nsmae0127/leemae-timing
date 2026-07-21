@@ -90,6 +90,8 @@ export type RankingPromotionUiStatus =
   | "available"
   | RankingPromotionClaimStatus;
 
+const SHARE_POST_CLOSE_CLICK_GUARD_MS = 750;
+
 export interface TimingGameModel {
   gameState: GameState;
   connected: boolean;
@@ -116,6 +118,8 @@ export interface TimingGameModel {
   canClaimShareTicket: boolean;
   shareTicketClaiming: boolean;
   shareTicketRewardPending: boolean;
+  nativeShareOpen: boolean;
+  shareInteractionLocked: boolean;
   claimAdTicket: () => Promise<void>;
   canClaimAdTicket: boolean;
   adTicketClaiming: boolean;
@@ -178,6 +182,10 @@ export function useTimingGame(): TimingGameModel {
   const rewardActionInFlightRef = useRef<"share" | "ad" | undefined>(undefined);
   const shareClaimInFlightRef = useRef(false);
   const shareRewardAbortControllerRef = useRef<AbortController | undefined>(undefined);
+  const nativeShareOpenRef = useRef(false);
+  const shareInteractionLockedRef = useRef(false);
+  const shareInteractionBlockedUntilRef = useRef(0);
+  const shareInteractionGuardTimeoutRef = useRef<number | undefined>(undefined);
   const rewardedAdControllerRef = useRef<RankingTicketRewardedAdController | undefined>(undefined);
   const pendingAdRewardClaimRef = useRef<ClaimAdRewardPayload | undefined>(undefined);
   const adClaimInFlightRef = useRef(false);
@@ -217,6 +225,8 @@ export function useTimingGame(): TimingGameModel {
   const [fallbackShareBonusCount, setFallbackShareBonusCount] = useState(0);
   const [shareTicketClaiming, setShareTicketClaiming] = useState(false);
   const [shareTicketRewardPending, setShareTicketRewardPending] = useState(false);
+  const [nativeShareOpen, setNativeShareOpen] = useState(false);
+  const [shareInteractionLocked, setShareInteractionLocked] = useState(false);
   const [adTicketClaiming, setAdTicketClaiming] = useState(false);
   const [adTicketStatus, setAdTicketStatus] = useState<RewardedAdStatus>("disabled");
   const [adTicketRewardPending, setAdTicketRewardPending] = useState(false);
@@ -240,6 +250,61 @@ export function useTimingGame(): TimingGameModel {
   }, [tickets, leaderboard, equippedTitle, points, fallbackShareBonusCount]);
 
   const bootstrap = serverBootstrap ?? fallbackBootstrap;
+
+  const scheduleShareInteractionUnlock = useCallback(() => {
+    window.clearTimeout(shareInteractionGuardTimeoutRef.current);
+    shareInteractionGuardTimeoutRef.current = undefined;
+
+    if (nativeShareOpenRef.current || shareClaimInFlightRef.current) {
+      shareInteractionLockedRef.current = true;
+      setShareInteractionLocked(true);
+      return;
+    }
+
+    const remainingGuardMs = shareInteractionBlockedUntilRef.current - Date.now();
+    if (remainingGuardMs <= 0) {
+      shareInteractionLockedRef.current = false;
+      setShareInteractionLocked(false);
+      return;
+    }
+
+    shareInteractionLockedRef.current = true;
+    setShareInteractionLocked(true);
+    shareInteractionGuardTimeoutRef.current = window.setTimeout(() => {
+      shareInteractionGuardTimeoutRef.current = undefined;
+      if (nativeShareOpenRef.current || shareClaimInFlightRef.current) return;
+      if (Date.now() < shareInteractionBlockedUntilRef.current) return;
+      shareInteractionLockedRef.current = false;
+      setShareInteractionLocked(false);
+    }, Math.ceil(remainingGuardMs) + 16);
+  }, []);
+
+  const handleNativeShareOpenChange = useCallback((isOpen: boolean) => {
+    nativeShareOpenRef.current = isOpen;
+    setNativeShareOpen(isOpen);
+
+    if (isOpen) {
+      window.clearTimeout(shareInteractionGuardTimeoutRef.current);
+      shareInteractionGuardTimeoutRef.current = undefined;
+      shareInteractionBlockedUntilRef.current = Number.POSITIVE_INFINITY;
+      shareInteractionLockedRef.current = true;
+      setShareInteractionLocked(true);
+      return;
+    }
+
+    shareInteractionBlockedUntilRef.current =
+      Date.now() + SHARE_POST_CLOSE_CLICK_GUARD_MS;
+    scheduleShareInteractionUnlock();
+  }, [scheduleShareInteractionUnlock]);
+
+  const isShareInteractionBlocked = useCallback(() => {
+    return nativeShareOpenRef.current ||
+      shareClaimInFlightRef.current ||
+      rewardActionInFlightRef.current === "share" ||
+      shareInteractionLockedRef.current ||
+      Date.now() < shareInteractionBlockedUntilRef.current;
+  }, []);
+
   const shareRewardAvailable =
     isShareTicketRewardEnabled() &&
     (
@@ -412,6 +477,15 @@ export function useTimingGame(): TimingGameModel {
     const requestPendingStart = () => {
       const pending = pendingStartRef.current;
       if (!pending || startRequestInFlightRef.current || socket.connectionState !== "connected") return;
+      if (isShareInteractionBlocked()) {
+        pendingStartRef.current = undefined;
+        startRequestInFlightRef.current = false;
+        if (gameStateRef.current === "STARTING") {
+          gameStateRef.current = "READY";
+          dispatch("FAILURE");
+        }
+        return;
+      }
       if (document.visibilityState !== "visible") {
         failGameplayRequest(undefined, "앱이 화면에 보일 때 게임을 시작해 주세요.");
         return;
@@ -719,6 +793,11 @@ export function useTimingGame(): TimingGameModel {
       unsubscribers.forEach(unsubscribe => unsubscribe());
       shareRewardAbortControllerRef.current?.abort();
       shareRewardAbortControllerRef.current = undefined;
+      window.clearTimeout(shareInteractionGuardTimeoutRef.current);
+      shareInteractionGuardTimeoutRef.current = undefined;
+      nativeShareOpenRef.current = false;
+      shareInteractionLockedRef.current = false;
+      shareInteractionBlockedUntilRef.current = 0;
       adRewardAbortControllerRef.current?.abort();
       adRewardAbortControllerRef.current = undefined;
       rewardActionInFlightRef.current = undefined;
@@ -732,6 +811,7 @@ export function useTimingGame(): TimingGameModel {
     applyRoundResultProgress,
     applyServerStageProgress,
     commitRankingPromotionOutcome,
+    isShareInteractionBlocked,
     setElapsedMs,
   ]);
 
@@ -842,6 +922,7 @@ export function useTimingGame(): TimingGameModel {
 
   const startRound = useCallback(() => {
     if (gameState !== "READY" && gameState !== "RESULT") return;
+    if (isShareInteractionBlocked()) return;
     if (document.visibilityState !== "visible") {
       setError("앱이 화면에 보일 때 게임을 시작해 주세요.");
       return;
@@ -883,6 +964,13 @@ export function useTimingGame(): TimingGameModel {
     const sendStart = () => {
       const pending = pendingStartRef.current;
       if (!pending || startRequestInFlightRef.current) return;
+      if (isShareInteractionBlocked()) {
+        pendingStartRef.current = undefined;
+        startRequestInFlightRef.current = false;
+        gameStateRef.current = "READY";
+        dispatch("FAILURE");
+        return;
+      }
       startRequestInFlightRef.current = true;
       recordClientTelemetry("round_start_requested", {
         mode: pending.gameMode,
@@ -917,7 +1005,14 @@ export function useTimingGame(): TimingGameModel {
         dispatch("FAILURE");
       }
     });
-  }, [bootstrap.playerState.remainingTickets, connected, gameMode, gameState, selectedStage]);
+  }, [
+    bootstrap.playerState.remainingTickets,
+    connected,
+    gameMode,
+    gameState,
+    isShareInteractionBlocked,
+    selectedStage,
+  ]);
 
   const stopRound = useCallback(() => {
     if (gameState !== "PLAYING" || !activeRound) return;
@@ -993,6 +1088,8 @@ export function useTimingGame(): TimingGameModel {
 
     shareClaimInFlightRef.current = true;
     rewardActionInFlightRef.current = "share";
+    shareInteractionLockedRef.current = true;
+    setShareInteractionLocked(true);
     setShareTicketClaiming(true);
     const shareAbortController = new AbortController();
     shareRewardAbortControllerRef.current = shareAbortController;
@@ -1008,6 +1105,7 @@ export function useTimingGame(): TimingGameModel {
           shareRewardContext,
           remainingShareRewards,
           shareAbortController.signal,
+          handleNativeShareOpenChange,
         );
       setShareTicketRewardPending(true);
       if (connected && socket) {
@@ -1066,6 +1164,7 @@ export function useTimingGame(): TimingGameModel {
       if (rewardActionInFlightRef.current === "share") {
         rewardActionInFlightRef.current = undefined;
       }
+      scheduleShareInteractionUnlock();
       setShareTicketClaiming(false);
     }
   }, [
@@ -1074,6 +1173,8 @@ export function useTimingGame(): TimingGameModel {
     connected,
     shareRewardContext,
     shareRewardAvailable,
+    handleNativeShareOpenChange,
+    scheduleShareInteractionUnlock,
     tickets,
   ]);
 
@@ -1382,6 +1483,8 @@ export function useTimingGame(): TimingGameModel {
     canClaimShareTicket,
     shareTicketClaiming,
     shareTicketRewardPending,
+    nativeShareOpen,
+    shareInteractionLocked,
     claimAdTicket,
     canClaimAdTicket,
     adTicketClaiming,

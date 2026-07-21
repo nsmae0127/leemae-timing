@@ -9,7 +9,7 @@ import { StorySelectScreen } from "./StorySelectScreen";
 import { StopwatchLCD } from "./StopwatchLCD";
 import { RankingPointsSheet } from "./RankingPointsSheet";
 import {
-  RankingPromotionBanner,
+  RankingPromotionStartAction,
   RankingPromotionResultStatus,
   RankingPromotionSheet,
   shouldPersistRankingPromotionStatus,
@@ -19,6 +19,11 @@ import { RankingTicketRewardActions } from "./RankingTicketRewardActions";
 import { NextDailyChallengePreview } from "./NextDailyChallengePreview";
 import { RankingHeader } from "./RankingHeader";
 import { isStoryStageLocked } from "../game/progressionRules";
+import {
+  formatCompactSeconds,
+  formatDailyTargetDuration,
+  formatStoryTargetDuration,
+} from "../game/durationFormat";
 import {
   RANKING_TICKET_TOAST_LABEL,
   SHARE_TICKET_DAILY_LIMIT,
@@ -151,10 +156,12 @@ export function TimingGame() {
   const dailyGimmickStartMs = dailyChallenge?.gimmickStartMs ?? Math.max(0, dailyTargetDurationMs - 3_000);
 
   const targetText = game.gameMode === "story" && currentStage
-    ? `${(currentStage.targetDurationMs / 1000).toFixed(3)}초`
-    : `${(dailyTargetDurationMs / 1000).toFixed(3)}초`;
+    ? formatStoryTargetDuration(currentStage.targetDurationMs)
+    : formatDailyTargetDuration(dailyTargetDurationMs);
   const activeTargetText = game.activeRound
-    ? `${(game.activeRound.targetDurationMs / 1000).toFixed(3)}초`
+    ? game.gameMode === "story"
+      ? formatStoryTargetDuration(game.activeRound.targetDurationMs)
+      : formatDailyTargetDuration(game.activeRound.targetDurationMs)
     : targetText;
   const timerAnimation = getTimerAnimation(game.gimmickType, game.gimmickActive, game.blind);
   const timerTransition = getTimerTransition(game.gimmickType, game.gimmickActive, game.blind);
@@ -166,11 +173,12 @@ export function TimingGame() {
   const currentStageHasGimmick = currentStage?.gimmickType && currentStage.gimmickType !== "None";
   const currentStageGimmickName = getGimmickDisplayName(currentStage?.gimmickType);
   const currentStageGimmickStartText = currentStage
-    ? `${(currentStage.blindStartMs / 1000).toFixed(1)}초`
+    ? formatCompactSeconds(currentStage.blindStartMs)
     : "";
 
   const handlePointerDown = () => {
     activateAudio();
+    if (game.shareInteractionLocked) return;
     if (game.gameMode === "ranking" && (game.bootstrap?.playerState.remainingTickets ?? 0) <= 0) {
       playSound("error");
       return;
@@ -540,18 +548,13 @@ export function TimingGame() {
               className="flex h-full min-h-0 flex-1 flex-col justify-between overflow-y-auto overscroll-contain py-4 min-[380px]:py-6"
             >
               {/* LCD target display & Info Card */}
-              <div className={`flex flex-1 flex-col items-center justify-center text-center ${
-                game.gameMode === "ranking" && showRankingPromotionInvitation
-                  ? "py-1 min-[380px]:py-2"
-                  : "py-4"
-              }`}>
+              <div className="flex flex-1 flex-col items-center justify-center py-4 text-center">
                 <StopwatchLCD
                   targetText="목표"
                   timerText={targetText}
                   subText={game.gameState === "STARTING" ? "시작 신호 대기" : isServerReady ? "준비!" : "연결 확인 중"}
                   isGlow
                   glowColorClass="timer-glow text-white"
-                  compact={game.gameMode === "ranking" && showRankingPromotionInvitation}
                 />
 
                 {game.gameMode === "story" && currentStage ? (
@@ -571,9 +574,7 @@ export function TimingGame() {
                     )}
                   </div>
                 ) : (
-                  <div className={`max-w-xs px-2 ${
-                    showRankingPromotionInvitation ? "mt-4" : "mt-8"
-                  }`}>
+                  <div className="mt-6 max-w-xs px-2 min-[380px]:mt-8">
                     <p className="text-base font-black text-amber-300">
                       🏆 데일리 랭킹전
                     </p>
@@ -582,7 +583,7 @@ export function TimingGame() {
                       {dailyChallenge?.description ?? "마지막 3초 구간에서 숫자가 가려집니다."}
                     </p>
                     <span className={`inline-block mt-3 text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full ${getDailyGimmickBadgeClass(dailyChallenge?.gimmickType)}`}>
-                      {dailyChallenge?.title ?? "블라인드"} : {(dailyGimmickStartMs / 1000).toFixed(1)}초부터 발동
+                      {dailyChallenge?.title ?? "블라인드"} : {formatCompactSeconds(dailyGimmickStartMs)}부터 발동
                     </span>
                     {nextDailyChallenge && (
                       <NextDailyChallengePreview challenge={nextDailyChallenge} />
@@ -593,23 +594,37 @@ export function TimingGame() {
 
               {/* Main Action trigger button */}
               <div>
-                {game.gameMode === "ranking" && showRankingPromotionInvitation && (
-                  <RankingPromotionBanner
+                {game.gameMode === "ranking" && rankingTicketRewardActions ? (
+                  rankingTicketRewardActions
+                ) : game.gameMode === "ranking" && showRankingPromotionInvitation ? (
+                  <RankingPromotionStartAction
                     amount={game.rankingPromotionAmount}
+                    disabled={
+                      game.gameState === "STARTING" ||
+                      !isServerReady ||
+                      game.shareInteractionLocked
+                    }
                     isDetailsOpen={showRankingPromotion}
+                    label={game.gameState === "STARTING"
+                      ? "시작 신호 기다리는 중…"
+                      : !isServerReady
+                      ? "서버 연결 후 시작"
+                      : "게임 시작하기"}
+                    onStart={handlePointerDown}
                     onOpenDetails={() => {
                       playSound("tap");
                       setShowRankingPromotion(true);
                     }}
                   />
-                )}
-                {game.gameMode === "ranking" && rankingTicketRewardActions ? (
-                  rankingTicketRewardActions
                 ) : (
                   <motion.button
                     whileTap={{ scale: 0.96 }}
                     onClick={handlePointerDown}
-                    disabled={game.gameState === "STARTING" || !isServerReady}
+                    disabled={
+                      game.gameState === "STARTING" ||
+                      !isServerReady ||
+                      game.shareInteractionLocked
+                    }
                     className="clay-button-blue cursor-pointer disabled:pointer-events-none"
                   >
                     {game.gameState === "STARTING"

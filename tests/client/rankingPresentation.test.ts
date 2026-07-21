@@ -22,7 +22,7 @@ describe("ranking presentation", () => {
     ));
 
     expect(markup).toContain("내일의 랭킹전");
-    expect(markup).toContain("8.000초 · 흔들림");
+    expect(markup).toContain("8초 · 흔들림");
     expect(markup).toContain("4초부터 화면이 흔들려요.");
     expect(markup).toContain("px-3 py-2");
   });

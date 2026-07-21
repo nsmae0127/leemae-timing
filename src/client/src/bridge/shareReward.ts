@@ -1,7 +1,7 @@
 export const CONTACTS_VIRAL_MINIMUM_TOSS_VERSION = "5.223.0";
 export const CONTACTS_VIRAL_REWARD_AMOUNT = 1;
 export const CONTACTS_VIRAL_REWARD_UNIT = "랭킹 티켓";
-export const CONTACTS_VIRAL_MAX_REWARDS_PER_SESSION = 2;
+export const CONTACTS_VIRAL_MAX_REWARDS_PER_SESSION = 5;
 export const CONTACTS_VIRAL_DEFAULT_TIMEOUT_MS = 120_000;
 
 export type ContactsViralRewardClaim = {
@@ -75,6 +75,7 @@ interface CollectContactsViralRewardOptions {
   isSupported: boolean;
   start: ContactsViralStarter;
   onVerifiedReward?: (claim: ContactsViralRewardClaim) => void;
+  onNativeOpenChange?: (isOpen: boolean) => void;
   signal?: AbortSignal;
   timeoutMs?: number;
 }
@@ -93,6 +94,7 @@ export function collectContactsViralReward({
   isSupported,
   start,
   onVerifiedReward,
+  onNativeOpenChange,
   signal,
   timeoutMs = CONTACTS_VIRAL_DEFAULT_TIMEOUT_MS,
 }: CollectContactsViralRewardOptions): Promise<ContactsViralRewardClaim> {
@@ -148,6 +150,7 @@ export function collectContactsViralReward({
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let verifiedSendCount = 0;
     let persistedRewardCount = 0;
+    let nativeOpen = false;
     const claimId = createClaimId();
 
     const clearTimers = () => {
@@ -171,10 +174,21 @@ export function collectContactsViralReward({
       }
     };
 
+    const updateNativeOpen = (isOpen: boolean) => {
+      if (nativeOpen === isOpen) return;
+      nativeOpen = isOpen;
+      try {
+        onNativeOpenChange?.(isOpen);
+      } catch {
+        // UI lifecycle observation is best-effort and must not affect reward verification.
+      }
+    };
+
     const settleResolve = (claim: ContactsViralRewardClaim) => {
       if (settled) return;
       settled = true;
       persistVerifiedReward(claim);
+      updateNativeOpen(false);
       resolve(claim);
       release();
     };
@@ -182,6 +196,7 @@ export function collectContactsViralReward({
     function settleReject(error: ShareRewardError) {
       if (!settled) {
         settled = true;
+        updateNativeOpen(false);
         reject(error);
       }
       release();
@@ -199,7 +214,11 @@ export function collectContactsViralReward({
     }
 
     function createClaim(rewardCount: number) {
-      return createContactsViralRewardClaim(dayId, claimId, rewardCount);
+      return createContactsViralRewardClaim(
+        dayId,
+        claimId,
+        Math.min(rewardCount, maxRewardCount),
+      );
     }
 
     function persistVerifiedReward(claim: ContactsViralRewardClaim) {
@@ -230,6 +249,7 @@ export function collectContactsViralReward({
     }, resolvedTimeoutMs);
 
     try {
+      updateNativeOpen(true);
       cleanup = start({
         options: { moduleId },
         onEvent: event => {
@@ -246,9 +266,6 @@ export function collectContactsViralReward({
             verifiedSendCount += 1;
             const claim = createClaim(verifiedSendCount);
             persistVerifiedReward(claim);
-            if (verifiedSendCount >= maxRewardCount) {
-              settleResolve(claim);
-            }
             return;
           }
 
@@ -263,7 +280,6 @@ export function collectContactsViralReward({
                 event.data.sentRewardsCount,
                 event.data.sentRewardAmount,
                 event.data.rewardUnit,
-                maxRewardCount,
               ) ||
               event.data.sentRewardsCount < verifiedSendCount
             ) {
@@ -326,11 +342,9 @@ function isExpectedCloseReward(
   sentRewardsCount: number,
   sentRewardAmount: number | undefined,
   rewardUnit: string | undefined,
-  maxRewardCount: number,
 ): boolean {
-  return Number.isInteger(sentRewardsCount) &&
+  return Number.isSafeInteger(sentRewardsCount) &&
     sentRewardsCount > 0 &&
-    sentRewardsCount <= maxRewardCount &&
     sentRewardAmount === sentRewardsCount * CONTACTS_VIRAL_REWARD_AMOUNT &&
     rewardUnit?.trim() === CONTACTS_VIRAL_REWARD_UNIT;
 }

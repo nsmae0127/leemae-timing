@@ -122,7 +122,7 @@ describe("contactsViral pending reward state", () => {
     )],
     ["reward above the daily limit", createStoredRecord(
       { userId: "toss-user-1", dayId: "20260719" },
-      { rewardAmount: 3 },
+      { rewardAmount: 6 },
     )],
   ])("deletes a %s pending record instead of recovering it", (_label, serialized) => {
     const context = { userId: "toss-user-1", dayId: "20260719" };
@@ -150,16 +150,16 @@ describe("contactsViral pending reward state", () => {
     expect(storage.length).toBe(2);
   });
 
-  it("recovers a batched two-ticket claim without changing its idempotency key", () => {
+  it("recovers a batched five-ticket claim without changing its idempotency key", () => {
     const context = { userId: "toss-user-1", dayId: "20260719" };
     storage.setItem(pendingKey(context), createStoredRecord(context, {
-      rewardAmount: 2,
+      rewardAmount: 5,
     }));
 
     expect(readPendingContactsViralRewardClaim(context)).toMatchObject({
       claimId,
       receiptToken: `contacts-viral:${claimId}`,
-      rewardAmount: 2,
+      rewardAmount: 5,
     });
   });
 });

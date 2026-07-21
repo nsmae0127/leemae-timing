@@ -40,10 +40,100 @@ function verifiedSend() {
 }
 
 describe("contactsViral reward lifecycle", () => {
-  it("collects up to two verified sends into one idempotent claim", async () => {
+  it("collects five verified sends into one idempotent claim and waits for native close", async () => {
     const bridge = createBridge();
     const onVerifiedReward = vi.fn();
+    const onNativeOpenChange = vi.fn();
     let settled = false;
+    const reward = collectContactsViralReward({
+      moduleId,
+      dayId,
+      maxRewardCount: 5,
+      isSupported: true,
+      start: bridge.start,
+      onVerifiedReward,
+      onNativeOpenChange,
+    }).finally(() => {
+      settled = true;
+    });
+
+    for (let count = 0; count < 5; count += 1) {
+      bridge.callbacks.onEvent(verifiedSend());
+    }
+    await Promise.resolve();
+
+    expect(settled).toBe(false);
+    expect(onVerifiedReward).toHaveBeenCalledTimes(5);
+    expect(onVerifiedReward.mock.calls[0]?.[0]).toMatchObject({
+      rewardAmount: 1,
+    });
+    expect(bridge.cleanup).not.toHaveBeenCalled();
+    expect(onNativeOpenChange).toHaveBeenCalledTimes(1);
+    expect(onNativeOpenChange).toHaveBeenLastCalledWith(true);
+
+    bridge.callbacks.onEvent({
+      type: "close",
+      data: {
+        closeReason: "clickBackButton",
+        sentRewardsCount: 5,
+        sentRewardAmount: 5,
+        rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
+      },
+    });
+    const claim = await reward;
+
+    expect(claim).toMatchObject({
+      source: "contactsViral",
+      dayId,
+      rewardAmount: 5,
+      rewardUnit: "랭킹 티켓",
+    });
+    expect(claim.claimId).toMatch(/^[0-9a-f]{32}$/);
+    expect(claim.receiptToken).toBe(`contacts-viral:${claim.claimId}`);
+    expect(onVerifiedReward).toHaveBeenCalledTimes(5);
+    expect(onVerifiedReward.mock.calls.map(call => call[0].rewardAmount))
+      .toEqual([1, 2, 3, 4, 5]);
+    expect(new Set(onVerifiedReward.mock.calls.map(call => call[0].claimId)).size)
+      .toBe(1);
+    expect(bridge.cleanup).toHaveBeenCalledTimes(1);
+    expect(onNativeOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("waits for native close when only one daily share reward remains", async () => {
+    const bridge = createBridge();
+    let settled = false;
+    const reward = collectContactsViralReward({
+      moduleId,
+      dayId,
+      maxRewardCount: 1,
+      isSupported: true,
+      start: bridge.start,
+    }).finally(() => {
+      settled = true;
+    });
+
+    bridge.callbacks.onEvent(verifiedSend());
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(bridge.cleanup).not.toHaveBeenCalled();
+
+    bridge.callbacks.onEvent({
+      type: "close",
+      data: {
+        closeReason: "clickBackButton",
+        sentRewardsCount: 1,
+        sentRewardAmount: 1,
+        rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
+      },
+    });
+
+    await expect(reward).resolves.toMatchObject({ rewardAmount: 1 });
+    expect(bridge.cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("caps a native session above the remaining daily allowance before server claim", async () => {
+    const bridge = createBridge();
+    const onVerifiedReward = vi.fn();
     const reward = collectContactsViralReward({
       moduleId,
       dayId,
@@ -51,52 +141,24 @@ describe("contactsViral reward lifecycle", () => {
       isSupported: true,
       start: bridge.start,
       onVerifiedReward,
-    }).finally(() => {
-      settled = true;
     });
 
-    bridge.callbacks.onEvent(verifiedSend());
-    await Promise.resolve();
-
-    expect(settled).toBe(false);
-    expect(onVerifiedReward).toHaveBeenCalledTimes(1);
-    expect(onVerifiedReward.mock.calls[0]?.[0]).toMatchObject({
-      rewardAmount: 1,
+    for (let count = 0; count < 4; count += 1) {
+      bridge.callbacks.onEvent(verifiedSend());
+    }
+    bridge.callbacks.onEvent({
+      type: "close",
+      data: {
+        closeReason: "clickBackButton",
+        sentRewardsCount: 4,
+        sentRewardAmount: 4,
+        rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
+      },
     });
-    expect(bridge.cleanup).not.toHaveBeenCalled();
 
-    bridge.callbacks.onEvent(verifiedSend());
-    const claim = await reward;
-
-    expect(claim).toMatchObject({
-      source: "contactsViral",
-      dayId,
-      rewardAmount: 2,
-      rewardUnit: "랭킹 티켓",
-    });
-    expect(claim.claimId).toMatch(/^[0-9a-f]{32}$/);
-    expect(claim.receiptToken).toBe(`contacts-viral:${claim.claimId}`);
-    expect(onVerifiedReward).toHaveBeenCalledTimes(2);
+    await expect(reward).resolves.toMatchObject({ rewardAmount: 2 });
     expect(onVerifiedReward.mock.calls.map(call => call[0].rewardAmount))
       .toEqual([1, 2]);
-    expect(new Set(onVerifiedReward.mock.calls.map(call => call[0].claimId)).size)
-      .toBe(1);
-    expect(bridge.cleanup).toHaveBeenCalledTimes(1);
-  });
-
-  it("settles after one send when only one daily share reward remains", async () => {
-    const bridge = createBridge();
-    const reward = collectContactsViralReward({
-      moduleId,
-      dayId,
-      maxRewardCount: 1,
-      isSupported: true,
-      start: bridge.start,
-    });
-
-    bridge.callbacks.onEvent(verifiedSend());
-
-    await expect(reward).resolves.toMatchObject({ rewardAmount: 1 });
     expect(bridge.cleanup).toHaveBeenCalledTimes(1);
   });
 
@@ -181,7 +243,7 @@ describe("contactsViral reward lifecycle", () => {
   });
 
   it.each([
-    [3, 3, CONTACTS_VIRAL_REWARD_UNIT],
+    [2.5, 2.5, CONTACTS_VIRAL_REWARD_UNIT],
     [2, 1, CONTACTS_VIRAL_REWARD_UNIT],
     [1, 1, "티켓"],
     [1, undefined, CONTACTS_VIRAL_REWARD_UNIT],
@@ -359,7 +421,7 @@ describe("contactsViral reward lifecycle", () => {
     await expect(collectContactsViralReward({
       moduleId,
       dayId,
-      maxRewardCount: 3,
+      maxRewardCount: 6,
       isSupported: true,
       start: bridge.start,
     })).rejects.toMatchObject({ code: "invalidConfiguration" });

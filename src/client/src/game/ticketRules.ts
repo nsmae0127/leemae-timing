@@ -1,4 +1,4 @@
-export const SHARE_TICKET_DAILY_LIMIT = 2;
+export const SHARE_TICKET_DAILY_LIMIT = 5;
 export const AD_TICKET_DAILY_LIMIT = 1;
 export const RANKING_TICKET_TOAST_LABEL = "데일리 랭킹전 티켓";
 

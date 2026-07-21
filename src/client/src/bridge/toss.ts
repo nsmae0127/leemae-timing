@@ -142,6 +142,7 @@ export async function shareForTicketReward(
   context: ShareRewardRecoveryContext,
   maxRewardCount: number,
   signal?: AbortSignal,
+  onNativeOpenChange?: (isOpen: boolean) => void,
 ): Promise<ShareRewardClaim> {
   if (
     !Number.isInteger(maxRewardCount) ||
@@ -179,20 +180,26 @@ export async function shareForTicketReward(
       start: contactsViral,
       onVerifiedReward: verified =>
         writePendingContactsViralRewardClaim(context, verified, moduleId),
+      onNativeOpenChange,
       signal,
     });
     writePendingContactsViralRewardClaim(context, claim, moduleId);
     return claim;
   }
 
-  await shareRewardMessage(withShareUrl("타이밍에서 내 감각으로 목표 시간을 맞춰보세요."));
-  return {
-    source: "development",
-    dayId: context.dayId,
-    receiptToken: createDevelopmentShareReceipt(),
-    rewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
-    rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
-  };
+  onNativeOpenChange?.(true);
+  try {
+    await shareRewardMessage(withShareUrl("타이밍에서 내 감각으로 목표 시간을 맞춰보세요."));
+    return {
+      source: "development",
+      dayId: context.dayId,
+      receiptToken: createDevelopmentShareReceipt(),
+      rewardAmount: CONTACTS_VIRAL_REWARD_AMOUNT,
+      rewardUnit: CONTACTS_VIRAL_REWARD_UNIT,
+    };
+  } finally {
+    onNativeOpenChange?.(false);
+  }
 }
 
 export function createDevelopmentShareReceipt(): string {

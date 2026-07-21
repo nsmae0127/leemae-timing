@@ -15,8 +15,8 @@ describe("ranking ticket presentation", () => {
 });
 
 describe("share ticket reward eligibility", () => {
-  it("allows up to two rewards only after all tickets are exhausted", () => {
-    expect(SHARE_TICKET_DAILY_LIMIT).toBe(2);
+  it("allows up to five rewards only after all tickets are exhausted", () => {
+    expect(SHARE_TICKET_DAILY_LIMIT).toBe(5);
     expect(canClaimShareTicketReward({
       rewardEnabled: true,
       remainingTickets: 0,
@@ -30,17 +30,17 @@ describe("share ticket reward eligibility", () => {
     })).toBe(false);
   });
 
-  it("allows the second reward but blocks claims at the limit and disabled builds", () => {
+  it("allows the fifth reward but blocks claims at the limit and disabled builds", () => {
     expect(canClaimShareTicketReward({
       rewardEnabled: true,
       remainingTickets: 0,
-      shareBonusTicketsGrantedToday: 1,
+      shareBonusTicketsGrantedToday: 4,
     })).toBe(true);
 
     expect(canClaimShareTicketReward({
       rewardEnabled: true,
       remainingTickets: 0,
-      shareBonusTicketsGrantedToday: 2,
+      shareBonusTicketsGrantedToday: 5,
     })).toBe(false);
 
     expect(canClaimShareTicketReward({

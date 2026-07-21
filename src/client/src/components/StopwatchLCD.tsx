@@ -9,7 +9,6 @@ export interface StopwatchLCDProps {
   glowColorClass?: string;
   timerAnimation?: TargetAndTransition;
   timerTransition?: Transition;
-  compact?: boolean;
 }
 
 export function StopwatchLCD({
@@ -21,14 +20,13 @@ export function StopwatchLCD({
   glowColorClass,
   timerAnimation,
   timerTransition,
-  compact = false,
 }: StopwatchLCDProps) {
-  const digitClassName = `lcd-digits whitespace-nowrap text-[2.125rem] font-black leading-none tracking-normal ${
+  const digitClassName = `lcd-digits max-w-full whitespace-nowrap text-[clamp(1.75rem,9.5vw,2.125rem)] font-black leading-none tracking-normal ${
     isGlitch ? "timer-glitch text-[#cbd5e1]/60" : isGlow ? glowColorClass : "text-white"
   }`;
 
   return (
-    <div className={`clay-stopwatch-outer${compact ? " clay-stopwatch-outer-compact" : ""}`}>
+    <div className="clay-stopwatch-outer">
       <div className="stopwatch-crown" />
       <div className="stopwatch-neck" />
       <div className="stopwatch-ear-left" />
@@ -39,7 +37,7 @@ export function StopwatchLCD({
           <div className="mouth" />
           <div className="eye right-eye"><div className="pupil" /></div>
         </div>
-        <div className="stopwatch-lcd p-6">
+        <div className="stopwatch-lcd px-2 py-4">
           {targetText && (
             <span className="text-[11px] font-black tracking-[0.1em] text-sky-200 uppercase mb-1">
               {targetText}

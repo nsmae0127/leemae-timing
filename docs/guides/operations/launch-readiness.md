@@ -14,7 +14,7 @@ The browser QA endpoint and the Apps in Toss production endpoint are intentional
 Current server services:
 
 - `timing-server-dev.service`: active/enabled at `127.0.0.1:5092`; clean release `20260716T081025Z-cc72df383677-clean`; Redis/Postgres namespaces under `timing:qa:*`.
-- `timing-server-prod.service`: active/enabled at `127.0.0.1:5091`; clean release `20260719T160004Z-2b0964046e01-clean`; readiness dependency `redis+postgres+mtls`; share and rewarded-ad rewards enabled.
+- `timing-server-prod.service`: active/enabled at `127.0.0.1:5091`; clean release `20260721T014144Z-b79718dec6e0-clean`; readiness dependency `redis+postgres+mtls`; share and rewarded-ad rewards enabled.
 - `previous-prod`: `20260719T072132Z-5ceaf1a90e19-clean`.
 
 The console-issued mTLS pair passed certificate/private-key matching, Client

@@ -373,9 +373,9 @@ const serverPayloadValidators: Record<ServerMessageType, PayloadValidator> = {
     isNonNegativeInteger(payload.remainingTickets) &&
     isFiniteInteger(payload.ticketsGranted) &&
     payload.ticketsGranted >= 1 &&
-    payload.ticketsGranted <= 2 &&
+    payload.ticketsGranted <= 5 &&
     isNonNegativeInteger(payload.shareBonusTicketsGrantedToday) &&
-    payload.shareBonusTicketsGrantedToday <= 2,
+    payload.shareBonusTicketsGrantedToday <= 5,
   adRewardGranted: payload => isObject(payload) &&
     isNonEmptyString(payload.dayId) &&
     isNonNegativeInteger(payload.remainingTickets) &&
@@ -518,7 +518,7 @@ function isPlayerStatePayload(payload: unknown): payload is PlayerStatePayload {
     isFiniteInteger(payload.remainingTickets) &&
     isFiniteInteger(payload.dailyBaseTickets) &&
     isNonNegativeInteger(payload.shareBonusTicketsGrantedToday) &&
-    payload.shareBonusTicketsGrantedToday <= 2 &&
+    payload.shareBonusTicketsGrantedToday <= 5 &&
     isOptional(payload.shareRewardEnabled, isBoolean) &&
     isOptional(payload.adBonusTicketsGrantedToday, isNonNegativeInteger) &&
     isOptional(payload.adRewardEnabled, isBoolean) &&

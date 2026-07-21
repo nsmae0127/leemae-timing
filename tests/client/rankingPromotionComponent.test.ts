@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
-  RankingPromotionBanner,
+  RankingPromotionStartAction,
   RankingPromotionResultStatus,
   RankingPromotionSheet,
   shouldPersistRankingPromotionStatus,
@@ -10,16 +10,22 @@ import {
 } from "../../src/client/src/components/RankingPromotion";
 
 describe("ranking promotion UI", () => {
-  it("shows the fixed benefit without making score or rank a condition", () => {
-    const markup = renderToStaticMarkup(createElement(RankingPromotionBanner, {
+  it("keeps the fixed benefit inside one compact start action", () => {
+    const markup = renderToStaticMarkup(createElement(RankingPromotionStartAction, {
       amount: 10,
+      disabled: false,
       isDetailsOpen: false,
+      label: "게임 시작하기",
       onOpenDetails: vi.fn(),
+      onStart: vi.fn(),
     }));
 
-    expect(markup).toContain("첫 랭킹전 완료 시 토스 포인트 10P");
-    expect(markup).toContain("기간 중 1회 · 완료 즉시 지급");
-    expect(markup).toContain("자세히");
+    expect(markup).toContain("게임 시작하기");
+    expect(markup).toContain("🎁");
+    expect(markup).toContain("10P");
+    expect(markup).not.toContain("기간 중 1회 · 완료 즉시 지급");
+    expect(markup).toContain('role="group"');
+    expect(markup.match(/<button/g)).toHaveLength(2);
     expect(markup).toContain('aria-haspopup="dialog"');
     expect(markup).toContain('aria-expanded="false"');
     expect(markup).not.toContain("등 이내");
