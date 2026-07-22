@@ -125,6 +125,30 @@ status card after bootstrap. Its compiled bundle contains only the QA WebSocket
 endpoint and test promotion code. The Apps in Toss QA artifact uses the test
 promotion profile and is not a production artifact.
 
+## Production review candidate
+
+- Candidate version: `1.1.6`
+- Source QA: `1.1.6-qa.1`
+- Candidate source commit: `3fe3ef2`
+- Channel: Apps in Toss production review
+- Active compatible production server: `20260721T050243Z-ccf00cd9cd14-clean`
+- Server update required: no
+- Production `.ait`: `src/client/leemae-timing.ait`
+- Production deployment ID: `019f8763-746f-748d-a2b8-69562fc9d35b`
+- Production artifact SHA-256:
+  `08d4d1833140086a8643773d71f08aa6aa36381e77583b89abd72babab76b91a`
+- Generated: 2026-07-22 10:14:35 KST
+- Apps in Toss release status: ready for review submission
+
+This candidate promotes the exact behavior verified on Vercel as
+`1.1.6-qa.1`: fixed three-decimal daily target presentation and a RESULT to
+pending to PLAYING retry transition without a READY-screen flash. The artifact
+uses Toss authentication, the live WebSocket endpoint, the registered
+contacts-share module, and the live non-test ranking-promotion code. Static
+inspection found no QA endpoint, QA version, test promotion code, development
+token, Vercel credential, certificate, or private-key material. The active
+production server remains compatible, so no server cutover is required.
+
 ## Previous production release (`1.1.5`)
 
 - Candidate version: `1.1.5`

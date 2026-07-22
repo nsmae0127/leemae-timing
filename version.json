@@ -64,18 +64,17 @@
     "status": "supersededBy1.1.4BeforeRelease"
   },
   "releaseCandidate": {
-    "version": "1.1.5",
-    "sourceCommit": "71bfc04b2431dd6f84157de442920542a2fd3768",
-    "sourceQaVersion": "1.1.5-qa.1",
-    "sourceQaCommit": "91707cb60b9fe2dde08297a01a4f9d1bcf02a157",
+    "version": "1.1.6",
+    "sourceCommit": "3fe3ef28a08aca0dc8be9e3fcaf0b418ee10a6e1",
+    "sourceQaVersion": "1.1.6-qa.1",
+    "sourceQaCommit": "69583d2eb04e1a95a186e3ace92413e03a644b6a",
     "productionServerCurrent": "20260721T050243Z-ccf00cd9cd14-clean",
     "productionServerPrepared": "20260721T050243Z-ccf00cd9cd14-clean",
     "serverChangeRequired": false,
-    "deploymentId": "019f84ae-26c3-7239-bb02-1e2d8990c6a1",
-    "artifactSha256": "f965183e1c933473c3cbe859eb36c8ace994b3cce2ebf573336c2b99a887c423",
-    "generatedAt": "2026-07-21T21:37:19+09:00",
-    "status": "released",
-    "releaseConfirmedByUser": true
+    "deploymentId": "019f8763-746f-748d-a2b8-69562fc9d35b",
+    "artifactSha256": "08d4d1833140086a8643773d71f08aa6aa36381e77583b89abd72babab76b91a",
+    "generatedAt": "2026-07-22T10:14:35+09:00",
+    "status": "readyForAppsInTossReview"
   },
   "previousAppsInTossQa": {
     "version": "1.1.2-qa.2",
