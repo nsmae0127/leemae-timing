@@ -6,9 +6,9 @@ import {
 } from "../../src/client/src/game/durationFormat";
 
 describe("target duration presentation", () => {
-  it("shows new daily targets as whole seconds", () => {
-    expect(formatDailyTargetDuration(3_000)).toBe("3초");
-    expect(formatDailyTargetDuration(10_000)).toBe("10초");
+  it("shows daily targets with fixed millisecond precision", () => {
+    expect(formatDailyTargetDuration(3_000)).toBe("3.000초");
+    expect(formatDailyTargetDuration(10_000)).toBe("10.000초");
   });
 
   it("keeps an in-progress legacy daily target exact instead of rounding it", () => {

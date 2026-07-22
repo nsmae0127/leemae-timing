@@ -21,6 +21,7 @@ import type { SoundEffectName } from "../sound/soundEffects";
 interface ResultViewProps {
   result: RoundResultPayload;
   gameMode: "ranking" | "story";
+  retryPending?: boolean;
   selectedStageDetails?: {
     stageId: number;
     stageName: string;
@@ -53,6 +54,7 @@ const acknowledgedTitleUnlocks = new Set<string>();
 export function ResultView({
   result,
   gameMode,
+  retryPending = false,
   selectedStageDetails,
   onRetry,
   onNextStage,
@@ -260,18 +262,23 @@ export function ResultView({
   };
 
   const handleRetry = () => {
+    if (retryPending) return;
     playSoundRef.current?.("navigate");
     onRetry();
   };
 
   const handleNextStage = () => {
+    if (retryPending) return;
     playSoundRef.current?.("navigate");
     onNextStage?.();
   };
 
   return (
     <>
-      <div className="result-scroll flex min-h-0 flex-1 flex-col justify-between overflow-y-auto overscroll-contain py-5 h-full w-full">
+      <div
+        className="result-scroll flex min-h-0 flex-1 flex-col justify-between overflow-y-auto overscroll-contain py-5 h-full w-full"
+        aria-busy={retryPending}
+      >
         {/* Top visual scoreboard */}
         <div className="text-center flex-1 flex flex-col justify-center items-center select-none pt-4">
           {/* Stars animation */}
@@ -409,7 +416,44 @@ export function ResultView({
 
         {/* Footer controls */}
         <div className="mt-auto w-full">
-          {gameMode === "ranking" && rankingTicketRewardActions ? (
+          {retryPending ? (
+            gameMode === "story" && starCount >= 1 && onNextStage ? (
+              <div className="grid w-full grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled
+                  aria-busy="true"
+                  className="clay-button-coral !text-sm flex cursor-wait items-center justify-center gap-2"
+                >
+                  <span
+                    className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-white"
+                    aria-hidden="true"
+                  />
+                  <span role="status" aria-live="polite">재도전 준비 중…</span>
+                </button>
+                <button
+                  type="button"
+                  disabled
+                  className="clay-button-blue !text-base flex items-center justify-center"
+                >
+                  다음 단계
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled
+                aria-busy="true"
+                className="clay-button-coral flex cursor-wait items-center justify-center gap-2"
+              >
+                <span
+                  className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-white"
+                  aria-hidden="true"
+                />
+                <span role="status" aria-live="polite">재도전 준비 중…</span>
+              </button>
+            )
+          ) : gameMode === "ranking" && rankingTicketRewardActions ? (
             rankingTicketRewardActions
           ) : gameMode === "story" && starCount >= 1 && onNextStage ? (
             <div className="grid grid-cols-2 gap-3 w-full">

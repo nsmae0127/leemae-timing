@@ -1,5 +1,5 @@
 import type { DailyChallengePayload } from "../protocol";
-import { formatDailyTargetDuration } from "../game/durationFormat";
+import { formatCompactSeconds } from "../game/durationFormat";
 
 interface NextDailyChallengePreviewProps {
   challenge: DailyChallengePayload;
@@ -17,7 +17,7 @@ export function NextDailyChallengePreview({
             내일의 랭킹전
           </p>
           <p className="text-[11px] font-extrabold text-white">
-            {formatDailyTargetDuration(challenge.targetDurationMs)} · {challenge.title}
+            {formatCompactSeconds(challenge.targetDurationMs)} · {challenge.title}
           </p>
         </div>
         <p className="mt-0.5 text-[10px] leading-snug text-slate-300">

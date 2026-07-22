@@ -21,6 +21,7 @@ export type GameEvent =
   | "CLOSE_RANKING_TO_HOME"
   | "CLOSE_RANKING_TO_STORY_SELECT"
   | "CLOSE_RANKING_TO_RESULT"
+  | "RETRY_START_FAILED"
   | "FAILURE";
 
 export type RankingReturnState = "HOME" | "STORY_SELECT" | "READY" | "RESULT";
@@ -64,6 +65,8 @@ export function transitionGameState(state: GameState, event: GameEvent): GameSta
       return state === "RANKING" ? "STORY_SELECT" : state;
     case "CLOSE_RANKING_TO_RESULT":
       return state === "RANKING" ? "RESULT" : state;
+    case "RETRY_START_FAILED":
+      return state === "STARTING" ? "RESULT" : state;
     case "FAILURE":
       return state === "STARTING" || state === "PLAYING" || state === "CALCULATING" ? "READY" : state;
   }

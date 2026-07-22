@@ -531,7 +531,8 @@ export function TimingGame() {
           )}
           
           {/* READY STATE VIEWPORT */}
-          {(game.gameState === "READY" || game.gameState === "STARTING") && (
+          {(game.gameState === "READY" ||
+            (game.gameState === "STARTING" && !game.retryStarting)) && (
             <motion.div
               key="ready"
               initial={{ opacity: 0, y: 15 }}
@@ -688,7 +689,7 @@ export function TimingGame() {
           )}
 
           {/* RESULT STATE VIEWPORT */}
-          {game.gameState === "RESULT" && game.result && (
+          {(game.gameState === "RESULT" || game.retryStarting) && game.result && (
             <Suspense key="result" fallback={<DeferredViewFallback label="결과 화면을 준비하고 있어요" />}>
               <motion.div
                 initial={{ opacity: 0 }}
@@ -699,6 +700,7 @@ export function TimingGame() {
                 <ResultView
                   result={game.result}
                   gameMode={game.gameMode}
+                  retryPending={game.retryStarting}
                   selectedStageDetails={currentStage || undefined}
                   onRetry={game.retry}
                   onNextStage={nextStageId ? () => game.selectMode("story", nextStageId) : undefined}

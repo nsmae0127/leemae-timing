@@ -1,6 +1,6 @@
 {
-  "version": "1.1.5",
-  "channel": "release",
+  "version": "1.1.6-qa.1",
+  "channel": "qa",
   "releasedBaseline": {
     "version": "1.1.2",
     "appsInTossDeploymentId": "019f7e16-20ca-7a05-b835-16dd4f21cf9c",
@@ -18,14 +18,14 @@
     "releaseId": "20260721T050243Z-ccf00cd9cd14-clean",
     "sourceCommit": "ccf00cd9cd140119038c52e1fe74ce196c84343f",
     "deployedAt": "2026-07-21T14:07:30+09:00",
-    "releasedClientCompatibility": "1.1.4",
+    "releasedClientCompatibility": "1.1.5",
     "status": "active"
   },
   "previousRelease": {
-    "version": "1.1.2",
-    "appsInTossDeploymentId": "019f7e16-20ca-7a05-b835-16dd4f21cf9c",
-    "artifactSha256": "3f9bd0cfcf7207263c7c804c0c41395114efbda9a0ccfb2d75faccdaa26cce39",
-    "releasedAt": "2026-07-20T17:54:00+09:00"
+    "version": "1.1.4",
+    "appsInTossDeploymentId": "019f830f-16d1-71f6-8b98-1813c974302b",
+    "artifactSha256": "a989593a1070563e7bab9bc96fa155cd6ce74fcd049dc92e36c8a64a928fadc3",
+    "releaseConfirmedByUser": true
   },
   "previousQaDeployment": {
     "version": "1.1.4-qa.1",
@@ -73,7 +73,8 @@
     "deploymentId": "019f84ae-26c3-7239-bb02-1e2d8990c6a1",
     "artifactSha256": "f965183e1c933473c3cbe859eb36c8ace994b3cce2ebf573336c2b99a887c423",
     "generatedAt": "2026-07-21T21:37:19+09:00",
-    "status": "readyForAppsInTossReview"
+    "status": "released",
+    "releaseConfirmedByUser": true
   },
   "previousAppsInTossQa": {
     "version": "1.1.2-qa.2",
@@ -87,11 +88,11 @@
     "promotionReview": "approved"
   },
   "releasedArtifact": {
-    "version": "1.1.4",
-    "sourceCommit": "ccf00cd9cd140119038c52e1fe74ce196c84343f",
-    "deploymentId": "019f830f-16d1-71f6-8b98-1813c974302b",
-    "artifactSha256": "a989593a1070563e7bab9bc96fa155cd6ce74fcd049dc92e36c8a64a928fadc3",
-    "generatedAt": "2026-07-21T14:03:57+09:00",
+    "version": "1.1.5",
+    "sourceCommit": "71bfc04b2431dd6f84157de442920542a2fd3768",
+    "deploymentId": "019f84ae-26c3-7239-bb02-1e2d8990c6a1",
+    "artifactSha256": "f965183e1c933473c3cbe859eb36c8ace994b3cce2ebf573336c2b99a887c423",
+    "generatedAt": "2026-07-21T21:37:19+09:00",
     "releaseConfirmedByUser": true,
     "promotionReview": "approved",
     "promotionStatus": "started"
