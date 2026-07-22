@@ -8,27 +8,50 @@ validates the deployable client version without requiring parent directories.
 
 ## Baseline
 
-- Service version: `1.1.4`
-- Apps in Toss deployment ID: `019f830f-16d1-71f6-8b98-1813c974302b`
+- Service version: `1.1.5`
+- Apps in Toss deployment ID: `019f84ae-26c3-7239-bb02-1e2d8990c6a1`
 - Client artifact SHA-256:
-  `a989593a1070563e7bab9bc96fa155cd6ce74fcd049dc92e36c8a64a928fadc3`
+  `f965183e1c933473c3cbe859eb36c8ace994b3cce2ebf573336c2b99a887c423`
 - Production server release: `20260721T050243Z-ccf00cd9cd14-clean`
-- Released: 2026-07-21 (user-confirmed; exact console timestamp not recorded)
+- Released: user-confirmed; exact console timestamp not recorded
 - Ranking promotion: approved and started
 
 ## Current release
 
-- Released version: `1.1.4`
-- Previous release: `1.1.2`
+- Released version: `1.1.5`
+- Previous release: `1.1.4`
 - Channel: Apps in Toss live
-- Released source commit: `ccf00cd`
+- Released source commit: `71bfc04`
 - Production review artifact: `src/client/leemae-timing.ait`
-- Production deployment ID: `019f830f-16d1-71f6-8b98-1813c974302b`
+- Production deployment ID: `019f84ae-26c3-7239-bb02-1e2d8990c6a1`
 - Production review artifact SHA-256:
-  `a989593a1070563e7bab9bc96fa155cd6ce74fcd049dc92e36c8a64a928fadc3`
-- Production review artifact generated: 2026-07-21 14:03:57 KST
+  `f965183e1c933473c3cbe859eb36c8ace994b3cce2ebf573336c2b99a887c423`
+- Production review artifact generated: 2026-07-21 21:37:19 KST
 
 ## QA candidate
+
+- Candidate version: `1.1.6-qa.1`
+- Channel: Vercel QA only
+- Candidate source commit: `69583d2`
+- QA server: `20260721T045222Z-b95409ac8459-clean`
+- Vercel deployment: `dpl_5JeCkw6B625a2yeVW9jPg8jS58kD`
+- QA URL: `https://client-five-sepia-27.vercel.app`
+- Deployed: 2026-07-22 10:02:30 KST
+- Apps in Toss QA artifact: not built or changed
+- OpenDesign project: `timing-retry-transition-20260722`
+
+This Vercel-only candidate displays daily ranking targets with fixed
+millisecond precision, such as `8.000초`. A retry keeps the previous RESULT
+screen and record visible, locks its actions with `재도전 준비 중…`, and moves
+directly to PLAYING at the server-authoritative start time without rendering
+the READY target screen. A failed retry returns to the same result instead of
+READY. OpenDesign verified the fixed-height pending treatment, mobile safe
+areas, reduced motion, and failure recovery. Client tests (192), server tests
+(234), contract tests (7), type checking, the production build, Vercel
+alias/CSP checks, and a browser RESULT/pending/PLAYING smoke test passed. The
+server protocol and QA server deployment are unchanged.
+
+### Previous QA candidate (`1.1.5-qa.1`)
 
 - Candidate version: `1.1.5-qa.1`
 - Channel: Vercel QA only
@@ -37,18 +60,11 @@ validates the deployable client version without requiring parent directories.
 - Vercel deployment: `dpl_E7z6YGd3g5a7uU2381DCFRJL2Bc1`
 - QA URL: `https://client-five-sepia-27.vercel.app`
 - Deployed: 2026-07-21 17:55 KST
-- Apps in Toss QA artifact: not built or changed
 
-This Vercel-only candidate isolates the live millisecond display from the
-top-level React state so gameplay phase changes, rather than every animation
-frame, drive full-screen renders. It also lazy-loads secondary screens and
-rare confetti, reuses one title catalog request, skips the story-mode ranking
-request, serves a 256px AVIF home logo with PNG fallback, and reduces expensive
-glass/shadow compositing only while a round is actively playing. The server
-protocol, authoritative timing validation, and QA server deployment are
-unchanged. Client tests (188), server tests (234), contract tests (7), the
-production build, Vercel alias/CSP check, and a browser start/timer/stop/result
-smoke test passed.
+This candidate isolated the live millisecond display from top-level React
+state, lazy-loaded secondary screens and rare confetti, reused one title
+catalog request, skipped the story-mode ranking request, served an AVIF home
+logo, and reduced expensive compositing only while a round was playing.
 
 ### Previous QA candidate (`1.1.4-qa.1`)
 
@@ -109,7 +125,7 @@ status card after bootstrap. Its compiled bundle contains only the QA WebSocket
 endpoint and test promotion code. The Apps in Toss QA artifact uses the test
 promotion profile and is not a production artifact.
 
-## Production review candidate
+## Previous production release (`1.1.5`)
 
 - Candidate version: `1.1.5`
 - Source QA: `1.1.5-qa.1`
@@ -122,14 +138,15 @@ promotion profile and is not a production artifact.
 - Production artifact SHA-256:
   `f965183e1c933473c3cbe859eb36c8ace994b3cce2ebf573336c2b99a887c423`
 - Generated: 2026-07-21 21:37:19 KST
-- Apps in Toss release status: ready for review submission
+- Apps in Toss release status: released (user-confirmed; exact console
+  timestamp not recorded)
 
-This candidate promotes the exact gameplay behavior verified on Vercel as
+This release promotes the exact gameplay behavior verified on Vercel as
 `1.1.5-qa.1`. Only the semantic version and production build profile differ:
 the artifact uses Toss authentication, the live WebSocket endpoint, the
 registered contacts-share module, and the live ranking-promotion code. It
 contains no QA endpoint, QA version, test promotion code, development token,
-or Vercel credential. The active 1.1.4 production server remains compatible,
+or Vercel credential. The active production server remains compatible,
 so no server cutover is required for this client-only performance patch.
 
 ## Previous production release (`1.1.4`)
