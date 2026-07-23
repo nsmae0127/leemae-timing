@@ -8,10 +8,13 @@ internal static class WebSocketFrameReceiver
     public static async Task<PooledInboundMessage?> ReceiveAsync(
         WebSocket socket,
         int maximumBytes,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
         byte[]? rentedBuffer = ArrayPool<byte>.Shared.Rent(Math.Min(4 * 1024, maximumBytes));
         var length = 0;
+        var receivedAtTimestamp = 0L;
+        var receivedAtUnixMs = 0L;
         try
         {
             WebSocketReceiveResult result;
@@ -38,6 +41,14 @@ internal static class WebSocketFrameReceiver
                 result = await socket.ReceiveAsync(
                     new ArraySegment<byte>(rentedBuffer, length, rentedBuffer.Length - length),
                     cancellationToken);
+                if (result.EndOfMessage)
+                {
+                    // Capture the trusted server receipt instant immediately when the final
+                    // frame arrives, before validation, rate limiting, or JSON processing.
+                    receivedAtTimestamp = timeProvider.GetTimestamp();
+                    receivedAtUnixMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+                }
+
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
                     if (socket.State == WebSocketState.CloseReceived)
@@ -73,7 +84,11 @@ internal static class WebSocketFrameReceiver
             }
             while (!result.EndOfMessage);
 
-            var message = new PooledInboundMessage(rentedBuffer, length);
+            var message = new PooledInboundMessage(
+                rentedBuffer,
+                length,
+                receivedAtTimestamp,
+                receivedAtUnixMs);
             rentedBuffer = null;
             return message;
         }

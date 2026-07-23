@@ -111,7 +111,7 @@ export interface TimingGameModel {
   gimmickStartMs: number;
   error?: string;
   startRound: () => void;
-  stopRound: () => void;
+  stopRound: (inputAtPerformanceMs?: number) => void;
   retry: () => void;
   openRanking: () => void;
   closeRanking: () => void;
@@ -175,6 +175,7 @@ export function useTimingGame(): TimingGameModel {
   const startTimeRef = useRef<number>(0);
   const roundStartRequestedAtRef = useRef<number | undefined>(undefined);
   const roundStopRequestedAtRef = useRef<number | undefined>(undefined);
+  const roundStopClientElapsedMsRef = useRef<number | undefined>(undefined);
   const gameStateRef = useRef<GameState>("HOME");
   const gameModeRef = useRef<"ranking" | "story">("story");
   const selectedStageRef = useRef(101);
@@ -379,11 +380,15 @@ export function useTimingGame(): TimingGameModel {
     () => [roundGimmickStartMs, blindStartMs],
     [blindStartMs, roundGimmickStartMs],
   );
-  const { elapsedMs, setElapsedMs, getElapsedMs } = useRoundTimer({
+  const {
+    elapsedMs,
+    getElapsedMs,
+    startRoundTimer,
+    freezeRoundTimer,
+    resetRoundTimer,
+  } = useRoundTimer({
     gameState,
     activeRound,
-    socketRef,
-    serverStartedAtUnixMs,
     startTimeRef,
     phaseThresholdsMs,
   });
@@ -395,9 +400,10 @@ export function useTimingGame(): TimingGameModel {
     activeRoundRef.current = undefined;
     roundStartRequestedAtRef.current = undefined;
     roundStopRequestedAtRef.current = undefined;
+    roundStopClientElapsedMsRef.current = undefined;
     setActiveRound(undefined);
-    setElapsedMs(0);
-  }, [setElapsedMs]);
+    resetRoundTimer();
+  }, [resetRoundTimer]);
 
   const recoverGameplayFailure = useCallback(() => {
     pendingStartRef.current = undefined;
@@ -658,7 +664,7 @@ export function useTimingGame(): TimingGameModel {
         serverStartedAtUnixMs.current = payload.startedAtUnixMs;
         activeRoundRef.current = payload;
         setActiveRound(payload);
-        setElapsedMs(0);
+        resetRoundTimer();
         setError(undefined);
         updateServerBootstrap(current => ({
           ...current,
@@ -679,8 +685,12 @@ export function useTimingGame(): TimingGameModel {
             return;
           }
 
-          startTimeRef.current = performance.now();
-          setElapsedMs(Math.max(0, socket.estimatedServerUnixMs - payload.startedAtUnixMs));
+          const enteredPlayingAtPerformanceMs = performance.now();
+          const initialElapsedMs = Math.max(
+            0,
+            socket.estimatedServerUnixMs - payload.startedAtUnixMs,
+          );
+          startRoundTimer(initialElapsedMs, enteredPlayingAtPerformanceMs);
           setResult(undefined);
           startOriginRef.current = "READY";
           gameStateRef.current = "PLAYING";
@@ -726,10 +736,18 @@ export function useTimingGame(): TimingGameModel {
         dispatch("ROUND_RESULT");
         const stopRequestedAt = roundStopRequestedAtRef.current;
         roundStopRequestedAtRef.current = undefined;
+        const clientElapsedMs = roundStopClientElapsedMsRef.current;
+        roundStopClientElapsedMsRef.current = undefined;
         recordClientTelemetry("round_result", {
           mode: payload.gameMode ?? "unknown",
           scoreMs: payload.scoreMs,
           ranked: payload.isRankedAttempt ?? false,
+          clientElapsedMs: clientElapsedMs === undefined
+            ? undefined
+            : Math.round(clientElapsedMs * 1000) / 1000,
+          serverClientElapsedDeltaMs: clientElapsedMs === undefined
+            ? undefined
+            : Math.round((payload.elapsedMs - clientElapsedMs) * 1000) / 1000,
           stopToResultMs: stopRequestedAt === undefined
             ? undefined
             : Math.round(performance.now() - stopRequestedAt),
@@ -885,7 +903,8 @@ export function useTimingGame(): TimingGameModel {
     commitRankingPromotionOutcome,
     isGameplayInteractionBlocked,
     recoverGameplayFailure,
-    setElapsedMs,
+    resetRoundTimer,
+    startRoundTimer,
   ]);
 
   useEffect(() => {
@@ -1084,8 +1103,9 @@ export function useTimingGame(): TimingGameModel {
     recoverGameplayFailure,
   ]);
 
-  const stopRound = useCallback(() => {
-    if (gameState !== "PLAYING" || !activeRound) return;
+  const stopRound = useCallback((inputAtPerformanceMs = performance.now()) => {
+    const currentRound = activeRoundRef.current;
+    if (gameStateRef.current !== "PLAYING" || !currentRound) return;
 
     const socket = socketRef.current;
     if (!connected || !socket) {
@@ -1096,21 +1116,38 @@ export function useTimingGame(): TimingGameModel {
       return;
     }
 
+    // The client timestamp is display/diagnostic data only. The server still
+    // owns scoring and receives the unchanged roundId-only stop payload.
+    const normalizedInputAtPerformanceMs = Number.isFinite(inputAtPerformanceMs)
+      ? inputAtPerformanceMs
+      : performance.now();
+    const clientElapsedMs = freezeRoundTimer(normalizedInputAtPerformanceMs);
+    roundStopRequestedAtRef.current = normalizedInputAtPerformanceMs;
+    roundStopClientElapsedMsRef.current = clientElapsedMs;
+
+    // TimingSocket.stopRound serializes and queues WebSocket.send synchronously
+    // before returning its response promise. Keep UI work and telemetry behind it.
+    const stopRequest = socket.stopRound(currentRound.roundId);
+    const stopQueuedAtPerformanceMs = performance.now();
     gameStateRef.current = "CALCULATING";
     dispatch("STOP_REQUESTED");
-    roundStopRequestedAtRef.current = performance.now();
     recordClientTelemetry("round_stop_requested", {
-      mode: activeRound.gameMode ?? "unknown",
-      stageId: activeRound.stageId,
+      mode: currentRound.gameMode ?? "unknown",
+      stageId: currentRound.stageId,
+      clientElapsedMs: Math.round(clientElapsedMs * 1000) / 1000,
+      inputToSendMs: Math.round(Math.max(
+        0,
+        stopQueuedAtPerformanceMs - normalizedInputAtPerformanceMs,
+      ) * 1000) / 1000,
     });
 
-    void socket.stopRound(activeRound.roundId).catch(stopError => {
+    void stopRequest.catch(stopError => {
       setError(stopError instanceof Error ? stopError.message : "정지 요청을 보내지 못했습니다.");
       resetActiveRound();
       gameStateRef.current = "READY";
       dispatch("FAILURE");
     });
-  }, [activeRound, connected, gameState, resetActiveRound]);
+  }, [connected, freezeRoundTimer, resetActiveRound]);
 
 
   const retry = useCallback(() => {

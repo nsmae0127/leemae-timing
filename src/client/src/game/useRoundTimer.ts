@@ -1,27 +1,39 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type RefObject,
 } from "react";
 import type { RoundStartedPayload } from "../protocol";
-import type { TimingSocket } from "../network/TimingSocket";
 import type { GameState } from "./stateMachine";
 
 interface RoundTimerParams {
   gameState: GameState;
   activeRound?: RoundStartedPayload;
-  socketRef: RefObject<TimingSocket | undefined>;
-  serverStartedAtUnixMs: RefObject<number | undefined>;
   startTimeRef: RefObject<number>;
   phaseThresholdsMs: readonly number[];
+}
+
+export function anchorRoundStartPerformanceMs(
+  initialElapsedMs: number,
+  observedAtPerformanceMs: number,
+): number {
+  return observedAtPerformanceMs - Math.max(0, initialElapsedMs);
+}
+
+export function readAnchoredRoundElapsedMs(
+  startedAtPerformanceMs: number,
+  observedAtPerformanceMs: number,
+  frozenElapsedMs?: number,
+): number {
+  if (frozenElapsedMs !== undefined) return Math.max(0, frozenElapsedMs);
+  return Math.max(0, observedAtPerformanceMs - startedAtPerformanceMs);
 }
 
 export function useRoundTimer({
   gameState,
   activeRound,
-  socketRef,
-  serverStartedAtUnixMs,
   startTimeRef,
   phaseThresholdsMs,
 }: RoundTimerParams) {
@@ -29,16 +41,45 @@ export function useRoundTimer({
   // The visible stopwatch reads the live value through getElapsedMs so the
   // large game tree does not render on every animation frame.
   const [elapsedMs, setElapsedMs] = useState(0);
+  const frozenElapsedMsRef = useRef<number | undefined>(undefined);
 
   const getElapsedMs = useCallback(() => {
-    const serverStartedAt = serverStartedAtUnixMs.current;
-    const socket = socketRef.current;
-    const elapsed =
-      serverStartedAt && socket
-        ? socket.estimatedServerUnixMs - serverStartedAt
-        : performance.now() - startTimeRef.current;
-    return Math.max(0, elapsed);
-  }, [serverStartedAtUnixMs, socketRef, startTimeRef]);
+    return readAnchoredRoundElapsedMs(
+      startTimeRef.current,
+      performance.now(),
+      frozenElapsedMsRef.current,
+    );
+  }, [startTimeRef]);
+
+  const startRoundTimer = useCallback((
+    initialElapsedMs: number,
+    observedAtPerformanceMs = performance.now(),
+  ) => {
+    const normalizedInitialElapsedMs = Math.max(0, initialElapsedMs);
+    // Calibrate once against server time, then stay on one monotonic local
+    // clock so a background clock-sync refresh cannot jump the visible timer.
+    startTimeRef.current = anchorRoundStartPerformanceMs(
+      normalizedInitialElapsedMs,
+      observedAtPerformanceMs,
+    );
+    frozenElapsedMsRef.current = undefined;
+    setElapsedMs(normalizedInitialElapsedMs);
+  }, [startTimeRef]);
+
+  const freezeRoundTimer = useCallback((inputAtPerformanceMs: number) => {
+    const frozenElapsedMs = readAnchoredRoundElapsedMs(
+      startTimeRef.current,
+      inputAtPerformanceMs,
+    );
+    frozenElapsedMsRef.current = frozenElapsedMs;
+    return frozenElapsedMs;
+  }, [startTimeRef]);
+
+  const resetRoundTimer = useCallback(() => {
+    frozenElapsedMsRef.current = undefined;
+    startTimeRef.current = 0;
+    setElapsedMs(0);
+  }, [startTimeRef]);
 
   useEffect(() => {
     if (gameState !== "PLAYING" || !activeRound) return;
@@ -57,5 +98,11 @@ export function useRoundTimer({
     return () => timeoutIds.forEach(window.clearTimeout);
   }, [activeRound, gameState, getElapsedMs, phaseThresholdsMs]);
 
-  return { elapsedMs, setElapsedMs, getElapsedMs };
+  return {
+    elapsedMs,
+    getElapsedMs,
+    startRoundTimer,
+    freezeRoundTimer,
+    resetRoundTimer,
+  };
 }

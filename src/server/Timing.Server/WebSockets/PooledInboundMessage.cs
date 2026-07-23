@@ -2,9 +2,17 @@ using System.Buffers;
 
 namespace Timing.Server.WebSockets;
 
-internal sealed class PooledInboundMessage(byte[] buffer, int length) : IDisposable
+internal sealed class PooledInboundMessage(
+    byte[] buffer,
+    int length,
+    long receivedAtTimestamp,
+    long receivedAtUnixMs) : IDisposable
 {
     private byte[]? _buffer = buffer;
+
+    public long ReceivedAtTimestamp { get; } = receivedAtTimestamp;
+
+    public long ReceivedAtUnixMs { get; } = receivedAtUnixMs;
 
     public ReadOnlyMemory<byte> Content =>
         _buffer is not null

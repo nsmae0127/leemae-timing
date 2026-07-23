@@ -8,25 +8,25 @@ validates the deployable client version without requiring parent directories.
 
 ## Baseline
 
-- Service version: `1.1.5`
-- Apps in Toss deployment ID: `019f84ae-26c3-7239-bb02-1e2d8990c6a1`
+- Service version: `1.1.6`
+- Apps in Toss deployment ID: `019f8763-746f-748d-a2b8-69562fc9d35b`
 - Client artifact SHA-256:
-  `f965183e1c933473c3cbe859eb36c8ace994b3cce2ebf573336c2b99a887c423`
+  `08d4d1833140086a8643773d71f08aa6aa36381e77583b89abd72babab76b91a`
 - Production server release: `20260721T050243Z-ccf00cd9cd14-clean`
 - Released: user-confirmed; exact console timestamp not recorded
 - Ranking promotion: approved and started
 
 ## Current release
 
-- Released version: `1.1.5`
-- Previous release: `1.1.4`
+- Released version: `1.1.6`
+- Previous release: `1.1.5`
 - Channel: Apps in Toss live
-- Released source commit: `71bfc04`
+- Released source commit: `3fe3ef2`
 - Production review artifact: `src/client/leemae-timing.ait`
-- Production deployment ID: `019f84ae-26c3-7239-bb02-1e2d8990c6a1`
+- Production deployment ID: `019f8763-746f-748d-a2b8-69562fc9d35b`
 - Production review artifact SHA-256:
-  `f965183e1c933473c3cbe859eb36c8ace994b3cce2ebf573336c2b99a887c423`
-- Production review artifact generated: 2026-07-21 21:37:19 KST
+  `08d4d1833140086a8643773d71f08aa6aa36381e77583b89abd72babab76b91a`
+- Production review artifact generated: 2026-07-22 10:14:35 KST
 
 ## QA candidate
 
@@ -125,7 +125,7 @@ status card after bootstrap. Its compiled bundle contains only the QA WebSocket
 endpoint and test promotion code. The Apps in Toss QA artifact uses the test
 promotion profile and is not a production artifact.
 
-## Production review candidate
+## Previous production release (`1.1.6`)
 
 - Candidate version: `1.1.6`
 - Source QA: `1.1.6-qa.1`
@@ -138,9 +138,10 @@ promotion profile and is not a production artifact.
 - Production artifact SHA-256:
   `08d4d1833140086a8643773d71f08aa6aa36381e77583b89abd72babab76b91a`
 - Generated: 2026-07-22 10:14:35 KST
-- Apps in Toss release status: ready for review submission
+- Apps in Toss release status: released (user-confirmed; exact console
+  timestamp not recorded)
 
-This candidate promotes the exact behavior verified on Vercel as
+This release promotes the exact behavior verified on Vercel as
 `1.1.6-qa.1`: fixed three-decimal daily target presentation and a RESULT to
 pending to PLAYING retry transition without a READY-screen flash. The artifact
 uses Toss authentication, the live WebSocket endpoint, the registered

@@ -178,6 +178,7 @@ public sealed class WebSocketSessionEndpoint(
             incomingMessage = await WebSocketFrameReceiver.ReceiveAsync(
                 socket,
                 sessionOptions.Value.MaximumMessageBytes,
+                timeProvider,
                 timeout.Token);
         }
         catch (OperationCanceledException) when (!requestCancellationToken.IsCancellationRequested)
@@ -377,7 +378,7 @@ public sealed class WebSocketSessionEndpoint(
             }
             metrics.Message("in", metadata.Type);
 
-            if (gameSession.ExpireIfOverdue())
+            if (gameSession.ExpireIfOverdue(incomingMessage.ReceivedAtTimestamp))
             {
                 await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
                 logger.LogInformation(
@@ -401,7 +402,10 @@ public sealed class WebSocketSessionEndpoint(
                 if (request?.Payload is null ||
                     string.IsNullOrWhiteSpace(request.Payload.ProbeId) ||
                     request.Payload.ProbeId.Length > 64 ||
-                    !latencyTracker.TryRecordAcknowledgement(request.Payload.ProbeId, out var roundTripMs))
+                    !latencyTracker.TryRecordAcknowledgement(
+                        request.Payload.ProbeId,
+                        out var roundTripMs,
+                        incomingMessage.ReceivedAtTimestamp))
                 {
                     await SendErrorAsync(
                         socket,
@@ -735,7 +739,9 @@ public sealed class WebSocketSessionEndpoint(
                 var operation = gameSession.StopRound(
                     request.Payload.RoundId,
                     latencyTracker.GetCompensationMs(timingGameOptions.Value.MaximumLatencyCompensationMs),
-                    latencyTracker.MinimumRoundTripMs);
+                    latencyTracker.MinimumRoundTripMs,
+                    incomingMessage.ReceivedAtTimestamp,
+                    incomingMessage.ReceivedAtUnixMs);
                 if (!gameSession.HasActiveRound)
                 {
                     await ReleaseActiveRoundLeaseBestEffortAsync(userId, sessionId, cancellationToken);
@@ -1685,6 +1691,7 @@ public sealed class WebSocketSessionEndpoint(
             return await WebSocketFrameReceiver.ReceiveAsync(
                 socket,
                 sessionOptions.Value.MaximumMessageBytes,
+                timeProvider,
                 timeout.Token);
         }
         catch (OperationCanceledException) when (!requestCancellationToken.IsCancellationRequested)

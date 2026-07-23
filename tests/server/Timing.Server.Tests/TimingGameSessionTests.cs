@@ -41,6 +41,29 @@ public sealed class TimingGameSessionTests
     }
 
     [Fact]
+    public void ProcessingDelayAfterReceiptDoesNotAffectStopResult()
+    {
+        var clock = new ManualTimeProvider(InitialTime);
+        var session = CreateSession(clock);
+        var started = session.StartRound("20260622", 4);
+        clock.Advance(TimeSpan.FromSeconds(10));
+        var receivedAtTimestamp = clock.GetTimestamp();
+        var receivedAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
+        clock.Advance(TimeSpan.FromMilliseconds(250));
+
+        var stopped = session.StopRound(
+            started.Payload!.RoundId,
+            stoppedAtTimestamp: receivedAtTimestamp,
+            stoppedAtUnixMs: receivedAtUnixMs);
+
+        Assert.True(stopped.Succeeded);
+        Assert.Equal(10_000, stopped.Payload?.RawElapsedMs);
+        Assert.Equal(10_000, stopped.Payload?.ElapsedMs);
+        Assert.Equal(0, stopped.Payload?.ScoreMs);
+        Assert.Equal(InitialTime.ToUnixTimeMilliseconds() + 10_000, stopped.Payload?.StoppedAtUnixMs);
+    }
+
+    [Fact]
     public void TenMillisecondToleranceIsInclusive()
     {
         var clock = new ManualTimeProvider(InitialTime);
@@ -109,6 +132,29 @@ public sealed class TimingGameSessionTests
         Assert.False(expired.Succeeded);
         Assert.Equal(ProtocolErrorCodes.RoundExpired, expired.ErrorCode);
         Assert.False(string.IsNullOrWhiteSpace(restarted.Payload?.RoundId));
+    }
+
+    [Fact]
+    public void ProcessingDelayAfterTimelyReceiptDoesNotExpireRound()
+    {
+        var clock = new ManualTimeProvider(InitialTime);
+        var session = CreateSession(clock);
+        var started = session.StartRound("20260622", 4);
+        clock.Advance(TimeSpan.FromMilliseconds(59_999));
+        var receivedAtTimestamp = clock.GetTimestamp();
+        var receivedAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
+        clock.Advance(TimeSpan.FromSeconds(2));
+
+        var expired = session.ExpireIfOverdue(receivedAtTimestamp);
+        var stopped = session.StopRound(
+            started.Payload!.RoundId,
+            stoppedAtTimestamp: receivedAtTimestamp,
+            stoppedAtUnixMs: receivedAtUnixMs);
+
+        Assert.False(expired);
+        Assert.True(stopped.Succeeded);
+        Assert.Equal(59_999, stopped.Payload?.RawElapsedMs);
+        Assert.Equal(InitialTime.ToUnixTimeMilliseconds() + 59_999, stopped.Payload?.StoppedAtUnixMs);
     }
 
     [Fact]

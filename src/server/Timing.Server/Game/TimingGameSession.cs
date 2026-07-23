@@ -81,7 +81,9 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
     public TimingGameOperation<RoundResultPayload> StopRound(
         string roundId,
         double latencyCompensationMs = 0,
-        double? networkRoundTripMs = null)
+        double? networkRoundTripMs = null,
+        long? stoppedAtTimestamp = null,
+        long? stoppedAtUnixMs = null)
     {
         lock (_stateLock)
         {
@@ -104,9 +106,10 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
                     "The round ID does not match the active round.");
             }
 
-            var stoppedAtTimestamp = timeProvider.GetTimestamp();
-            var stoppedAtUnixMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
-            if (stoppedAtTimestamp < _activeRound.StartedAtTimestamp)
+            var effectiveStoppedAtTimestamp = stoppedAtTimestamp ?? timeProvider.GetTimestamp();
+            var effectiveStoppedAtUnixMs = stoppedAtUnixMs ??
+                timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+            if (effectiveStoppedAtTimestamp < _activeRound.StartedAtTimestamp)
             {
                 return TimingGameOperation<RoundResultPayload>.Failure(
                     ProtocolErrorCodes.RoundNotStarted,
@@ -115,7 +118,9 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
 
             var rawElapsedMs = Math.Max(
                 0,
-                timeProvider.GetElapsedTime(_activeRound.StartedAtTimestamp, stoppedAtTimestamp).TotalMilliseconds);
+                timeProvider.GetElapsedTime(
+                    _activeRound.StartedAtTimestamp,
+                    effectiveStoppedAtTimestamp).TotalMilliseconds);
             if (rawElapsedMs > options.MaximumRoundDurationMs)
             {
                 _expiredRoundId = _activeRound.RoundId;
@@ -142,7 +147,7 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
                     : null,
                 ScoreMs = RoundMilliseconds(scoreMs),
                 IsPerfect = scoreMs <= options.PerfectToleranceMs,
-                StoppedAtUnixMs = stoppedAtUnixMs,
+                StoppedAtUnixMs = effectiveStoppedAtUnixMs,
                 SeasonId = _activeRound.SeasonId,
                 GameMode = _activeRound.GameMode,
                 StageId = _activeRound.StageId,
@@ -182,7 +187,7 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
         }
     }
 
-    public bool ExpireIfOverdue()
+    public bool ExpireIfOverdue(long? observedAtTimestamp = null)
     {
         lock (_stateLock)
         {
@@ -192,7 +197,9 @@ public sealed class TimingGameSession(TimeProvider timeProvider, TimingGameOptio
             }
 
             var elapsedMs = timeProvider
-                .GetElapsedTime(_activeRound.StartedAtTimestamp, timeProvider.GetTimestamp())
+                .GetElapsedTime(
+                    _activeRound.StartedAtTimestamp,
+                    observedAtTimestamp ?? timeProvider.GetTimestamp())
                 .TotalMilliseconds;
             if (elapsedMs <= options.MaximumRoundDurationMs)
             {

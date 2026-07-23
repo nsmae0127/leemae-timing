@@ -214,12 +214,12 @@ export function TimingGame() {
     game.startRound();
   };
 
-  const handleStopRound = useCallback(() => {
+  const handleStopRound = useCallback((inputAtPerformanceMs = performance.now()) => {
     if (stopTriggeredRef.current || game.gameState !== "PLAYING") return;
     stopTriggeredRef.current = true;
+    game.stopRound(inputAtPerformanceMs);
     activateAudio();
     playSound("stop");
-    game.stopRound();
   }, [activateAudio, game, playSound]);
 
   const handleSelectMode = useCallback((mode: "ranking" | "story") => {
@@ -657,10 +657,11 @@ export function TimingGame() {
                 <motion.button
                   whileTap={{ scale: 0.94 }}
                   onPointerDown={(event) => {
+                    const inputAtPerformanceMs = performance.now();
                     event.preventDefault();
-                    handleStopRound();
+                    handleStopRound(inputAtPerformanceMs);
                   }}
-                  onClick={handleStopRound}
+                  onClick={() => handleStopRound()}
                   aria-label="타이머 정지"
                   className="clay-stop-button w-full min-h-[4.5rem] text-white font-extrabold text-lg shadow-xl cursor-pointer"
                 >

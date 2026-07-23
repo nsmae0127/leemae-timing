@@ -34,7 +34,10 @@ internal sealed class SessionLatencyTracker(
         };
     }
 
-    public bool TryRecordAcknowledgement(string probeId, out double roundTripMs)
+    public bool TryRecordAcknowledgement(
+        string probeId,
+        out double roundTripMs,
+        long? receivedAtTimestamp = null)
     {
         roundTripMs = 0;
         if (_outstandingProbe is not { } probe ||
@@ -46,7 +49,9 @@ internal sealed class SessionLatencyTracker(
         _outstandingProbe = null;
         roundTripMs = Math.Max(
             0,
-            timeProvider.GetElapsedTime(probe.SentAtTimestamp, timeProvider.GetTimestamp()).TotalMilliseconds);
+            timeProvider.GetElapsedTime(
+                probe.SentAtTimestamp,
+                receivedAtTimestamp ?? timeProvider.GetTimestamp()).TotalMilliseconds);
         if (roundTripMs > maximumAcceptedRoundTripMs)
         {
             return true;

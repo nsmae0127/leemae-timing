@@ -15,11 +15,51 @@ describe("gameplay render performance", () => {
     ]);
 
     expect(roundTimerSource).not.toContain("requestAnimationFrame");
+    expect(roundTimerSource).not.toContain("estimatedServerUnixMs");
+    expect(roundTimerSource).not.toContain("TimingSocket");
     expect(roundTimerSource).toContain("phaseThresholdsMs");
     expect(stopwatchSource).toContain("elementRef.current.textContent = nextText");
     expect(stopwatchSource).toContain("window.requestAnimationFrame(update)");
     expect(gameSource).toContain("readElapsedMs={game.blind ? undefined : game.getElapsedMs}");
     expect(gameSource).not.toContain("game.elapsedMs");
+  });
+
+  it("queues the stop packet before sound, React state, and analytics work", async () => {
+    const [componentSource, timingGameSource] = await Promise.all([
+      readClientSource("components/TimingGame.tsx"),
+      readClientSource("game/useTimingGame.ts"),
+    ]);
+
+    const componentHandler = componentSource.slice(
+      componentSource.indexOf("const handleStopRound = useCallback"),
+      componentSource.indexOf("const handleSelectMode"),
+    );
+    expect(componentHandler.indexOf("game.stopRound(inputAtPerformanceMs)"))
+      .toBeLessThan(componentHandler.indexOf("activateAudio()"));
+    expect(componentHandler.indexOf("game.stopRound(inputAtPerformanceMs)"))
+      .toBeLessThan(componentHandler.indexOf('playSound("stop")'));
+
+    const pointerHandler = componentSource.slice(
+      componentSource.indexOf("onPointerDown={(event) =>"),
+      componentSource.indexOf("onClick={() => handleStopRound()}"),
+    );
+    expect(pointerHandler.indexOf("const inputAtPerformanceMs = performance.now()"))
+      .toBeLessThan(pointerHandler.indexOf("event.preventDefault()"));
+    expect(pointerHandler.indexOf("event.preventDefault()"))
+      .toBeLessThan(pointerHandler.indexOf("handleStopRound(inputAtPerformanceMs)"));
+
+    const stopFlow = timingGameSource.slice(
+      timingGameSource.indexOf("const stopRound = useCallback"),
+      timingGameSource.indexOf("const retry = useCallback"),
+    );
+    expect(stopFlow.indexOf("freezeRoundTimer(normalizedInputAtPerformanceMs)"))
+      .toBeLessThan(stopFlow.indexOf("socket.stopRound(currentRound.roundId)"));
+    expect(stopFlow.indexOf("socket.stopRound(currentRound.roundId)"))
+      .toBeLessThan(stopFlow.indexOf('dispatch("STOP_REQUESTED")'));
+    expect(stopFlow.indexOf('dispatch("STOP_REQUESTED")'))
+      .toBeLessThan(stopFlow.indexOf('recordClientTelemetry("round_stop_requested"'));
+    expect(stopFlow).toContain("inputToSendMs");
+    expect(timingGameSource).toContain("serverClientElapsedDeltaMs");
   });
 
   it("loads secondary screens and celebration effects outside the initial chunk", async () => {
