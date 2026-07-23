@@ -142,6 +142,38 @@ status card after bootstrap. Its compiled bundle contains only the QA WebSocket
 endpoint and test promotion code. The Apps in Toss QA artifact uses the test
 promotion profile and is not a production artifact.
 
+## Production review candidate
+
+- Candidate version: `1.1.7`
+- Source QA: `1.1.7-qa.1`
+- Candidate source commit: `b587538`
+- Channel: Apps in Toss production review
+- Active production server: `20260721T050243Z-ccf00cd9cd14-clean`
+- Prepared production server: `20260723T060053Z-b587538bdf57-clean`
+- Server update required: yes
+- Production `.ait`: `src/client/leemae-timing.ait`
+- Production deployment ID: `019f8d91-1d97-7f0a-b996-aacb54e2714f`
+- Production artifact SHA-256:
+  `f0cb62a8d032573c0908aa41a943ad4021a601f0e11d58e41000dc86db162e1f`
+- Generated: 2026-07-23 15:02:11 KST
+- Apps in Toss release status: ready for review submission
+
+This candidate promotes the timing path verified as `1.1.7-qa.1`. It sends the
+stop packet before sound, UI state, and analytics, freezes the visible timer at
+the input instant, keeps a round on one monotonic clock, and lets the server
+score from the WebSocket final-frame receipt instant rather than later JSON
+processing time. The packet and result contracts, score formula, rankings, and
+reward policies remain unchanged.
+
+The artifact uses Toss authentication, the live WebSocket endpoint, registered
+contacts-share module, and live non-test ranking promotion. Static inspection
+found no QA endpoint, Vercel URL, test promotion code, development/Vercel
+credential name, certificate, private key, or mTLS credential filename. The
+new server is installed and smoke-tested only as a staged candidate; the active
+production server and live traffic are unchanged. After Apps in Toss approval,
+cut over the prepared server during the 00:00-00:14 KST window, verify public
+readiness, and then press the app release button.
+
 ## Previous production release (`1.1.6`)
 
 - Candidate version: `1.1.6`
