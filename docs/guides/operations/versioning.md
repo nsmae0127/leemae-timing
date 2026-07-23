@@ -30,6 +30,28 @@ validates the deployable client version without requiring parent directories.
 
 ## QA candidate
 
+- Candidate version: `1.1.7-qa.1`
+- Channel: Vercel QA only
+- Candidate source commit: `9b9ad24`
+- QA server: `20260723T055657Z-9b9ad2419a4c-clean`
+- Vercel deployment: `dpl_Dpvi3aUoVADzmyt14oU4554kVFAn`
+- QA URL: `https://client-five-sepia-27.vercel.app`
+- Deployed: 2026-07-23 14:57:57 KST
+- Apps in Toss QA artifact: not built or changed
+
+This candidate records the stop input before sound, UI state, and analytics,
+freezes the visible timer at that input instant, and keeps each active round on
+one monotonic local clock. The server records the WebSocket final-frame receipt
+instant before JSON processing and uses it for stop scoring, expiry, and RTT
+samples, so parsing or handler delay cannot inflate a result. The stop payload,
+score formula, leaderboard, ticket, ad, share, and promotion contracts remain
+unchanged. Client tests (196), server tests (237), contract tests (7), type
+checking, the production client build, isolated QA deployment backup/candidate
+checks, public WebSocket gameplay smoke, Vercel alias/CSP inspection, and
+compiled-bundle profile inspection passed.
+
+### Previous QA candidate (`1.1.6-qa.1`)
+
 - Candidate version: `1.1.6-qa.1`
 - Channel: Vercel QA only
 - Candidate source commit: `69583d2`
@@ -40,16 +62,11 @@ validates the deployable client version without requiring parent directories.
 - Apps in Toss QA artifact: not built or changed
 - OpenDesign project: `timing-retry-transition-20260722`
 
-This Vercel-only candidate displays daily ranking targets with fixed
-millisecond precision, such as `8.000초`. A retry keeps the previous RESULT
-screen and record visible, locks its actions with `재도전 준비 중…`, and moves
-directly to PLAYING at the server-authoritative start time without rendering
-the READY target screen. A failed retry returns to the same result instead of
-READY. OpenDesign verified the fixed-height pending treatment, mobile safe
-areas, reduced motion, and failure recovery. Client tests (192), server tests
-(234), contract tests (7), type checking, the production build, Vercel
-alias/CSP checks, and a browser RESULT/pending/PLAYING smoke test passed. The
-server protocol and QA server deployment are unchanged.
+This candidate displays daily ranking targets with fixed millisecond precision,
+such as `8.000초`, and keeps retry transitions on the result screen until the
+server-authoritative start time. Client tests (192), server tests (234),
+contract tests (7), type checking, the production build, Vercel alias/CSP
+checks, and a browser RESULT/pending/PLAYING smoke test passed.
 
 ### Previous QA candidate (`1.1.5-qa.1`)
 

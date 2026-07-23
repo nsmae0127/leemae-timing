@@ -28,21 +28,22 @@
     "releaseConfirmedByUser": true
   },
   "previousQaDeployment": {
-    "version": "1.1.5-qa.1",
-    "sourceCommit": "91707cb60b9fe2dde08297a01a4f9d1bcf02a157",
-    "serverRelease": "20260721T045222Z-b95409ac8459-clean",
-    "vercelDeployment": "dpl_E7z6YGd3g5a7uU2381DCFRJL2Bc1",
-    "url": "https://client-five-sepia-27.vercel.app",
-    "deployedAt": "2026-07-21T17:55:55+09:00"
-  },
-  "currentQaDeployment": {
     "version": "1.1.6-qa.1",
     "sourceCommit": "69583d2eb04e1a95a186e3ace92413e03a644b6a",
     "serverRelease": "20260721T045222Z-b95409ac8459-clean",
     "vercelDeployment": "dpl_5JeCkw6B625a2yeVW9jPg8jS58kD",
     "url": "https://client-five-sepia-27.vercel.app",
     "deployedAt": "2026-07-22T10:02:30+09:00",
-    "verifiedAt": "2026-07-22T10:07:22+09:00",
+    "verifiedAt": "2026-07-22T10:07:22+09:00"
+  },
+  "currentQaDeployment": {
+    "version": "1.1.7-qa.1",
+    "sourceCommit": "9b9ad2419a4c0ad83f4bcae605704d737509267f",
+    "serverRelease": "20260723T055657Z-9b9ad2419a4c-clean",
+    "vercelDeployment": "dpl_Dpvi3aUoVADzmyt14oU4554kVFAn",
+    "url": "https://client-five-sepia-27.vercel.app",
+    "deployedAt": "2026-07-23T14:57:57+09:00",
+    "verifiedAt": "2026-07-23T14:58:39+09:00",
     "status": "readyForUserQa"
   },
   "qaArtifactCandidate": {
