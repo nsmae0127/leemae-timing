@@ -13,5 +13,6 @@ export interface Stage {
 export interface World {
   worldId: number;
   worldName: string;
+  isNew?: boolean;
   stages: Stage[];
 }

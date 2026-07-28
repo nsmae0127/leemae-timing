@@ -7,6 +7,7 @@ interface HomeScreenProps {
   rank?: number;
   currentStageNumber?: number;
   totalStageCount?: number;
+  showNewStageBadge?: boolean;
   rankingPromotionAmount?: number;
   onSelectMode: (mode: "ranking" | "story") => void;
 }
@@ -15,6 +16,7 @@ export function HomeScreen({
   rank,
   currentStageNumber = 1,
   totalStageCount = 40,
+  showNewStageBadge = false,
   rankingPromotionAmount,
   onSelectMode,
 }: HomeScreenProps) {
@@ -53,26 +55,40 @@ export function HomeScreen({
       </div>
 
       <div className="my-auto w-full min-w-0 space-y-3 py-4 min-[380px]:space-y-4">
-        <motion.button
-          whileTap={{ scale: 0.96 }}
-          transition={spring}
-          onClick={() => onSelectMode("story")}
-          className="block w-full min-w-0 overflow-hidden text-left clay-card-teal p-4 min-[380px]:p-5 border border-white/10 cursor-pointer shadow-lg hover:shadow-cyan-500/10 transition-all"
-        >
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-xl font-black text-white min-[380px]:text-2xl">스테이지</h2>
-              <p className="text-xs text-white/90 mt-1">{stageCount}개의 관문과 다채로운 기믹 돌파</p>
-            </div>
-            <div className="shrink-0 border-l border-white/15 pl-4 text-right select-none">
-              <p className="text-[11px] font-black uppercase tracking-widest text-cyan-50/80">현재 단계</p>
-              <div className="mt-0.5 flex items-baseline justify-end gap-0.5 text-white drop-shadow-[0_4px_10px_rgba(0,0,0,0.2)]">
-                <span className="font-mono text-[2.35rem] font-black leading-none tabular-nums">{stageNumber}</span>
-                <span className="text-base font-black leading-none text-white/90">단계</span>
+        <div className="relative">
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            transition={spring}
+            onClick={() => onSelectMode("story")}
+            className="block w-full min-w-0 overflow-hidden text-left clay-card-teal p-4 min-[380px]:p-5 border border-white/10 cursor-pointer shadow-lg hover:shadow-cyan-500/10 transition-all"
+          >
+            {showNewStageBadge && (
+              <span className="sr-only">신규 월드가 추가됐어요.</span>
+            )}
+            <div className="flex min-w-0 items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-xl font-black text-white min-[380px]:text-2xl">스테이지</h2>
+                <p className="text-xs text-white/90 mt-1">{stageCount}개의 관문과 다채로운 기믹 돌파</p>
+              </div>
+              <div className="shrink-0 border-l border-white/15 pl-4 text-right select-none">
+                <p className="text-[11px] font-black uppercase tracking-widest text-cyan-50/80">현재 단계</p>
+                <div className="mt-0.5 flex items-baseline justify-end gap-0.5 text-white drop-shadow-[0_4px_10px_rgba(0,0,0,0.2)]">
+                  <span className="font-mono text-[2.35rem] font-black leading-none tabular-nums">{stageNumber}</span>
+                  <span className="text-base font-black leading-none text-white/90">단계</span>
+                </div>
               </div>
             </div>
-          </div>
-        </motion.button>
+          </motion.button>
+          {showNewStageBadge && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-2 left-4 z-10 inline-flex -rotate-[12deg] items-center rounded border border-emerald-100/80 bg-white/95 px-2 py-1 text-[10px] font-black leading-none text-[#191f28] shadow-[0_2px_6px_rgba(0,0,0,0.2)] min-[380px]:left-5"
+            >
+              신규 추가
+              <span className="absolute -bottom-0.5 left-2 right-2 h-0.5 rounded-full bg-emerald-400" />
+            </span>
+          )}
+        </div>
 
         <div className="relative">
           <motion.button

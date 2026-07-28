@@ -241,6 +241,10 @@ export function TimingGame() {
   const totalStageCount = useMemo(() => {
     return game.worlds.reduce((sum, world) => sum + world.stages.length, 0);
   }, [game.worlds]);
+  const hasNewStoryContent = useMemo(
+    () => game.worlds.some(world => world.isNew),
+    [game.worlds],
+  );
   const currentProgressStageNumber = totalStageCount > 0
     ? Math.min(Math.max(game.currentStageId - 100, 1), totalStageCount)
     : Math.max(game.currentStageId - 100, 1);
@@ -502,6 +506,7 @@ export function TimingGame() {
               rank={game.bootstrap?.playerState.leaderboardRank ?? undefined}
               currentStageNumber={currentProgressStageNumber}
               totalStageCount={totalStageCount > 0 ? totalStageCount : undefined}
+              showNewStageBadge={hasNewStoryContent}
               rankingPromotionAmount={
                 showRankingPromotionInvitation
                   ? game.rankingPromotionAmount

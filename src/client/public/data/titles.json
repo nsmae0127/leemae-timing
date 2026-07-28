@@ -186,7 +186,8 @@
     "conditionLabel": "140 스테이지 별 3개 클리어",
     "unlockModel": "Once",
     "badgeColor": "#f0abfc",
-    "enabled": true
+    "enabled": true,
+    "isNew": true
   },
   {
     "titleId": "ach-ranking-ace",
@@ -327,7 +328,8 @@
     "conditionLabel": "131 스테이지 클리어",
     "unlockModel": "Once",
     "badgeColor": "#a5b4fc",
-    "enabled": true
+    "enabled": true,
+    "isNew": true
   },
   {
     "titleId": "ach-frozen-world",
@@ -341,7 +343,8 @@
     "conditionLabel": "135 스테이지 클리어",
     "unlockModel": "Once",
     "badgeColor": "#22d3ee",
-    "enabled": true
+    "enabled": true,
+    "isNew": true
   },
   {
     "titleId": "ach-rift-master",
@@ -355,7 +358,8 @@
     "conditionLabel": "140 스테이지 클리어",
     "unlockModel": "Once",
     "badgeColor": "#fbbf24",
-    "enabled": true
+    "enabled": true,
+    "isNew": true
   },
   {
     "titleId": "ach-story-runner",

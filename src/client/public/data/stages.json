@@ -351,6 +351,7 @@
     {
       "worldId": 4,
       "worldName": "시간의 균열",
+      "isNew": true,
       "stages": [
         {
           "stageId": 131,

@@ -23,6 +23,7 @@ export interface Title {
   unlockModel: "Once";
   badgeColor: string;
   enabled?: boolean;
+  isNew?: boolean;
 }
 
 export const titleCategoryPriority: Record<TitleCategory, number> = {

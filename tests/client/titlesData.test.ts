@@ -35,5 +35,14 @@ describe("title catalog data", () => {
     expect(perfectTitle?.conditionType).toBe("StageStars");
     expect(perfectTitle?.conditionValue).toBe(140);
     expect(perfectTitle?.conditionCount).toBe(3);
+
+    expect(
+      titles.filter(title => title.isNew).map(title => title.serverId).sort(),
+    ).toEqual([
+      "frozenWorld135",
+      "riftMaster140",
+      "riftPerfect140",
+      "riftWitness131",
+    ]);
   });
 });

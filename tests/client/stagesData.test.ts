@@ -16,6 +16,7 @@ interface Stage {
 interface StageWorld {
   worldId: number;
   worldName: string;
+  isNew?: boolean;
   stages: Stage[];
 }
 
@@ -41,6 +42,7 @@ describe("stage balance data", () => {
       Array.from({ length: 40 }, (_, index) => 101 + index),
     );
     expect(new Set(allStages.map(stage => stage.stageId)).size).toBe(40);
+    expect(stages.worlds.filter(world => world.isNew).map(world => world.worldId)).toEqual([4]);
   });
 
   it("keeps numeric timing data valid for server validation and star scoring", () => {

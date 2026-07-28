@@ -208,7 +208,7 @@ export function CollectionView({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.95 }}
                   disabled={!isUnlocked}
-                  aria-label={`${title.titleName}, ${isUnlocked ? isEquipped ? "현재 장착 중" : "해금됨" : "잠김"}`}
+                  aria-label={`${title.isNew ? "신규, " : ""}${title.titleName}, ${isUnlocked ? isEquipped ? "현재 장착 중" : "해금됨" : "잠김"}`}
                   aria-pressed={isUnlocked ? isEquipped : undefined}
                   onClick={() => isUnlocked && onEquip(title.titleName, title.titleId)}
                   className={`relative flex min-h-[11.25rem] flex-col gap-2 overflow-hidden rounded-2xl border p-3.5 text-left transition-all ${
@@ -216,7 +216,7 @@ export function CollectionView({
                       ? "bg-white/[0.04] border-2 shadow-lg"
                       : isUnlocked
                       ? "bg-white/[0.02] border-white/10 cursor-pointer hover:bg-white/[0.05]"
-                      : "bg-[#090a10] border-white/5 opacity-40 pointer-events-none"
+                      : "bg-[#090a10] border-white/5 cursor-not-allowed"
                   }`}
                   style={{
                     borderColor: isEquipped
@@ -250,16 +250,26 @@ export function CollectionView({
                       {title.category}
                     </span>
 
-                    {!isUnlocked ? (
-                      <span className="text-xs" aria-hidden="true">🔒</span>
-                    ) : isEquipped ? (
-                      <span
-                        className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-black text-black"
-                        style={{ color: "#000" }}
-                      >
-                        EQUIPPED
-                      </span>
-                    ) : null}
+                    <div className="flex min-w-0 shrink-0 items-center justify-end gap-1">
+                      {title.isNew && (
+                        <span
+                          aria-hidden="true"
+                          className="shrink-0 rounded-full border border-emerald-100/70 bg-emerald-300 px-[5px] pb-0.5 pt-[3px] text-[9px] font-black leading-none tracking-[0.15px] text-slate-950 shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)]"
+                        >
+                          NEW
+                        </span>
+                      )}
+                      {!isUnlocked ? (
+                        <span className="text-xs" aria-hidden="true">🔒</span>
+                      ) : isEquipped ? (
+                        <span
+                          className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-black text-black"
+                          style={{ color: "#000" }}
+                        >
+                          EQUIPPED
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
 
                   {/* Middle: Title Name */}

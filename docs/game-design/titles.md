@@ -26,6 +26,7 @@
 | `unlockModel` | 해금 방식 | `Once`(1회 영구) |
 | `serverId` | 매핑되는 서버 업적 ID | `humanStopwatch` |
 | `badgeColor` | 칭호 배지 대표 색상 | `#5ee7ff` |
+| `isNew` | 신규 콘텐츠 주기 동안 도감에 `NEW` 표시 | `true` |
 
 ## 분류 기준
 
@@ -85,6 +86,7 @@
 - **클라/서버 ID 매핑**: 모든 장착 가능 칭호에 `serverId`를 명시한다. 장착 저장은 서버 ID 기준이다.
 - **해금 원본**: 칭호 해금 상태의 활성 원본은 서버 Redis 업적 저장소다. `localStorage`는 표시 캐시와 개발 fallback에만 사용한다.
 - **표시 원본**: 클라이언트 카드/컬렉션 UI는 `titles.json`을 읽고, 서버는 `AchievementCatalog`로 해금 조건을 판정한다.
+- **신규 표시**: `isNew: true`인 칭호는 잠금 여부와 관계없이 도감에 `NEW`를 표시한다. 다음 콘텐츠 주기에는 이전 칭호의 플래그를 제거한다.
 - **DB 미러**: Postgres 사용 시 `PostgresContentSeeder`가 `titles.json`을 `title_definitions`와 `achievement_definitions`에 복제한다. 현재 해금 판정은 DB 테이블이 아니라 서버 카탈로그 코드가 담당한다.
 - **공유 보상 칭호**: 공유 관련 칭호는 현재 카탈로그에 넣지 않는다. 공유 티켓 보상은 플레이 횟수 보조 기능이며, 칭호 해금 조건으로 사용하지 않는다.
 
