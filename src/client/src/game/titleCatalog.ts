@@ -5,6 +5,7 @@ export type TitleConditionType =
   | "DiffCumulative"
   | "DiffStreak"
   | "StageClear"
+  | "StageStars"
   | "Metric"
   | "SpecialResult";
 
@@ -50,8 +51,12 @@ const localTitleToServerAchievement: Record<string, string> = {
   "ach-darkness": "darkness110",
   "ach-ghost": "ghost120",
   "ach-grandmaster": "grandmaster130",
+  "ach-rift-witness": "riftWitness131",
+  "ach-frozen-world": "frozenWorld135",
+  "ach-rift-master": "riftMaster140",
   "ach-story-runner": "storyRunner",
   "ach-star-collector": "starCollector",
+  "ach-rift-perfect": "riftPerfect140",
   "ach-ranking-ace": "rankingAce",
   "ach-blind-starter": "blindStarter",
   "ach-blind-master": "blindMaster",

@@ -29,14 +29,18 @@ const stages = JSON.parse(
 ) as StageDocument;
 
 describe("stage balance data", () => {
-  it("contains the expected 30 sequential story stages", () => {
+  it("contains four worlds and 40 sequential story stages", () => {
     const allStages = stages.worlds.flatMap(world => world.stages);
 
-    expect(stages.worlds).toHaveLength(3);
-    expect(allStages).toHaveLength(30);
+    expect(stages.worlds).toHaveLength(4);
+    expect(stages.worlds.map(world => world.worldId)).toEqual([1, 2, 3, 4]);
+    expect(new Set(stages.worlds.map(world => world.worldId)).size).toBe(4);
+    expect(stages.worlds.every(world => world.stages.length === 10)).toBe(true);
+    expect(allStages).toHaveLength(40);
     expect(allStages.map(stage => stage.stageId)).toEqual(
-      Array.from({ length: 30 }, (_, index) => 101 + index),
+      Array.from({ length: 40 }, (_, index) => 101 + index),
     );
+    expect(new Set(allStages.map(stage => stage.stageId)).size).toBe(40);
   });
 
   it("keeps numeric timing data valid for server validation and star scoring", () => {
@@ -51,7 +55,7 @@ describe("stage balance data", () => {
   });
 
   it("follows the world-by-world difficulty rollout", () => {
-    const [world1, world2, world3] = stages.worlds;
+    const [world1, world2, world3, world4] = stages.worlds;
     const allowedGimmicks = new Set([
       "None",
       "Blind",
@@ -77,6 +81,20 @@ describe("stage balance data", () => {
     expect(world3.stages.find(stage => stage.stageId === 127)?.gimmickType).toBe("GhostTrail");
     expect(world3.stages.find(stage => stage.stageId === 129)?.gimmickType).toBe("Pulse");
     expect(world3.stages.find(stage => stage.stageId === 130)?.gimmickType).toBe("ComplexGlitch");
+    expect(world4.worldName).toBe("시간의 균열");
+    expect(world4.stages.map(stage => stage.gimmickType))
+      .toEqual([
+        "None",
+        "Blind",
+        "None",
+        "GhostTrail",
+        "TotalDarkness",
+        "None",
+        "Shake",
+        "None",
+        "Pulse",
+        "ComplexGlitch",
+      ]);
   });
 
   it("places recovery stages after non-boss gimmick stages", () => {
@@ -89,6 +107,8 @@ describe("stage balance data", () => {
       [117, 118],
       [122, 123],
       [127, 128],
+      [132, 133],
+      [137, 138],
     ]) {
       expect(stageById.get(gimmickStageId)?.gimmickType).not.toBe("None");
       expect(stageById.get(recoveryStageId)?.gimmickType).toBe("None");
@@ -106,17 +126,29 @@ describe("stage balance data", () => {
     }
   });
 
-  it("keeps final boss harder than the preceding pulse gate", () => {
-    const allStages = stages.worlds.flatMap(world => world.stages);
-    const stage129 = allStages.find(stage => stage.stageId === 129);
-    const stage130 = allStages.find(stage => stage.stageId === 130);
+  it("starts world four with a generous post-boss bonus", () => {
+    const stage131 = stages.worlds.flatMap(world => world.stages)
+      .find(stage => stage.stageId === 131);
 
-    expect(stage129?.targetDurationMs).toBe(12_000);
-    expect(stage129?.gimmickType).toBe("Pulse");
-    expect(stage129?.toleranceStar3Ms).toBe(35);
-    expect(stage130?.gimmickType).toBe("ComplexGlitch");
-    expect(stage130?.toleranceStar1Ms).toBeLessThan(stage129!.toleranceStar1Ms);
-    expect(stage130?.toleranceStar2Ms).toBeLessThan(stage129!.toleranceStar2Ms);
-    expect(stage130?.toleranceStar3Ms).toBeLessThan(stage129!.toleranceStar3Ms);
+    expect(stage131?.gimmickType).toBe("None");
+    expect(stage131?.targetDurationMs).toBe(3_000);
+    expect(stage131?.blindStartMs).toBe(stage131?.targetDurationMs);
+    expect(stage131?.toleranceStar1Ms).toBeGreaterThanOrEqual(700);
+    expect(stage131?.toleranceStar3Ms).toBeGreaterThanOrEqual(150);
+  });
+
+  it("keeps the world four final boss harder than the preceding pulse gate", () => {
+    const allStages = stages.worlds.flatMap(world => world.stages);
+    const stage139 = allStages.find(stage => stage.stageId === 139);
+    const stage140 = allStages.find(stage => stage.stageId === 140);
+
+    expect(stage139?.targetDurationMs).toBe(14_000);
+    expect(stage139?.gimmickType).toBe("Pulse");
+    expect(stage139?.toleranceStar3Ms).toBe(30);
+    expect(stage140?.targetDurationMs).toBe(12_000);
+    expect(stage140?.gimmickType).toBe("ComplexGlitch");
+    expect(stage140?.toleranceStar1Ms).toBeLessThan(stage139!.toleranceStar1Ms);
+    expect(stage140?.toleranceStar2Ms).toBeLessThan(stage139!.toleranceStar2Ms);
+    expect(stage140?.toleranceStar3Ms).toBe(stage139!.toleranceStar3Ms);
   });
 });

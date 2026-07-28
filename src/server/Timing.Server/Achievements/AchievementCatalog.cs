@@ -20,6 +20,10 @@ public sealed class AchievementCatalog
     public const string Darkness110Id = "darkness110";
     public const string Ghost120Id = "ghost120";
     public const string Grandmaster130Id = "grandmaster130";
+    public const string RiftWitness131Id = "riftWitness131";
+    public const string FrozenWorld135Id = "frozenWorld135";
+    public const string RiftMaster140Id = "riftMaster140";
+    public const string RiftPerfect140Id = "riftPerfect140";
     public const string StoryRunnerId = "storyRunner";
     public const string StarCollectorId = "starCollector";
     public const string RankingAceId = "rankingAce";
@@ -36,7 +40,10 @@ public sealed class AchievementCatalog
     private const int FirstBossStageId = 105;
     private const int SecondBossStageId = 110;
     private const int ThirdBossStageId = 120;
-    private const int FinalBossStageId = 130;
+    private const int ThirdWorldBossStageId = 130;
+    private const int FourthWorldEntryStageId = 131;
+    private const int FourthWorldMidBossStageId = 135;
+    private const int FourthWorldBossStageId = 140;
 
     private static readonly IReadOnlyDictionary<string, AchievementDefinition> Definitions =
         new Dictionary<string, AchievementDefinition>(StringComparer.Ordinal)
@@ -58,7 +65,11 @@ public sealed class AchievementCatalog
             [Metronome100Id] = new(Metronome100Id, "인간 메트로놈", "첫 보스 관문을 클리어했어요."),
             [Darkness110Id] = new(Darkness110Id, "어둠의 지배자", "110 스테이지를 클리어했어요."),
             [Ghost120Id] = new(Ghost120Id, "유령 박자", "120 스테이지를 클리어했어요."),
-            [Grandmaster130Id] = new(Grandmaster130Id, "시간의 지배자", "최종 130 스테이지를 클리어했어요."),
+            [Grandmaster130Id] = new(Grandmaster130Id, "시간의 지배자", "월드 3의 최종 관문을 클리어했어요."),
+            [RiftWitness131Id] = new(RiftWitness131Id, "균열의 목격자", "시간의 균열에 첫발을 내디뎠어요."),
+            [FrozenWorld135Id] = new(FrozenWorld135Id, "멈춘 세계의 생존자", "135 스테이지의 완전 암전을 넘어섰어요."),
+            [RiftMaster140Id] = new(RiftMaster140Id, "시공의 지배자", "140 스테이지를 클리어해 시간의 균열을 정복했어요."),
+            [RiftPerfect140Id] = new(RiftPerfect140Id, "초월의 조율자", "140 스테이지를 별 3개로 클리어했어요."),
             [StoryRunnerId] = new(StoryRunnerId, "스테이지 러너", "스토리 스테이지를 10개 클리어했어요."),
             [StarCollectorId] = new(StarCollectorId, "별 수집가", "스테이지 별 3개 클리어를 10회 달성했어요."),
             [RankingAceId] = new(RankingAceId, "랭킹전 에이스", "랭킹전에서 오차 50ms 이하 기록을 3회 누적했어요."),
@@ -129,9 +140,38 @@ public sealed class AchievementCatalog
 
         if (metrics.StageCleared &&
             string.Equals(metrics.GameMode, "story", StringComparison.Ordinal) &&
-            metrics.StageId is >= FinalBossStageId)
+            metrics.StageId is >= ThirdWorldBossStageId)
         {
             candidates.Add(Grandmaster130Id);
+        }
+
+        if (metrics.StageCleared &&
+            string.Equals(metrics.GameMode, "story", StringComparison.Ordinal) &&
+            metrics.StageId is >= FourthWorldEntryStageId)
+        {
+            candidates.Add(RiftWitness131Id);
+        }
+
+        if (metrics.StageCleared &&
+            string.Equals(metrics.GameMode, "story", StringComparison.Ordinal) &&
+            metrics.StageId is >= FourthWorldMidBossStageId)
+        {
+            candidates.Add(FrozenWorld135Id);
+        }
+
+        if (metrics.StageCleared &&
+            string.Equals(metrics.GameMode, "story", StringComparison.Ordinal) &&
+            metrics.StageId is >= FourthWorldBossStageId)
+        {
+            candidates.Add(RiftMaster140Id);
+        }
+
+        if (metrics.StageCleared &&
+            string.Equals(metrics.GameMode, "story", StringComparison.Ordinal) &&
+            metrics.StageId is FourthWorldBossStageId &&
+            metrics.StageStars >= 3)
+        {
+            candidates.Add(RiftPerfect140Id);
         }
 
         if (IsGimmick(metrics, "Blind") && metrics.ScoreMs <= 100)

@@ -2,7 +2,7 @@
 
 이 문서는 칭호의 기획 기준, 현재 데이터, 구현 정합성 체크포인트를 정리한다. 실제 클라이언트 표시 데이터의 기준은 `src/client/public/data/titles.json`이며, 서버에서 영구 저장되는 해금/장착 상태는 `AchievementCatalog`와 Redis 업적 저장소를 따른다. Postgres 사용 시 같은 칭호 데이터가 `title_definitions`, `achievement_definitions`에 버전드 콘텐츠로 시드된다.
 
-> **밸런스 개정(v3) 핵심**: 칭호를 30개로 확장하되, 쉬운 온보딩 보상과 고난도 정밀/기믹 보상을 분리한다. 매판 도파민은 등급(PERFECT/GREAT/GOOD)이 담당하고, 칭호는 이정표일 때만 1회 영구 해금한다.
+> **밸런스 개정(v4) 핵심**: 월드 4 진입·중간 보스·완주·별 3개 완주 칭호를 더해 총 34개로 확장한다. 기존 `grandmaster130`은 그대로 보존하고, 새 엔드게임 목표는 별도의 영구 ID로 추가한다.
 
 ## 목표
 
@@ -21,7 +21,7 @@
 | `category` | 칭호 분류 | `Tier`, `Mastery`, `Achievement`, `Meme` |
 | `rarity` | 희귀도 등급 | `전설`, `영웅`, `희귀`, `일반`, `밈`, `온보딩` |
 | `description` | 카드/컬렉션 설명 | `오차범위 10ms 이하...` |
-| `conditionType` | 해금 조건 타입 | `AbsoluteDiffMs`, `DiffCumulative`, `DiffStreak`, `StageClear`, `Metric`, `SpecialResult` |
+| `conditionType` | 해금 조건 타입 | `AbsoluteDiffMs`, `DiffCumulative`, `DiffStreak`, `StageClear`, `StageStars`, `Metric`, `SpecialResult` |
 | `conditionValue` | 조건 기준값 | `10`, `{ms:50, count:10}` |
 | `unlockModel` | 해금 방식 | `Once`(1회 영구) |
 | `serverId` | 매핑되는 서버 업적 ID | `humanStopwatch` |
@@ -57,6 +57,7 @@
 | `ach-golden-streak` | `goldenStreak` | 금빛 연속 박자 | Mastery | 영웅 | 오차 50ms 이하 3연속 |
 | `ach-blind-master` | `blindMaster` | 암전의 감각 | Mastery | 영웅 | 블라인드 기믹에서 오차 50ms 이하 누적 3회 |
 | `ach-star-collector` | `starCollector` | 별 수집가 | Mastery | 전설 | 스테이지 별 3개 클리어 10회 |
+| `ach-rift-perfect` | `riftPerfect140` | 초월의 조율자 | Mastery | 전설 | 140 스테이지 별 3개 클리어 |
 | `ach-ranking-ace` | `rankingAce` | 랭킹전 에이스 | Mastery | 희귀 | 랭킹전 오차 50ms 이하 누적 3회 |
 | `ach-firststep` | `firstRound` | 첫 발걸음 | Achievement | 온보딩 | 첫 라운드 완료 |
 | `ach-timetraveler` | `tenRounds` | 시간 여행자 | Achievement | 일반 | 누적 10회 도전 |
@@ -66,6 +67,9 @@
 | `ach-darkness` | `darkness110` | 어둠의 지배자 | Achievement | 희귀 | 110 스테이지 클리어 |
 | `ach-ghost` | `ghost120` | 유령 박자 | Achievement | 영웅 | 120 스테이지 클리어 |
 | `ach-grandmaster` | `grandmaster130` | 시간의 지배자 | Achievement | 전설 | 130 스테이지 클리어 |
+| `ach-rift-witness` | `riftWitness131` | 균열의 목격자 | Achievement | 일반 | 131 스테이지 클리어 |
+| `ach-frozen-world` | `frozenWorld135` | 멈춘 세계의 생존자 | Achievement | 희귀 | 135 스테이지 클리어 |
+| `ach-rift-master` | `riftMaster140` | 시공의 지배자 | Achievement | 전설 | 140 스테이지 클리어 |
 | `ach-story-runner` | `storyRunner` | 스테이지 러너 | Achievement | 일반 | 스토리 스테이지 10개 클리어 |
 | `ach-blind-starter` | `blindStarter` | 블라인드 입문자 | Achievement | 일반 | 블라인드 기믹에서 오차 100ms 이하 |
 | `ach-shake` | `shakeMaster` | 흔들림 파훼자 | Achievement | 희귀 | 흔들림 기믹에서 오차 80ms 이하 |
@@ -90,7 +94,8 @@
 - 1ms 이하는 전설, 10ms 이하는 영웅, 50ms 이하는 희귀, 100ms 이하는 일반 보상으로 둔다.
 - 250ms 초과 구간은 칭호로 보상하지 않는다(초반 이탈 방지는 온보딩 칭호 1개 + 등급 연출로 처리).
 - 정밀도 칭호는 **최초 1회**로, 숙련 칭호는 **누적·연속**으로 줘서 장기 목표를 만든다.
-- 관문 칭호는 100·110·120·130으로 간격을 넓혀 도달 목표를 또렷하게 한다.
+- 기존 105·110·120·130 관문 칭호는 보존하고, 월드 4에는 131 진입·135 중간 보스·140 완주 목표를 둔다.
+- 140 완주와 140 별 3개 완주를 분리해 진행형 보상과 엔드게임 숙련 보상을 모두 제공한다.
 - 실패형/밈 칭호는 플레이어를 조롱하지 않고, 드물고 웃긴 순간에만 수집 욕구가 생기는 문장으로 유지한다.
 - 의도한 페이싱: 첫 플레이 1개 → 첫 주 2~3개 → 이후 누적/연속/고스테이지로 간격 확대 → 엔드게임 전설.
 

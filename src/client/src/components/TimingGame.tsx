@@ -19,7 +19,10 @@ import {
 import { RankingTicketRewardActions } from "./RankingTicketRewardActions";
 import { NextDailyChallengePreview } from "./NextDailyChallengePreview";
 import { RankingHeader } from "./RankingHeader";
-import { isStoryStageLocked } from "../game/progressionRules";
+import {
+  isStoryStageLocked,
+  resolveNextUnlockedStoryStageId,
+} from "../game/progressionRules";
 import {
   formatCompactSeconds,
   formatDailyTargetDuration,
@@ -167,14 +170,12 @@ export function TimingGame() {
   }, [game.worlds, game.selectedStage]);
 
   const nextStageId = useMemo(() => {
-    if (game.worlds.length === 0) return null;
-    const allStages = game.worlds.flatMap((w) => w.stages);
-    const currentIndex = allStages.findIndex((s) => s.stageId === game.selectedStage);
-    if (currentIndex !== -1 && currentIndex < allStages.length - 1) {
-      return allStages[currentIndex + 1].stageId;
-    }
-    return null;
-  }, [game.worlds, game.selectedStage]);
+    return resolveNextUnlockedStoryStageId(
+      game.worlds,
+      game.selectedStage,
+      game.currentStageId,
+    );
+  }, [game.currentStageId, game.selectedStage, game.worlds]);
 
   const isBossStage = currentStage ? (currentStage.stageId % 5 === 0) : false;
   const dailyChallenge = game.bootstrap?.dailyChallenge;
@@ -500,6 +501,7 @@ export function TimingGame() {
               key="home"
               rank={game.bootstrap?.playerState.leaderboardRank ?? undefined}
               currentStageNumber={currentProgressStageNumber}
+              totalStageCount={totalStageCount > 0 ? totalStageCount : undefined}
               rankingPromotionAmount={
                 showRankingPromotionInvitation
                   ? game.rankingPromotionAmount
@@ -704,7 +706,9 @@ export function TimingGame() {
                   retryPending={game.retryStarting}
                   selectedStageDetails={currentStage || undefined}
                   onRetry={game.retry}
-                  onNextStage={nextStageId ? () => game.selectMode("story", nextStageId) : undefined}
+                  onNextStage={nextStageId
+                    ? () => game.selectMode("story", nextStageId)
+                    : undefined}
                   rankingTicketRewardActions={
                     game.gameMode === "ranking" ? rankingTicketRewardActions : undefined
                   }

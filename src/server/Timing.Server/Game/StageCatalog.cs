@@ -91,6 +91,7 @@ public sealed class StageCatalog
                 if (stage.StageId <= 0 ||
                     stage.TargetDurationMs <= 0 ||
                     stage.BlindStartMs < 0 ||
+                    stage.BlindStartMs > stage.TargetDurationMs ||
                     stage.ToleranceStar1Ms <= 0 ||
                     stage.ToleranceStar2Ms <= 0 ||
                     stage.ToleranceStar3Ms <= 0 ||
@@ -102,7 +103,7 @@ public sealed class StageCatalog
                         $"Invalid stage timing data for stage {stage.StageId}.");
                 }
 
-                stages[stage.StageId] = new StageTimingDefinition(
+                var definition = new StageTimingDefinition(
                     stage.StageId,
                     stage.TargetDurationMs,
                     stage.BlindStartMs,
@@ -110,6 +111,26 @@ public sealed class StageCatalog
                     stage.ToleranceStar2Ms,
                     stage.ToleranceStar3Ms,
                     stage.GimmickType);
+                if (!stages.TryAdd(stage.StageId, definition))
+                {
+                    throw new InvalidOperationException(
+                        $"Duplicate stage ID {stage.StageId} in stages.json.");
+                }
+            }
+        }
+
+        if (stages.Count == 0)
+        {
+            throw new InvalidOperationException("stages.json must contain at least one stage.");
+        }
+
+        var orderedStageIds = stages.Keys.Order().ToArray();
+        for (var index = 1; index < orderedStageIds.Length; index++)
+        {
+            if (orderedStageIds[index] != orderedStageIds[index - 1] + 1)
+            {
+                throw new InvalidOperationException(
+                    $"Stage IDs must be sequential. Found {orderedStageIds[index - 1]} followed by {orderedStageIds[index]}.");
             }
         }
 

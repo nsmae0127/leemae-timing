@@ -6,6 +6,7 @@ const spring = { type: "spring", stiffness: 400, damping: 15 } as const;
 interface HomeScreenProps {
   rank?: number;
   currentStageNumber?: number;
+  totalStageCount?: number;
   rankingPromotionAmount?: number;
   onSelectMode: (mode: "ranking" | "story") => void;
 }
@@ -13,11 +14,13 @@ interface HomeScreenProps {
 export function HomeScreen({
   rank,
   currentStageNumber = 1,
+  totalStageCount = 40,
   rankingPromotionAmount,
   onSelectMode,
 }: HomeScreenProps) {
   const hasRank = typeof rank === "number" && rank > 0;
   const stageNumber = Math.max(1, currentStageNumber);
+  const stageCount = Math.max(1, totalStageCount);
 
   return (
     <motion.div
@@ -59,7 +62,7 @@ export function HomeScreen({
           <div className="flex min-w-0 items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-xl font-black text-white min-[380px]:text-2xl">스테이지</h2>
-              <p className="text-xs text-white/90 mt-1">30개의 관문과 다채로운 기믹 돌파</p>
+              <p className="text-xs text-white/90 mt-1">{stageCount}개의 관문과 다채로운 기믹 돌파</p>
             </div>
             <div className="shrink-0 border-l border-white/15 pl-4 text-right select-none">
               <p className="text-[11px] font-black uppercase tracking-widest text-cyan-50/80">현재 단계</p>

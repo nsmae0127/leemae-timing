@@ -245,7 +245,7 @@
           "toleranceStar2Ms": 400,
           "toleranceStar3Ms": 160,
           "gimmickType": "None",
-          "guideText": "마지막 월드에 들어가기 전 숨을 고르는 보너스 스테이지입니다."
+          "guideText": "세 번째 월드의 시작에서 숨을 고르는 보너스입니다. 완전히 보이는 3초로 리듬을 다시 잡으세요."
         },
         {
           "stageId": 122,
@@ -293,14 +293,14 @@
         },
         {
           "stageId": 126,
-          "stageName": "종착지 직전 (Bonus)",
+          "stageName": "천상의 쉼표 (Bonus)",
           "targetDurationMs": 2000,
           "blindStartMs": 2000,
           "toleranceStar1Ms": 900,
           "toleranceStar2Ms": 450,
           "toleranceStar3Ms": 180,
           "gimmickType": "None",
-          "guideText": "최종권 직전의 보너스입니다. 손끝을 풀고 마지막 관문을 준비하세요."
+          "guideText": "월드 3 중간 보스를 넘긴 뒤 쉬어가는 보너스입니다. 손끝을 풀고 다음 관문을 준비하세요."
         },
         {
           "stageId": 127,
@@ -337,14 +337,130 @@
         },
         {
           "stageId": 130,
-          "stageName": "신의 타이밍 (Final Boss)",
+          "stageName": "신의 타이밍 (Boss)",
           "targetDurationMs": 10000,
           "blindStartMs": 4000,
           "toleranceStar1Ms": 60,
           "toleranceStar2Ms": 50,
           "toleranceStar3Ms": 30,
           "gimmickType": "ComplexGlitch",
-          "guideText": "최종 보스입니다. 4초 이후 흔들림, 흐림, 잔상이 함께 몰려옵니다. 10.000초에 가장 가까운 순간을 붙잡으세요."
+          "guideText": "월드 3 최종 보스입니다. 4초 이후 흔들림, 흐림, 잔상이 함께 몰려옵니다. 10.000초에 가장 가까운 순간을 붙잡으세요."
+        }
+      ]
+    },
+    {
+      "worldId": 4,
+      "worldName": "시간의 균열",
+      "stages": [
+        {
+          "stageId": 131,
+          "stageName": "균열 너머의 숨 (Bonus)",
+          "targetDurationMs": 3000,
+          "blindStartMs": 3000,
+          "toleranceStar1Ms": 750,
+          "toleranceStar2Ms": 375,
+          "toleranceStar3Ms": 150,
+          "gimmickType": "None",
+          "guideText": "월드 3 보스를 넘은 뒤 숨을 고르는 보너스입니다. 완전히 보이는 3초로 새로운 월드를 가볍게 시작하세요."
+        },
+        {
+          "stageId": 132,
+          "stageName": "사라지는 경계",
+          "targetDurationMs": 8000,
+          "blindStartMs": 5000,
+          "toleranceStar1Ms": 220,
+          "toleranceStar2Ms": 110,
+          "toleranceStar3Ms": 45,
+          "gimmickType": "Blind",
+          "guideText": "5초 이후 숫자가 사라집니다. 처음 잡은 박자를 남은 3초까지 이어가세요."
+        },
+        {
+          "stageId": 133,
+          "stageName": "고요한 기준점",
+          "targetDurationMs": 5000,
+          "blindStartMs": 5000,
+          "toleranceStar1Ms": 180,
+          "toleranceStar2Ms": 90,
+          "toleranceStar3Ms": 40,
+          "gimmickType": "None",
+          "guideText": "기믹 없이 5초를 맞추는 회복 구간입니다. 앞선 블라인드의 긴장을 풀고 기준 박자를 되찾으세요."
+        },
+        {
+          "stageId": 134,
+          "stageName": "겹쳐진 초침",
+          "targetDurationMs": 10000,
+          "blindStartMs": 5500,
+          "toleranceStar1Ms": 140,
+          "toleranceStar2Ms": 70,
+          "toleranceStar3Ms": 35,
+          "gimmickType": "GhostTrail",
+          "guideText": "5.5초 이후 숫자 잔상이 겹쳐집니다. 지나간 흔적이 아니라 현재의 흐름에 집중하세요."
+        },
+        {
+          "stageId": 135,
+          "stageName": "멈춰버린 세계 (Boss)",
+          "targetDurationMs": 9000,
+          "blindStartMs": 0,
+          "toleranceStar1Ms": 95,
+          "toleranceStar2Ms": 60,
+          "toleranceStar3Ms": 35,
+          "gimmickType": "TotalDarkness",
+          "guideText": "처음부터 숫자가 보이지 않는 중간 보스입니다. 익숙한 10초가 아닌 9초의 박자를 감각만으로 완성하세요."
+        },
+        {
+          "stageId": 136,
+          "stageName": "되찾은 한 박자 (Bonus)",
+          "targetDurationMs": 4000,
+          "blindStartMs": 4000,
+          "toleranceStar1Ms": 800,
+          "toleranceStar2Ms": 400,
+          "toleranceStar3Ms": 160,
+          "gimmickType": "None",
+          "guideText": "완전 암전 뒤 숨을 고르는 보너스입니다. 숫자가 보이는 4초로 손끝 감각을 다시 맞추세요."
+        },
+        {
+          "stageId": 137,
+          "stageName": "요동하는 시공",
+          "targetDurationMs": 11000,
+          "blindStartMs": 7000,
+          "toleranceStar1Ms": 130,
+          "toleranceStar2Ms": 65,
+          "toleranceStar3Ms": 35,
+          "gimmickType": "Shake",
+          "guideText": "7초 이후 숫자가 거세게 흔들립니다. 긴 11초 동안 처음 잡은 호흡을 유지하세요."
+        },
+        {
+          "stageId": 138,
+          "stageName": "균열의 중심",
+          "targetDurationMs": 6000,
+          "blindStartMs": 6000,
+          "toleranceStar1Ms": 150,
+          "toleranceStar2Ms": 75,
+          "toleranceStar3Ms": 35,
+          "gimmickType": "None",
+          "guideText": "기믹 없이 6초를 맞추는 회복 구간입니다. 흔들림을 벗어나 정확한 기준점을 다시 세우세요."
+        },
+        {
+          "stageId": 139,
+          "stageName": "끝없는 시간파동",
+          "targetDurationMs": 14000,
+          "blindStartMs": 8500,
+          "toleranceStar1Ms": 85,
+          "toleranceStar2Ms": 55,
+          "toleranceStar3Ms": 30,
+          "gimmickType": "Pulse",
+          "guideText": "8.5초 이후 숫자가 맥동합니다. 화면의 파동에 끌려가지 않고 14초의 긴 호흡을 지켜보세요."
+        },
+        {
+          "stageId": 140,
+          "stageName": "균열의 지배자 (Final Boss)",
+          "targetDurationMs": 12000,
+          "blindStartMs": 4500,
+          "toleranceStar1Ms": 55,
+          "toleranceStar2Ms": 40,
+          "toleranceStar3Ms": 30,
+          "gimmickType": "ComplexGlitch",
+          "guideText": "최종 보스입니다. 4.5초 이후 흔들림, 흐림, 잔상이 함께 몰려옵니다. 12.000초의 균열을 정복하세요."
         }
       ]
     }

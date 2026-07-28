@@ -319,6 +319,10 @@ Round results include `achievementsRecorded`, `totalRoundsPlayed`, and `newAchie
 | `darkness110` | 어둠의 지배자 | Clear stage 110 |
 | `ghost120` | 유령 박자 | Clear stage 120 |
 | `grandmaster130` | 시간의 지배자 | Clear stage 130 |
+| `riftWitness131` | 균열의 목격자 | Clear stage 131 |
+| `frozenWorld135` | 멈춘 세계의 생존자 | Clear stage 135 |
+| `riftMaster140` | 시공의 지배자 | Clear stage 140 |
+| `riftPerfect140` | 초월의 조율자 | Clear stage 140 with three stars |
 | `storyRunner` | 스테이지 러너 | Clear ten story stages |
 | `starCollector` | 별 수집가 | Clear ten story stages with three stars |
 | `rankingAce` | 랭킹전 에이스 | Accumulate three daily ranking scores within 50 ms |

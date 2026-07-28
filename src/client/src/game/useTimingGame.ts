@@ -53,6 +53,8 @@ import {
 } from "./fallbackData";
 import {
   calculateStageStars,
+  clampStoryStageIdToCatalog,
+  isStoryStageSelectable,
   resolveCurrentStageId,
 } from "./progressionRules";
 import {
@@ -1500,6 +1502,16 @@ export function useTimingGame(): TimingGameModel {
   }, []);
 
   const selectMode = useCallback((mode: "ranking" | "story", stage?: number) => {
+    if (mode === "story" && stage !== undefined) {
+      const highestUnlockedStageId = clampStoryStageIdToCatalog(
+        worlds,
+        serverHighestUnlockedStageId ?? resolveCurrentStageId(worlds, stars),
+      );
+      if (!isStoryStageSelectable(worlds, stage, highestUnlockedStageId)) {
+        return;
+      }
+    }
+
     gameModeRef.current = mode;
     setGameMode(mode);
     if (mode === "story") {
@@ -1519,7 +1531,7 @@ export function useTimingGame(): TimingGameModel {
     if (mode === "ranking") {
       loadLeaderboard("daily");
     }
-  }, [loadLeaderboard]);
+  }, [loadLeaderboard, serverHighestUnlockedStageId, stars, worlds]);
 
   const isDailyRound = activeRound?.gameMode === "daily" || gameMode === "ranking";
   const isGimmickActive = gameState === "PLAYING" &&
@@ -1533,7 +1545,10 @@ export function useTimingGame(): TimingGameModel {
   );
 
   const currentStageId = useMemo(() => {
-    return serverHighestUnlockedStageId ?? resolveCurrentStageId(worlds, stars);
+    return clampStoryStageIdToCatalog(
+      worlds,
+      serverHighestUnlockedStageId ?? resolveCurrentStageId(worlds, stars),
+    );
   }, [serverHighestUnlockedStageId, worlds, stars]);
   const rewardClaimWindowOpen = isRankingTicketRewardWindowOpen({
     gameMode,

@@ -135,7 +135,7 @@ public sealed class AchievementFlowTests
     }
 
     [Fact]
-    public void SpecialResultAndLateStageAchievementsUnlock()
+    public void SpecialResultAndWorldThreeAchievementRemainAvailable()
     {
         var catalog = new AchievementCatalog();
         var candidates = catalog.EvaluateRound(Round(
@@ -149,6 +149,75 @@ public sealed class AchievementFlowTests
         Assert.Contains(AchievementCatalog.Lucky777Id, candidates);
         Assert.Contains(AchievementCatalog.ComplexBreakerId, candidates);
         Assert.Contains(AchievementCatalog.Grandmaster130Id, candidates);
+    }
+
+    [Fact]
+    public void WorldFourAchievementsUnlockAtTheirIntendedMilestones()
+    {
+        var catalog = new AchievementCatalog();
+
+        var entry = catalog.EvaluateRound(Round(
+            scoreMs: 100,
+            gameMode: "story",
+            stageId: 131,
+            stageCleared: true));
+        var midBoss = catalog.EvaluateRound(Round(
+            scoreMs: 80,
+            gameMode: "story",
+            stageId: 135,
+            stageCleared: true,
+            gimmickType: "TotalDarkness"));
+        var twoStarFinale = catalog.EvaluateRound(Round(
+            scoreMs: 40,
+            gameMode: "story",
+            stageId: 140,
+            stageCleared: true,
+            gimmickType: "ComplexGlitch",
+            stageStars: 2));
+        var threeStarFinale = catalog.EvaluateRound(Round(
+            scoreMs: 30,
+            gameMode: "story",
+            stageId: 140,
+            stageCleared: true,
+            gimmickType: "ComplexGlitch",
+            stageStars: 3));
+
+        Assert.Contains(AchievementCatalog.RiftWitness131Id, entry);
+        Assert.DoesNotContain(AchievementCatalog.FrozenWorld135Id, entry);
+        Assert.Contains(AchievementCatalog.FrozenWorld135Id, midBoss);
+        Assert.Contains(AchievementCatalog.RiftMaster140Id, twoStarFinale);
+        Assert.DoesNotContain(AchievementCatalog.RiftPerfect140Id, twoStarFinale);
+        Assert.Contains(AchievementCatalog.RiftPerfect140Id, threeStarFinale);
+    }
+
+    [Fact]
+    public void WorldFourAchievementsRequireAClearedStoryRound()
+    {
+        var catalog = new AchievementCatalog();
+        var dailyCandidates = catalog.EvaluateRound(Round(
+            scoreMs: 30,
+            gameMode: "daily",
+            stageId: 140,
+            stageCleared: true,
+            stageStars: 3));
+        var failedStoryCandidates = catalog.EvaluateRound(Round(
+            scoreMs: 30,
+            gameMode: "story",
+            stageId: 140,
+            stageCleared: false,
+            stageStars: 3));
+
+        foreach (var achievementId in new[]
+        {
+            AchievementCatalog.RiftWitness131Id,
+            AchievementCatalog.FrozenWorld135Id,
+            AchievementCatalog.RiftMaster140Id,
+            AchievementCatalog.RiftPerfect140Id,
+        })
+        {
+            Assert.DoesNotContain(achievementId, dailyCandidates);
+            Assert.DoesNotContain(achievementId, failedStoryCandidates);
+        }
     }
 
     [Fact]
