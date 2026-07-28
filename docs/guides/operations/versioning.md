@@ -30,6 +30,28 @@ validates the deployable client version without requiring parent directories.
 
 ## QA candidate
 
+- Candidate version: `1.2.0-qa.1`
+- Channel: Vercel QA client
+- Candidate source commit: `b0f47e6`
+- QA server: `20260723T055657Z-9b9ad2419a4c-clean` (previous 130-stage catalog)
+- Vercel deployment: `dpl_2Eo7qLdjV55VM5VEW8DeqUaHkVx4`
+- QA URL: `https://client-five-sepia-27.vercel.app`
+- Deployed: 2026-07-28 10:19:57 KST
+- Apps in Toss QA artifact: not built or changed
+
+This candidate adds World 4 `시간의 균열`, stages 131 through 140, four
+persistent titles, a 120-star ceiling, and client-side guards that prevent
+entering a stage the active server has not unlocked. Client tests (202), the
+production client build, Vercel alias/CSP inspection, the compiled `1.2.0-qa.1`
+version marker, 40 deployed stages, and 34 deployed titles passed.
+
+The Vercel client is ready, but the current QA server still contains the
+130-stage catalog. Stage 131 therefore remains locked until the matching server
+candidate is deployed. The released Apps in Toss client and production server
+are unchanged.
+
+### Previous QA candidate (`1.1.7-qa.1`)
+
 - Candidate version: `1.1.7-qa.1`
 - Channel: Vercel QA only
 - Candidate source commit: `9b9ad24`
