@@ -39,12 +39,12 @@
   "currentQaDeployment": {
     "version": "1.2.0-qa.2",
     "sourceCommit": "8f20f6bb86bde1d02b9732e2be1fba38c98ba144",
-    "serverRelease": "20260723T055657Z-9b9ad2419a4c-clean",
+    "serverRelease": "20260728T054743Z-cb58cf1062f6-clean",
     "vercelDeployment": "dpl_9hivEpETmKUxuASsJLZX7ufgopwx",
     "url": "https://client-five-sepia-27.vercel.app",
     "deployedAt": "2026-07-28T14:30:38+09:00",
-    "verifiedAt": "2026-07-28T14:33:34+09:00",
-    "status": "clientReadyQaServerUpdateRequired"
+    "verifiedAt": "2026-07-28T14:57:49+09:00",
+    "status": "matchingQaServerReady"
   },
   "qaArtifactCandidate": {
     "version": "1.1.4-qa.1",
@@ -64,7 +64,7 @@
     "generatedAt": "2026-07-21T13:29:04+09:00",
     "status": "supersededBy1.1.4BeforeRelease"
   },
-  "releaseCandidate": {
+  "supersededProductionCandidate": {
     "version": "1.1.7",
     "sourceCommit": "b587538bdf572ed252616ad3138bbc8ae4c69a28",
     "sourceQaVersion": "1.1.7-qa.1",
@@ -75,6 +75,23 @@
     "deploymentId": "019f8d91-1d97-7f0a-b996-aacb54e2714f",
     "artifactSha256": "f0cb62a8d032573c0908aa41a943ad4021a601f0e11d58e41000dc86db162e1f",
     "generatedAt": "2026-07-23T15:02:11+09:00",
+    "status": "supersededBy1.2.0BeforeRelease",
+    "preparedServerDiscarded": true
+  },
+  "releaseCandidate": {
+    "version": "1.2.0",
+    "sourceCommit": "cb58cf1062f60ba8b7e0de2f3093f26bd5d6d10f",
+    "sourceQaVersion": "1.2.0-qa.2",
+    "sourceQaCommit": "8f20f6bb86bde1d02b9732e2be1fba38c98ba144",
+    "qaServerRelease": "20260728T054743Z-cb58cf1062f6-clean",
+    "productionServerCurrent": "20260721T050243Z-ccf00cd9cd14-clean",
+    "productionServerPrepared": "20260728T055553Z-cb58cf1062f6-clean",
+    "serverChangeRequired": true,
+    "serverArtifactSha256": "182054bad0fe6f407f9020521da7f251e1a0c836ba6e96f183b45c76a067c2be",
+    "serverBackupId": "20260728T055646Z",
+    "deploymentId": "019fa740-2229-7ac3-b1b3-bed4afb85ca6",
+    "artifactSha256": "97bf4b1df583f9f190ed63269d0691836a6feabc4cf270346b1e53d6fecc4a33",
+    "generatedAt": "2026-07-28T14:43:52+09:00",
     "status": "readyForAppsInTossReview"
   },
   "previousAppsInTossQa": {

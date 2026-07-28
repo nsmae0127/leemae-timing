@@ -33,10 +33,11 @@ validates the deployable client version without requiring parent directories.
 - Candidate version: `1.2.0-qa.2`
 - Channel: Vercel QA client
 - Candidate source commit: `8f20f6b`
-- QA server: `20260723T055657Z-9b9ad2419a4c-clean` (previous 130-stage catalog)
+- QA server: `20260728T054743Z-cb58cf1062f6-clean` (matching 140-stage catalog)
 - Vercel deployment: `dpl_9hivEpETmKUxuASsJLZX7ufgopwx`
 - QA URL: `https://client-five-sepia-27.vercel.app`
 - Deployed: 2026-07-28 14:30:38 KST
+- QA server deployed: 2026-07-28 14:47:43 KST
 - Apps in Toss QA artifact: not built or changed
 
 This candidate adds World 4 `시간의 균열`, stages 131 through 140, four
@@ -48,10 +49,10 @@ build, OpenDesign/mobile layout inspection, Vercel alias/CSP inspection, the
 compiled `1.2.0-qa.2` version marker, 40 deployed stages, and 34 deployed titles
 passed.
 
-The Vercel client is ready, but the current QA server still contains the
-130-stage catalog. Stage 131 therefore remains locked until the matching server
-candidate is deployed. The released Apps in Toss client and production server
-are unchanged.
+The matching QA server completed Release tests, isolated candidate smoke,
+backup verification, public readiness, and authenticated WebSocket bootstrap
+and round smoke. The released Apps in Toss client and production server remain
+unchanged.
 
 ### Previous QA candidate (`1.2.0-qa.1`)
 
@@ -183,35 +184,50 @@ promotion profile and is not a production artifact.
 
 ## Production review candidate
 
-- Candidate version: `1.1.7`
-- Source QA: `1.1.7-qa.1`
-- Candidate source commit: `b587538`
+- Candidate version: `1.2.0`
+- Source QA: `1.2.0-qa.2`
+- Candidate source commit: `cb58cf1`
 - Channel: Apps in Toss production review
+- Matching QA server: `20260728T054743Z-cb58cf1062f6-clean`
 - Active production server: `20260721T050243Z-ccf00cd9cd14-clean`
-- Prepared production server: `20260723T060053Z-b587538bdf57-clean`
+- Prepared production server: `20260728T055553Z-cb58cf1062f6-clean`
+- Prepared server artifact SHA-256:
+  `182054bad0fe6f407f9020521da7f251e1a0c836ba6e96f183b45c76a067c2be`
+- Prepared server backup ID: `20260728T055646Z`
 - Server update required: yes
 - Production `.ait`: `src/client/leemae-timing.ait`
-- Production deployment ID: `019f8d91-1d97-7f0a-b996-aacb54e2714f`
+- Production deployment ID: `019fa740-2229-7ac3-b1b3-bed4afb85ca6`
 - Production artifact SHA-256:
-  `f0cb62a8d032573c0908aa41a943ad4021a601f0e11d58e41000dc86db162e1f`
-- Generated: 2026-07-23 15:02:11 KST
+  `97bf4b1df583f9f190ed63269d0691836a6feabc4cf270346b1e53d6fecc4a33`
+- Production artifact size: 4,340,510 bytes (22 entries)
+- Generated: 2026-07-28 14:43:52 KST
 - Apps in Toss release status: ready for review submission
 
-This candidate promotes the timing path verified as `1.1.7-qa.1`. It sends the
-stop packet before sound, UI state, and analytics, freezes the visible timer at
-the input instant, keeps a round on one monotonic clock, and lets the server
-score from the WebSocket final-frame receipt instant rather than later JSON
-processing time. The packet and result contracts, score formula, rankings, and
-reward policies remain unchanged.
+This candidate promotes the timing path verified as `1.1.7-qa.1` together with
+World 4 `시간의 균열`, stages 131 through 140, four persistent titles, a
+120-star ceiling, server-authoritative progression guards, and explicit new
+content markers. Existing 101 through 130 progress, title IDs, score and reward
+contracts remain compatible.
 
 The artifact uses Toss authentication, the live WebSocket endpoint, registered
 contacts-share module, and live non-test ranking promotion. Static inspection
 found no QA endpoint, Vercel URL, test promotion code, development/Vercel
 credential name, certificate, private key, or mTLS credential filename. The
-new server is installed and smoke-tested only as a staged candidate; the active
-production server and live traffic are unchanged. After Apps in Toss approval,
-cut over the prepared server during the 00:00-00:14 KST window, verify public
-readiness, and then press the app release button.
+client contains four worlds, 40 sequential stages, 34 titles, and the four
+intended new-title flags. Client tests (204), server tests (240), contract tests
+(7), production build, QA deployment, artifact inspection, and isolated
+production-candidate smoke passed. The new server is installed only as an
+inactive staged candidate; the active production server and live traffic are
+unchanged. After Apps in Toss approval, cut over the prepared server during the
+00:00-00:14 KST window, verify public readiness, and then press the app release
+button.
+
+### Superseded production candidate (`1.1.7`)
+
+The unshipped `1.1.7` candidate and staged server
+`20260723T060053Z-b587538bdf57-clean` were superseded by `1.2.0`. The remote
+candidate was explicitly discarded before staging `1.2.0`; off-host artifacts
+and data backups were retained.
 
 ## Previous production release (`1.1.6`)
 
