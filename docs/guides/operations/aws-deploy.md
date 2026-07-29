@@ -338,7 +338,12 @@ mode, captured KST day, and rollback unit. It arms the watchdog for the seconds
 remaining until midnight plus the full rollback timeout, so waiting for the
 boundary does not consume rollback time. The corresponding systemd timer must
 report active before traffic changes; otherwise live traffic is unchanged and
-the transition markers remain for explicit recovery.
+the transition markers remain for explicit recovery. Immediately before
+arming that timer, cutover also proves that the root-owned executable at
+`/usr/local/sbin/timing-prod-update-rollback` is byte-identical to the
+rollback helper stored in the exact staged release. A missing, symlinked,
+non-executable, permission-drifted, or replaced helper aborts before traffic
+changes.
 
 Forward cutover, finalize, and rollback all hold the same kernel `flock`
 mutation lock. The watchdog uses a distinct lock token; while another mutation

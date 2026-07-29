@@ -835,6 +835,13 @@ cmp -s /etc/systemd/system/timing-server-prod.service \
   "/opt/timing/$new_target/ops/timing-server-prod.service"
 cmp -s "$maintenance_template" \
   "/opt/timing/$new_target/ops/timing-update-maintenance.caddy"
+rollback_helper=/usr/local/sbin/timing-prod-update-rollback
+staged_rollback_helper="/opt/timing/$new_target/ops/timing-prod-update-rollback.sh"
+test -f "$rollback_helper"
+test ! -L "$rollback_helper"
+test -x "$rollback_helper"
+test "$(stat -c '%U:%G:%a' "$rollback_helper")" = "root:root:755"
+cmp -s "$rollback_helper" "$staged_rollback_helper"
 grep -Fqx "PlayTickets__DailyBaseTickets=\"$EXPECTED_DAILY_BASE_TICKETS\"" \
   "/opt/timing/$new_target/prod.env"
 grep -Fqx "PlayTickets__MaximumAdBonusTickets=\"$EXPECTED_MAXIMUM_AD_BONUS_TICKETS\"" \
