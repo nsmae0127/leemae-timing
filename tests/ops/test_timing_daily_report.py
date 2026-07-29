@@ -70,7 +70,7 @@ class TimingDailyReportTests(unittest.TestCase):
         text = daily_report.build_plain_text(report)
 
         self.assertIn("활성 도달은 해당 날짜에 접속한 사용자", text)
-        self.assertIn("101 튜토리얼 | 3 | 10 | 80.0% | 50.0% | 28.6%", text)
+        self.assertIn("101 튜토리얼 | 3 | 10 | 80.0% | 71.4% | 28.6%", text)
 
     def test_unavailable_analytics_are_never_rendered_as_zero(self) -> None:
         report = self.sample_report()

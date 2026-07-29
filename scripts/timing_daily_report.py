@@ -517,7 +517,7 @@ def build_plain_text(report: DailyReport) -> str:
         "",
         "[스테이지 도달 및 밸런스]",
         "활성 도달은 해당 날짜에 접속한 사용자 중 그 단계까지 잠금 해제한 고유 인원 추정치입니다.",
-        "시작은 판수이며, 완료율=정상 완료/시작, 클리어율=별 1개 이상/시작, 3성률=3성/후처리 완료입니다.",
+        "시작은 판수이며, 완료율=정상 완료/시작, 클리어율=별 1개 이상/후처리 완료, 3성률=3성/후처리 완료입니다.",
     ]
     for world_id, world_name, stages in group_stages_by_world(report.stages):
         lines.extend(
@@ -539,7 +539,7 @@ def build_plain_text(report: DailyReport) -> str:
                 f"{format_integer(report.stage_reached_users.get(stage_id))} | "
                 f"{format_integer(started)} | "
                 f"{percentage(completed, started)} | "
-                f"{percentage(cleared, started)} | "
+                f"{percentage(cleared, enriched)} | "
                 f"{percentage(three_stars, enriched)}"
             )
     lines.extend(
@@ -607,7 +607,7 @@ def build_html(report: DailyReport) -> str:
                 f"<td>{format_integer(report.stage_reached_users.get(stage_id))}</td>"
                 f"<td>{format_integer(started)}</td>"
                 f"<td>{percentage(completed, started)}</td>"
-                f"<td>{percentage(cleared, started)}</td>"
+                f"<td>{percentage(cleared, enriched)}</td>"
                 f"<td>{percentage(three_stars, enriched)}</td>"
                 "</tr>"
             )
@@ -646,7 +646,7 @@ h2 {{ font-size:18px; margin:0 0 14px; }}
   </div>
   <div class="card">
     <h2>스테이지 도달 및 밸런스</h2>
-    <p class="muted">활성 도달은 해당 날짜에 접속한 사용자 중 그 단계까지 잠금 해제한 고유 인원 추정치입니다. 시작은 판수이며, 완료율은 정상 완료/시작, 클리어율은 별 1개 이상/시작, 3성률은 3성/후처리 완료입니다.</p>
+    <p class="muted">활성 도달은 해당 날짜에 접속한 사용자 중 그 단계까지 잠금 해제한 고유 인원 추정치입니다. 시작은 판수이며, 완료율은 정상 완료/시작, 클리어율은 별 1개 이상/후처리 완료, 3성률은 3성/후처리 완료입니다.</p>
     <table class="stage">
       <thead><tr><th>스테이지</th><th>활성 도달</th><th>시작</th><th>완료율</th><th>클리어율</th><th>3성률</th></tr></thead>
       <tbody>{"".join(stage_rows)}</tbody>

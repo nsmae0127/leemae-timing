@@ -93,7 +93,7 @@ ID, 세션 ID, 라운드 ID, 공유 영수증을 넣지 않는다.
 - `started - completed`는 날짜가 끝난 뒤 이탈 근사치로 본다. 진행 중 라운드가
   있는 실시간 시점에는 일시적으로 크게 보일 수 있다.
 - 데일리 이메일의 완료율은 `completed / started`, 클리어율은
-  `clear / started`, 3성률은 `stars.3 / enriched`다. `completed`와
+  `clear / enriched`, 3성률은 `stars.3 / enriched`다. `completed`와
   `enriched`의 차이는 게임 이탈이 아니라 후처리 실패·취소를 뜻한다. 개별
   저장소 장애는 후처리 안에서 완화될 수 있으므로 `leaderboard.recorded` 등
   세부 성공 카운터도 함께 본다.
