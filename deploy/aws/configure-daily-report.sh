@@ -128,12 +128,6 @@ if ! read_environment_value ConnectionStrings__Redis "$production_secrets" ||
   exit 65
 fi
 redis_connection="$environment_value"
-if ! read_environment_value ConnectionStrings__Postgres "$production_secrets" ||
-   [ -z "$environment_value" ]; then
-  echo "The production Postgres connection is unavailable." >&2
-  exit 65
-fi
-postgres_connection="$environment_value"
 unset environment_value trimmed_value
 
 write_credential() {
@@ -150,9 +144,8 @@ write_credential() {
 }
 
 write_credential redis-connection "$redis_connection"
-write_credential postgres-connection "$postgres_connection"
 write_credential smtp-password "$smtp_password"
-unset redis_connection postgres_connection smtp_password
+unset redis_connection smtp_password
 
 temporary_file="$(mktemp /etc/timing/.daily-report.env.XXXXXX)"
 trap 'rm -f "$temporary_file"' EXIT

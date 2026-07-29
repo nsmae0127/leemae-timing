@@ -47,7 +47,7 @@ daily HLL이 없으면 실제 값은 0으로 출력한다. 배포 당일에는 �
 | `ticket.consumed.daily` | 랭킹전 시작으로 소비된 티켓 수 |
 | `ticket.share.*` | 공유 보상 승인·거절·중복·제한 상태 |
 | `ticket.ad.*` | 리워드 광고 보상 승인·거절·중복·제한 상태 |
-| `ticket.star_milestone.granted` | 별 마일스톤 티켓 지급 수 |
+| `ticket.star_milestone.granted` | 별 마일스톤 티켓 지급 수(집계는 유지하지만 데일리 이메일에는 미표시) |
 | `leaderboard.recorded` | 랭킹에 정상 기록된 결과 수 |
 | `daily_leaderboard_participants` | 기존 일일 랭킹의 고유 기록 보유자 수 |
 | `point_award_*` | PostgreSQL의 해당 날짜 랭킹 포인트 정산 결과 |
@@ -92,8 +92,9 @@ ID, 세션 ID, 라운드 ID, 공유 영수증을 넣지 않는다.
 - 한 명의 최고 기록만 남는 기존 일일 leaderboard와 전체 판수를 혼동하지 않는다.
 - `started - completed`는 날짜가 끝난 뒤 이탈 근사치로 본다. 진행 중 라운드가
   있는 실시간 시점에는 일시적으로 크게 보일 수 있다.
-- 클리어율과 별 분포의 분모는 `story.stage.<id>.enriched`를 사용한다. 이 값과
-  `completed`의 차이는 게임 이탈이 아니라 후처리 실패·취소를 뜻한다. 개별
+- 데일리 이메일의 완료율은 `completed / started`, 클리어율은
+  `clear / started`, 3성률은 `stars.3 / enriched`다. `completed`와
+  `enriched`의 차이는 게임 이탈이 아니라 후처리 실패·취소를 뜻한다. 개별
   저장소 장애는 후처리 안에서 완화될 수 있으므로 `leaderboard.recorded` 등
   세부 성공 카운터도 함께 본다.
 - 작은 표본의 후반 스테이지 클리어율로 즉시 난이도를 변경하지 않는다.
@@ -115,14 +116,15 @@ delivery marker가 후속 실행을 차단한다. SMTP 전송 시작 후 응답�
 - DAU와 실제 플레이 고유 사용자 추정치, 플레이 전환율
 - 스토리·랭킹전 시작/완료 판수와 완료율
 - 일일 랭킹에 유효 기록이 남은 고유 인원과 최고 오차
-- 공유·광고·별 마일스톤 티켓 지급 건수
-- 스테이지별 당일 활성 도달 인원, 시작 판수, 클리어 판수와 클리어율
-- readiness, Redis/analytics 상태, 보상 기능 상태, 랭킹 포인트 정산
+- 실제로 지급된 공유 티켓과 광고 티켓 장수
+- 월드별 스테이지의 당일 활성 도달 인원, 시작 판수, 완료율, 클리어율, 3성률
 
 `stage-reached`는 “그날 새로 도달한 인원”이나 “전체 가입자의 누적 인원”이
 아니다. 해당 날짜에 정상 bootstrap을 받아 playerState를 조회한 사용자 중
 그 단계까지 잠금 해제한 고유 인원의 HLL 추정치다. 반면
 `story.stage.<id>.started`와 `clear`는 사람 수가 아니라 판수다.
+스테이지 표는 실행 중인 운영 릴리스의 `stages.json`을 매일 읽으므로 월드와
+스테이지가 추가되면 별도 리포트 코드 수정 없이 다음 메일부터 자동 반영된다.
 
 analytics schema v2 서버를 하루 중간에 전환한 날짜는 부분 집계다. 서버 전환
 후 처음으로 완전히 지나간 KST 날짜부터 스테이지 도달 수치를 KPI로 사용한다.
@@ -163,13 +165,12 @@ SMTP 자격 증명 없이 코드와 unit만 먼저 안전하게 설치한다.
 
 ```text
 /etc/timing/daily-report-credentials/redis-connection
-/etc/timing/daily-report-credentials/postgres-connection
 /etc/timing/daily-report-credentials/smtp-password
 ```
 
 디렉터리는 `0700 root:root`, 각 파일은 `0600 root:root`로 유지한다. 메일
 프로세스는 `timing-report` 전용 계정과 strict systemd sandbox에서 실행되며
-SMTP 비밀번호와 DB 연결 문자열은 프로세스 환경이나 journal에 출력하지
+SMTP 비밀번호와 Redis 연결 문자열은 프로세스 환경이나 journal에 출력하지
 않는다.
 
 초기에는 Gmail SMTP를 사용할 수 있다. Google 계정은 2단계 인증과 별도의 앱

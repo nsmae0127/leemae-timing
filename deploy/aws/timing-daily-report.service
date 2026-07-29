@@ -1,6 +1,6 @@
 [Unit]
 Description=Timing privacy-safe daily game report
-After=network-online.target redis-server.service postgresql.service
+After=network-online.target redis-server.service
 Wants=network-online.target
 
 [Service]
@@ -10,7 +10,6 @@ Group=timing-report
 EnvironmentFile=/opt/timing/current-prod/prod.env
 EnvironmentFile=/etc/timing/daily-report.env
 LoadCredential=redis-connection:/etc/timing/daily-report-credentials/redis-connection
-LoadCredential=postgres-connection:/etc/timing/daily-report-credentials/postgres-connection
 LoadCredential=smtp-password:/etc/timing/daily-report-credentials/smtp-password
 ExecStart=/usr/bin/python3 /usr/local/lib/timing/timing_daily_report.py
 TimeoutStartSec=120

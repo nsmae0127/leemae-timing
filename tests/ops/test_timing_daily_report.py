@@ -57,14 +57,20 @@ class TimingDailyReportTests(unittest.TestCase):
     def test_stage_report_distinguishes_reached_users_from_round_counts(self) -> None:
         report = self.sample_report()
         report.stage_reached_users[101] = 3
-        report.counters["story.stage.101.started"] = 7
-        report.counters["story.stage.101.enriched"] = 5
-        report.counters["story.stage.101.clear"] = 4
+        report.counters.update(
+            {
+                "story.stage.101.started": 10,
+                "story.stage.101.completed": 8,
+                "story.stage.101.enriched": 7,
+                "story.stage.101.clear": 5,
+                "story.stage.101.stars.3": 2,
+            }
+        )
 
         text = daily_report.build_plain_text(report)
 
-        self.assertIn("도달 인원은 해당 날짜에 접속한 사용자", text)
-        self.assertIn("101 튜토리얼 | 3 | 7 | 4 | 80.0%", text)
+        self.assertIn("활성 도달은 해당 날짜에 접속한 사용자", text)
+        self.assertIn("101 튜토리얼 | 3 | 10 | 80.0% | 50.0% | 28.6%", text)
 
     def test_unavailable_analytics_are_never_rendered_as_zero(self) -> None:
         report = self.sample_report()
@@ -75,7 +81,57 @@ class TimingDailyReportTests(unittest.TestCase):
 
         self.assertIn("[확인 필요]", daily_report.report_title(report))
         self.assertIn("시작/완료 판수: - / - (-)", text)
-        self.assertIn("공유 보상 지급: -", text)
+        self.assertIn("공유 티켓 지급: -", text)
+
+    def test_email_omits_operations_and_star_milestone_sections(self) -> None:
+        report = self.sample_report()
+        report.counters.update(
+            {
+                "ticket.share.granted": 4,
+                "ticket.ad.granted": 7,
+                "ticket.star_milestone.granted": 99,
+            }
+        )
+
+        plain_text = daily_report.build_plain_text(report)
+        html_text = daily_report.build_html(report)
+
+        for rendered in (plain_text, html_text):
+            self.assertNotIn("운영 상태", rendered)
+            self.assertNotIn("별 마일스톤", rendered)
+            self.assertIn("공유 티켓 지급", rendered)
+            self.assertIn("광고 티켓 지급", rendered)
+            self.assertIn("4장", rendered)
+            self.assertIn("7장", rendered)
+            self.assertNotIn("99", rendered)
+
+    def test_current_catalog_includes_world_four_and_stage_140(self) -> None:
+        stages = daily_report.load_stages(
+            REPOSITORY_ROOT / "src" / "client" / "public" / "data" / "stages.json"
+        )
+
+        self.assertGreaterEqual(len(stages), 40)
+        self.assertTrue({1, 2, 3, 4}.issubset({stage.world_id for stage in stages}))
+        self.assertEqual(101, stages[0].stage_id)
+        self.assertIn(140, {stage.stage_id for stage in stages})
+        self.assertEqual(
+            10,
+            sum(stage.world_id == 4 for stage in stages),
+        )
+
+    def test_stage_report_groups_rows_by_world(self) -> None:
+        report = self.sample_report()
+        report.stages.append(
+            daily_report.StageDefinition(4, "시간의 균열", 131, "균열의 입구")
+        )
+
+        plain_text = daily_report.build_plain_text(report)
+        html_text = daily_report.build_html(report)
+
+        self.assertIn("월드 1 · 감각의 각성", plain_text)
+        self.assertIn("월드 4 · 시간의 균열", plain_text)
+        self.assertIn("월드 4 · 시간의 균열", html_text)
+        self.assertIn("<th colspan='6'>", html_text)
 
     def test_failed_smtp_does_not_create_success_marker(self) -> None:
         report = self.sample_report()
@@ -160,10 +216,16 @@ class TimingDailyReportTests(unittest.TestCase):
         return daily_report.DailyReport(
             day_id="20260719",
             generated_at=datetime(2026, 7, 20, 9, 5, tzinfo=ZoneInfo("Asia/Seoul")),
-            stages=[daily_report.StageDefinition(101, "튜토리얼")],
+            stages=[
+                daily_report.StageDefinition(
+                    1,
+                    "감각의 각성",
+                    101,
+                    "튜토리얼",
+                )
+            ],
             readiness_status="ready",
             release_id="release-test",
-            dependency="redis+postgres+mtls",
             redis_status="available",
             analytics_status="available",
             daily_active_users=4,
@@ -171,14 +233,6 @@ class TimingDailyReportTests(unittest.TestCase):
             leaderboard_status="available",
             leaderboard_participants=2,
             leaderboard_best_score_ms=12.345,
-            point_awards=daily_report.PointAwards(
-                "available",
-                2,
-                2,
-                180,
-                1,
-                2,
-            ),
         )
 
 

@@ -168,7 +168,6 @@ configuration_exists=false
 if ssh "${ssh_options[@]}" "$ssh_target" \
   "sudo -n test -f /etc/timing/daily-report.env &&
    sudo -n test -f /etc/timing/daily-report-credentials/redis-connection &&
-   sudo -n test -f /etc/timing/daily-report-credentials/postgres-connection &&
    sudo -n test -f /etc/timing/daily-report-credentials/smtp-password"; then
   configuration_exists=true
 fi

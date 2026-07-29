@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build and send the privacy-safe Timing daily operations report.
+"""Build and send the privacy-safe Timing daily game report.
 
 The script is intended to run as a hardened systemd oneshot on the AWS game
-host. It reads only aggregate Redis structures and a read-only PostgreSQL
-query, never includes user identifiers or leaderboard members in the report,
-and writes a per-day success marker only after SMTP accepts the message.
+host. It reads only aggregate Redis structures, never includes user identifiers
+or leaderboard members in the report, and writes a per-day success marker only
+after SMTP accepts the message.
 """
 
 from __future__ import annotations
@@ -45,18 +45,10 @@ class ReportError(RuntimeError):
 
 @dataclass(frozen=True)
 class StageDefinition:
+    world_id: int
+    world_name: str
     stage_id: int
     stage_name: str
-
-
-@dataclass(frozen=True)
-class PointAwards:
-    status: str = "unavailable"
-    entries: int | None = None
-    users: int | None = None
-    total_points: int | None = None
-    best_rank: int | None = None
-    worst_rank: int | None = None
 
 
 @dataclass
@@ -66,9 +58,6 @@ class DailyReport:
     stages: list[StageDefinition]
     readiness_status: str = "unavailable"
     release_id: str = "unavailable"
-    dependency: str = "unavailable"
-    share_reward_enabled: str = "unavailable"
-    ad_reward_enabled: str = "unavailable"
     redis_status: str = "unavailable"
     analytics_status: str = "unavailable"
     daily_active_users: int | None = None
@@ -78,7 +67,6 @@ class DailyReport:
     leaderboard_status: str = "unavailable"
     leaderboard_participants: int | None = None
     leaderboard_best_score_ms: float | None = None
-    point_awards: PointAwards = field(default_factory=PointAwards)
 
 
 @dataclass(frozen=True)
@@ -302,8 +290,18 @@ def load_stages(path: Path) -> list[StageDefinition]:
 
     stages: list[StageDefinition] = []
     seen_ids: set[int] = set()
-    for world in payload.get("worlds", []):
-        for raw_stage in world.get("stages", []):
+    for raw_world in payload.get("worlds", []):
+        world_id = raw_world.get("worldId")
+        world_name = raw_world.get("worldName")
+        if (
+            not isinstance(world_id, int)
+            or world_id <= 0
+            or not isinstance(world_name, str)
+            or not world_name.strip()
+            or len(world_name) > 100
+        ):
+            raise ReportError("The stage catalog contains an invalid world.")
+        for raw_stage in raw_world.get("stages", []):
             stage_id = raw_stage.get("stageId")
             stage_name = raw_stage.get("stageName")
             if (
@@ -316,7 +314,14 @@ def load_stages(path: Path) -> list[StageDefinition]:
             ):
                 raise ReportError("The stage catalog contains an invalid stage.")
             seen_ids.add(stage_id)
-            stages.append(StageDefinition(stage_id, stage_name.strip()))
+            stages.append(
+                StageDefinition(
+                    world_id,
+                    world_name.strip(),
+                    stage_id,
+                    stage_name.strip(),
+                )
+            )
     if not stages:
         raise ReportError("The stage catalog is empty.")
     return sorted(stages, key=lambda stage: stage.stage_id)
@@ -339,90 +344,6 @@ def safe_readiness_text(value: object, pattern: str) -> str:
     return "unavailable"
 
 
-def collect_point_awards(
-    connection_string: str | None,
-    day_id: str,
-    ledger_namespace: str,
-) -> PointAwards:
-    if not connection_string:
-        return PointAwards()
-
-    settings: dict[str, str] = {}
-    for raw_part in connection_string.split(";"):
-        if "=" not in raw_part:
-            continue
-        key, value = raw_part.split("=", 1)
-        settings[key.strip().lower()] = value.strip()
-
-    child_environment = {
-        "PATH": os.environ.get("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"),
-        "LC_ALL": "C",
-        "PGCONNECT_TIMEOUT": "5",
-        "PGAPPNAME": "timing-daily-report",
-        "PGOPTIONS": "-c default_transaction_read_only=on -c statement_timeout=5000",
-    }
-    field_mappings = {
-        "host": "PGHOST",
-        "port": "PGPORT",
-        "database": "PGDATABASE",
-        "username": "PGUSER",
-        "user": "PGUSER",
-        "user id": "PGUSER",
-        "userid": "PGUSER",
-        "password": "PGPASSWORD",
-        "root certificate": "PGSSLROOTCERT",
-    }
-    for key, environment_name in field_mappings.items():
-        if key in settings:
-            child_environment[environment_name] = settings[key]
-    if "ssl mode" in settings:
-        child_environment["PGSSLMODE"] = settings["ssl mode"].lower().replace("verifyfull", "verify-full").replace("verifyca", "verify-ca")
-    if not all(child_environment.get(name) for name in ("PGHOST", "PGDATABASE", "PGUSER", "PGPASSWORD")):
-        return PointAwards()
-
-    query = """
-SELECT
-    COUNT(*)::bigint,
-    COUNT(DISTINCT user_id)::bigint,
-    COALESCE(SUM(points), 0)::bigint,
-    COALESCE(MIN(rank), 0)::integer,
-    COALESCE(MAX(rank), 0)::integer
-FROM point_ledger_entries
-WHERE ledger_namespace = :'ledger_namespace'
-  AND day_id = :'day_id';
-"""
-    try:
-        completed = subprocess.run(
-            [
-                "psql",
-                "--no-psqlrc",
-                "--set",
-                "ON_ERROR_STOP=1",
-                "--set",
-                f"day_id={day_id}",
-                "--set",
-                f"ledger_namespace={ledger_namespace}",
-                "--tuples-only",
-                "--no-align",
-                "--field-separator=|",
-            ],
-            input=query,
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=10,
-            env=child_environment,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return PointAwards()
-    value = completed.stdout.strip().replace("\r", "")
-    match = re.fullmatch(r"([0-9]+)\|([0-9]+)\|([0-9]+)\|([0-9]+)\|([0-9]+)", value)
-    if match is None:
-        return PointAwards()
-    numbers = [int(group) for group in match.groups()]
-    return PointAwards("available", *numbers)
-
-
 def collect_report(day_id: str, environment: Mapping[str, str]) -> DailyReport:
     stage_path = Path(
         environment.get(
@@ -440,14 +361,10 @@ def collect_report(day_id: str, environment: Mapping[str, str]) -> DailyReport:
         environment.get("TIMING_REPORT_READINESS_URL", "http://127.0.0.1:5091/health/ready")
     )
     report.readiness_status = safe_readiness_text(readiness.get("status"), r"[A-Za-z]+")
-    report.release_id = safe_readiness_text(readiness.get("releaseId"), r"[A-Za-z0-9._-]{1,128}")
-    report.dependency = safe_readiness_text(readiness.get("dependency"), r"[a-z+]{1,64}")
-    for attribute, field_name in (
-        ("share_reward_enabled", "shareRewardEnabled"),
-        ("ad_reward_enabled", "adRewardEnabled"),
-    ):
-        value = readiness.get(field_name)
-        setattr(report, attribute, str(value).lower() if isinstance(value, bool) else "unavailable")
+    report.release_id = safe_readiness_text(
+        readiness.get("releaseId"),
+        r"[A-Za-z0-9._-]{1,128}",
+    )
 
     analytics_prefix = validate_prefix(
         environment.get("GameAnalytics__KeyPrefix", "timing:prod:analytics:v1"),
@@ -456,10 +373,6 @@ def collect_report(day_id: str, environment: Mapping[str, str]) -> DailyReport:
     leaderboard_prefix = validate_prefix(
         environment.get("Leaderboard__KeyPrefix", "timing:prod:leaderboard:v2"),
         "leaderboard",
-    )
-    ledger_namespace = validate_prefix(
-        environment.get("PointLedger__KeyPrefix", "timing:prod:point-ledger:v1"),
-        "point ledger",
     )
     redis_connection = read_credential(
         "redis-connection",
@@ -518,11 +431,6 @@ def collect_report(day_id: str, environment: Mapping[str, str]) -> DailyReport:
             report.analytics_status = "unavailable"
             report.leaderboard_status = "unavailable"
 
-    report.point_awards = collect_point_awards(
-        read_credential("postgres-connection", "ConnectionStrings__Postgres"),
-        day_id,
-        ledger_namespace,
-    )
     return report
 
 
@@ -552,6 +460,18 @@ def percentage(numerator: int | None, denominator: int | None) -> str:
 def format_counter(report: DailyReport, name: str, suffix: str = "") -> str:
     value = counter_int(report, name)
     return "-" if value is None else f"{value:,}{suffix}"
+
+
+def group_stages_by_world(
+    stages: Sequence[StageDefinition],
+) -> list[tuple[int, str, list[StageDefinition]]]:
+    grouped: dict[tuple[int, str], list[StageDefinition]] = {}
+    for stage in stages:
+        grouped.setdefault((stage.world_id, stage.world_name), []).append(stage)
+    return [
+        (world_id, world_name, world_stages)
+        for (world_id, world_name), world_stages in grouped.items()
+    ]
 
 
 def report_title(report: DailyReport) -> str:
@@ -591,37 +511,39 @@ def build_plain_text(report: DailyReport) -> str:
         f"랭킹전 최고 오차: {format_milliseconds(report.leaderboard_best_score_ms)}",
         "",
         "[티켓 보상]",
-        f"공유 보상 지급: {format_counter(report, 'ticket.share.granted')}",
-        f"광고 보상 지급: {format_counter(report, 'ticket.ad.granted')}",
-        f"별 마일스톤 지급: {format_counter(report, 'ticket.star_milestone.granted')}",
+        "실제로 지급된 티켓 장수입니다.",
+        f"공유 티켓 지급: {format_counter(report, 'ticket.share.granted', '장')}",
+        f"광고 티켓 지급: {format_counter(report, 'ticket.ad.granted', '장')}",
         "",
-        "[스테이지]",
-        "도달 인원은 해당 날짜에 접속한 사용자 중 그 단계까지 잠금 해제한 고유 인원 추정치입니다.",
-        "스테이지 | 도달 인원 | 시작 | 클리어 | 클리어율",
+        "[스테이지 도달 및 밸런스]",
+        "활성 도달은 해당 날짜에 접속한 사용자 중 그 단계까지 잠금 해제한 고유 인원 추정치입니다.",
+        "시작은 판수이며, 완료율=정상 완료/시작, 클리어율=별 1개 이상/시작, 3성률=3성/후처리 완료입니다.",
     ]
-    for stage in report.stages:
-        stage_id = stage.stage_id
-        enriched = counter_int(report, f"story.stage.{stage_id}.enriched")
-        cleared = counter_int(report, f"story.stage.{stage_id}.clear")
-        lines.append(
-            f"{stage_id} {stage.stage_name} | "
-            f"{format_integer(report.stage_reached_users.get(stage_id))} | "
-            f"{format_counter(report, f'story.stage.{stage_id}.started')} | "
-            f"{format_integer(cleared)} | {percentage(cleared, enriched)}"
+    for world_id, world_name, stages in group_stages_by_world(report.stages):
+        lines.extend(
+            [
+                "",
+                f"월드 {world_id} · {world_name}",
+                "스테이지 | 활성 도달 | 시작 | 완료율 | 클리어율 | 3성률",
+            ]
         )
+        for stage in stages:
+            stage_id = stage.stage_id
+            started = counter_int(report, f"story.stage.{stage_id}.started")
+            completed = counter_int(report, f"story.stage.{stage_id}.completed")
+            enriched = counter_int(report, f"story.stage.{stage_id}.enriched")
+            cleared = counter_int(report, f"story.stage.{stage_id}.clear")
+            three_stars = counter_int(report, f"story.stage.{stage_id}.stars.3")
+            lines.append(
+                f"{stage_id} {stage.stage_name} | "
+                f"{format_integer(report.stage_reached_users.get(stage_id))} | "
+                f"{format_integer(started)} | "
+                f"{percentage(completed, started)} | "
+                f"{percentage(cleared, started)} | "
+                f"{percentage(three_stars, enriched)}"
+            )
     lines.extend(
         [
-            "",
-            "[운영 상태]",
-            f"서버: {report.readiness_status} / {report.release_id}",
-            f"의존성: {report.dependency}",
-            f"Redis/집계: {report.redis_status} / {report.analytics_status}",
-            f"공유/광고 보상: {report.share_reward_enabled} / {report.ad_reward_enabled}",
-            (
-                "랭킹 포인트 정산: "
-                f"{format_integer(report.point_awards.users)}명 / "
-                f"{format_integer(report.point_awards.total_points)}P"
-            ),
             "",
             "개인 식별자, 닉네임, 개별 플레이 기록은 포함하지 않았습니다.",
             "HLL 기반 고유 인원은 소규모 오차가 있을 수 있습니다.",
@@ -662,28 +584,33 @@ def build_html(report: DailyReport) -> str:
         [
             table_row("공유 티켓 지급", format_counter(report, "ticket.share.granted", "장")),
             table_row("광고 티켓 지급", format_counter(report, "ticket.ad.granted", "장")),
-            table_row(
-                "별 마일스톤 지급",
-                format_counter(report, "ticket.star_milestone.granted", "장"),
-            ),
         ]
     )
     stage_rows: list[str] = []
-    for stage in report.stages:
-        stage_id = stage.stage_id
-        enriched = counter_int(report, f"story.stage.{stage_id}.enriched")
-        cleared = counter_int(report, f"story.stage.{stage_id}.clear")
+    for world_id, world_name, stages in group_stages_by_world(report.stages):
         stage_rows.append(
-            "<tr>"
-            f"<td>{stage_id}</td>"
-            f"<td>{html.escape(stage.stage_name)}</td>"
-            f"<td>{format_integer(report.stage_reached_users.get(stage_id))}</td>"
-            f"<td>{format_counter(report, f'story.stage.{stage_id}.started')}</td>"
-            f"<td>{format_integer(cleared)}</td>"
-            f"<td>{percentage(cleared, enriched)}</td>"
+            "<tr class='world'>"
+            f"<th colspan='6'>월드 {world_id} · {html.escape(world_name)}</th>"
             "</tr>"
         )
-    status_color = "#0f8a5f" if report.readiness_status.lower() == "ready" else "#d14343"
+        for stage in stages:
+            stage_id = stage.stage_id
+            started = counter_int(report, f"story.stage.{stage_id}.started")
+            completed = counter_int(report, f"story.stage.{stage_id}.completed")
+            enriched = counter_int(report, f"story.stage.{stage_id}.enriched")
+            cleared = counter_int(report, f"story.stage.{stage_id}.clear")
+            three_stars = counter_int(report, f"story.stage.{stage_id}.stars.3")
+            stage_rows.append(
+                "<tr>"
+                f"<td><strong>{stage_id}</strong><br>"
+                f"<span>{html.escape(stage.stage_name)}</span></td>"
+                f"<td>{format_integer(report.stage_reached_users.get(stage_id))}</td>"
+                f"<td>{format_integer(started)}</td>"
+                f"<td>{percentage(completed, started)}</td>"
+                f"<td>{percentage(cleared, started)}</td>"
+                f"<td>{percentage(three_stars, enriched)}</td>"
+                "</tr>"
+            )
     return f"""<!doctype html>
 <html lang="ko">
 <head>
@@ -697,10 +624,12 @@ h2 {{ font-size:18px; margin:0 0 14px; }}
 .muted {{ color:#7b8494; font-size:13px; line-height:1.55; }}
 .metric {{ width:100%; border-collapse:collapse; }}
 .metric tr + tr td {{ border-top:1px solid #edf0f3; }}
-.stage {{ width:100%; border-collapse:collapse; font-size:13px; }}
+.stage {{ width:100%; border-collapse:collapse; font-size:12px; }}
 .stage th,.stage td {{ padding:8px 6px; border-bottom:1px solid #edf0f3; text-align:right; }}
-.stage th:nth-child(2),.stage td:nth-child(2) {{ text-align:left; }}
-.status {{ color:{status_color}; font-weight:700; }}
+.stage th:first-child,.stage td:first-child {{ text-align:left; }}
+.stage td:first-child {{ min-width:118px; }}
+.stage td:first-child span {{ color:#5b6472; }}
+.stage .world th {{ padding-top:18px; background:#f7f9fa; color:#333d4b; text-align:left; font-size:13px; }}
 </style>
 </head>
 <body>
@@ -710,24 +639,17 @@ h2 {{ font-size:18px; margin:0 0 14px; }}
     <div class="muted">생성 {report.generated_at.strftime("%Y-%m-%d %H:%M:%S KST")}</div>
   </div>
   <div class="card"><h2>핵심 지표</h2><table class="metric">{summary_rows}</table></div>
-  <div class="card"><h2>티켓 보상</h2><table class="metric">{reward_rows}</table></div>
   <div class="card">
-    <h2>스테이지 도달 및 밸런스</h2>
-    <p class="muted">도달 인원은 해당 날짜에 접속한 사용자 중 그 단계까지 잠금 해제한 고유 인원 추정치입니다. 시작·클리어는 인원이 아니라 판수입니다.</p>
-    <table class="stage">
-      <thead><tr><th>ID</th><th>스테이지</th><th>도달 인원</th><th>시작</th><th>클리어</th><th>클리어율</th></tr></thead>
-      <tbody>{"".join(stage_rows)}</tbody>
-    </table>
+    <h2>티켓 보상</h2>
+    <p class="muted">실제로 지급된 티켓 장수입니다.</p>
+    <table class="metric">{reward_rows}</table>
   </div>
   <div class="card">
-    <h2>운영 상태</h2>
-    <table class="metric">
-      {table_row("서버", report.readiness_status)}
-      {table_row("릴리스", report.release_id)}
-      {table_row("의존성", report.dependency)}
-      {table_row("Redis / 집계", f"{report.redis_status} / {report.analytics_status}")}
-      {table_row("공유 / 광고 보상", f"{report.share_reward_enabled} / {report.ad_reward_enabled}")}
-      {table_row("랭킹 포인트 정산", f"{format_integer(report.point_awards.users)}명 / {format_integer(report.point_awards.total_points)}P")}
+    <h2>스테이지 도달 및 밸런스</h2>
+    <p class="muted">활성 도달은 해당 날짜에 접속한 사용자 중 그 단계까지 잠금 해제한 고유 인원 추정치입니다. 시작은 판수이며, 완료율은 정상 완료/시작, 클리어율은 별 1개 이상/시작, 3성률은 3성/후처리 완료입니다.</p>
+    <table class="stage">
+      <thead><tr><th>스테이지</th><th>활성 도달</th><th>시작</th><th>완료율</th><th>클리어율</th><th>3성률</th></tr></thead>
+      <tbody>{"".join(stage_rows)}</tbody>
     </table>
   </div>
   <p class="muted">개인 식별자, 닉네임, 개별 플레이 기록은 포함하지 않았습니다. HLL 기반 고유 인원은 소규모 오차가 있을 수 있습니다.</p>
