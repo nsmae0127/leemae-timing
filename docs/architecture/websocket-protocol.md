@@ -145,7 +145,7 @@ Request the authenticated player's main-screen state:
 }
 ```
 
-`playerState` contains the Korean business-day ID, total remaining tickets, `rankedAttemptsRemaining`, base tickets, today's independent share/ad bonus counts, the server-owned `shareRewardEnabled` and `adRewardEnabled` feature flags, the configured `adRewardAdGroupId` when enabled, current season end, personal best, daily rank/tier, equipped title, and weekly/monthly/all-time point totals with ranks. `rankedAttemptsRemaining` is retained for protocol compatibility and always equals `remainingTickets`: every base, star, share, and ad ticket starts a ranked daily round that can update the daily leaderboard, daily point settlement, and `rankingAce` progress. A client must hide each reward action unless its corresponding server flag is enabled. The client loads the rewarded-ad group ID from this server payload rather than a client build-time setting.
+`playerState` contains the Korean business-day ID, total remaining tickets, `rankedAttemptsRemaining`, base tickets, today's independent share/ad bonus counts, `maximumAdBonusTickets`, the server-owned `shareRewardEnabled` and `adRewardEnabled` feature flags, the configured `adRewardAdGroupId` when enabled, current season end, personal best, daily rank/tier, equipped title, and weekly/monthly/all-time point totals with ranks. The current policy supplies three base tickets per Korean day and an ad maximum of two. `rankedAttemptsRemaining` is retained for protocol compatibility and always equals `remainingTickets`: every base, star, share, and ad ticket starts a ranked daily round that can update the daily leaderboard, daily point settlement, and `rankingAce` progress. A client must hide each reward action unless its corresponding server flag is enabled. The client loads both the rewarded-ad group ID and daily ad maximum from this server payload rather than duplicating them in the client build.
 
 For initial screen loading, request all required data with one message:
 
@@ -271,14 +271,17 @@ limited ad ticket with the server-provided ad group ID:
 configured ad group ID, lowercase 128-bit claim ID, matching compatibility
 token, amount `1`, and unit `랭킹전 티켓`. Redis atomically requires zero
 remaining tickets, grants a fixed `+1`, makes retries idempotent, and enforces
-one ad ticket per authenticated user and Korean day. The ad count and receipt
-keys are independent from the daily share-reward limit.
+the server-configured maximum of two ad bonus tickets per authenticated user
+and Korean day. Because each successful claim grants one ticket, the player
+must consume that ticket before another ad claim can pass the zero-ticket
+check. The ad count and receipt keys are independent from the share-reward
+limit of five tickets per Korean day.
 
 The SDK event is not a signed receipt and Apps in Toss does not currently
 provide a server callback for this flow. `claimId` and `receiptToken` therefore
 provide retry idempotency, not cryptographic proof of ad completion. The
 accepted risk is bounded by Toss authentication, a low-value non-transferable
-ticket, exact server-owned configuration, and the independent one-per-day cap.
+ticket, exact server-owned configuration, and the independent two-per-day cap.
 Never claim from `dismissed`; only `userEarnedReward` may create a claim.
 
 Tier defaults are `timeMaster` (≤10 ms), `gold` (≤50 ms), `silver` (≤100 ms), `bronze` (≤250 ms), and `participant`.

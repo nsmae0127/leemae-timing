@@ -106,11 +106,12 @@ cutover.
 
 The QA unit does not load ad-hoc environment override files. Its checked-in
 `qa.env` is the only non-secret runtime configuration, and readiness must report
-`redis+postgres`; the Postgres readiness probe also requires migration
+`redis+postgres` plus the `3/2/1` ticket/admission policy; the Postgres
+readiness probe also requires migration
 `20260711_003_point_ledger_namespace`. Before and after every QA cutover, the
-production guard must confirm either the same healthy production release ID and
-WebSocket response or, for an unreleased installation, the same closed `503`
-state.
+production guard must confirm either the same healthy production release ID
+and WebSocket response or, for an unreleased installation, the same closed
+`503` state.
 
 Database migrations must follow an expand/contract strategy and remain backward
 compatible with the previous release. The candidate deliberately does not run
@@ -214,9 +215,10 @@ guarded Sandbox window:
 ```
 
 Activation requires `/health/ready` to report the same release ID and
-`redis+postgres+mtls`; the endpoint also fails if the mTLS certificate loaded by
-the running process has expired. Only then does it atomically change the public
-route from `503` to `127.0.0.1:5091` for the unreleased Sandbox test window.
+`redis+postgres+mtls` plus the `3/2/1` ticket/admission policy; the endpoint
+also fails if the mTLS certificate loaded by the running process has expired.
+Only then does it atomically change the public route from `503` to
+`127.0.0.1:5091` for the unreleased Sandbox test window.
 
 The release gate is a real Apps in Toss Sandbox sequence:
 
@@ -261,7 +263,17 @@ production process must remain active and its Caddy configuration and
 
 The helper also requires the candidate and, after cutover, the public
 `/health/ready` response to expose the expected `shareRewardEnabled` and
-`adRewardEnabled` booleans. Both expectations default to `true`. Set the same
+`adRewardEnabled` booleans. It also requires the effective policy values
+`dailyBaseTickets: 3`, `maximumAdBonusTickets: 2`, and
+`maximumConnectionsPerUser: 1`. Their assertion variables are
+`TIMING_EXPECT_DAILY_BASE_TICKETS`,
+`TIMING_EXPECT_MAXIMUM_AD_BONUS_TICKETS`, and
+`TIMING_EXPECT_MAXIMUM_CONNECTIONS_PER_USER`; the defaults are `3`, `2`, and
+`1`. They are assertions, not runtime tuning knobs: this rollout helper rejects
+any other triple. A future policy must update the reviewed release
+configuration, deployment helper, rollback helper, and runbook together.
+
+The share/ad enablement expectations both default to `true`. Set the same
 explicit values on both commands when intentionally staging either server-side
 kill switch:
 
@@ -280,6 +292,13 @@ A mismatch in either flag fails candidate preparation or triggers binary
 rollback during cutover. The expectation variables are deployment assertions;
 the actual feature states still come from the root-owned production
 environment.
+
+During `prepare`, the helper also migrates `timing-server-prod.service` to the
+reviewed policy-aware unit without restarting production. It accepts only the
+exact new unit or the exact legacy unit obtained by removing the optional
+policy `EnvironmentFile` line. The replacement is installed atomically,
+systemd is reloaded, and the active main PID must remain unchanged. Staging
+does not create the policy override file.
 
 Review the printed release ID and the migration diff before cutover. Every
 schema change must be expand/contract compatible with the previous binary.
@@ -306,30 +325,105 @@ confirmation gate:
   --confirm-release <release-id>
 ```
 
-Because a server update can change a daily ranking or ticket policy, cutover
-may start only from `00:00` through `00:14` Asia/Seoul by default. The
-gate uses the production host's KST clock, preventing one Korean ranking day
-from spanning two ticket policies. An exceptional midday cutover requires an
-explicit incident/change approval and the one-command override:
+The first 3+2 activation is a planned maintenance event. Invoke `cutover` so
+the production host reaches the maintenance gate from `23:59:00` through
+`23:59:15` Asia/Seoul. There is no midday override. The 15-second deadline
+leaves at least 45 seconds for Caddy reload and the service's 30-second stop
+timeout before midnight. The helper checks the KST day and gate window again
+immediately before changing traffic, and checks the captured day after the old
+service has stopped.
 
-```bash
-TIMING_ALLOW_MIDDAY_RANKING_CUTOVER=true \
-  ./scripts/deploy-aws-prod-update.sh cutover <release-id> \
-    --confirm-release <release-id>
+Before mutating Caddy, the helper records the exact old release, transition
+mode, captured KST day, and rollback unit. It arms the watchdog for the seconds
+remaining until midnight plus the full rollback timeout, so waiting for the
+boundary does not consume rollback time. The corresponding systemd timer must
+report active before traffic changes; otherwise live traffic is unchanged and
+the transition markers remain for explicit recovery.
+
+Forward cutover, finalize, and rollback all hold the same kernel `flock`
+mutation lock. The watchdog uses a distinct lock token; while another mutation
+is active it exits nonzero and systemd retries it. Only after acquiring the
+kernel lock may it atomically take over the logical deployment-lock owner,
+which fences a stale local finalize from making later changes. During
+`prepare`, a release-scoped `/run/lock` probe on the production Ubuntu host
+must prove inherited-FD re-entry, rejection through a separate file
+description, and acquisition after the parent lock closes; staging stops if
+the host semantics differ.
+
+The helper then atomically installs the reviewed maintenance route: production
+returns HTTP `503`, `Retry-After: 60`, and `Cache-Control: no-store`; QA remains
+routed to port `5092`. Before stopping the old backend, it proves the exact
+status, headers, and body both through a loopback `--resolve` probe and through
+the actual production HTTPS URL.
+
+With public production gated and the backend confirmed stopped, the helper
+atomically writes the root-owned `/etc/timing/prod-ticket-policy.env` while the
+captured old day is still current:
+
+```dotenv
+PlayTickets__DailyBaseTickets="3"
+PlayTickets__MaximumAdBonusTickets="2"
+WebSocket__MaximumConnectionsPerUser="1"
 ```
 
-The helper arms a remote rollback timer before the controlled
-stop/symlink/start cutover. It verifies the new release ID,
-`redis+postgres+mtls` readiness, expected share/ad-reward states,
-public/private Toss WebSocket upgrades, and untrusted-origin rejection before
-disarming that timer. A failed check, interruption, or lost local connection
-restores the previous binary symlink and starts the previous service. Caddy
-stays on the production route during both cutover and rollback.
+The production unit loads this file after both the secret and release
+environment files. The helper keeps Caddy on maintenance and the backend
+stopped until it observes the KST day change, then starts the new release and
+verifies its release ID, `redis+postgres+mtls` readiness, expected
+share/ad-reward states, and exact 3+2/admission policy. Only after loopback
+readiness passes does it restore the reviewed production Caddy route. Public
+readiness, both Toss WebSocket origins, and untrusted-origin rejection must
+also pass before finalize. While still holding the mutation lock, finalize
+atomically commits `active-prod-release` to the new release before disarming
+the watchdog. If the process crashes in that interval, the still-armed
+watchdog may safely roll back and atomically write the previous release back
+to the active marker. Transition markers are removed only after the timer and
+service are inactive. A rollback invoked outside the watchdog also stops and
+proves inactive any watchdog service queued by `Restart=on-failure` before it
+removes those markers. A successful watchdog invocation leaves its own service
+alone and exits zero after cleanup, so systemd does not restart it.
 
-This is a single-instance restart, not a connection-draining rolling update.
-Within the permitted KST boundary, use the lowest-traffic short maintenance
-window: in-flight WebSockets and rounds are disconnected, and a ticket already
-consumed for an interrupted round is not automatically refunded.
+Every rollback first acquires the mutation lock, reinstalls the reviewed
+maintenance route, proves the same loopback and production-URL `503` response,
+stops the backend, and then selects the recorded previous release. If the
+policy was already committed, rollback preserves it; the previous binary must
+inherit `3/2/1`, so it cannot silently return to `5/0/3`. If failure happens
+before policy commit on the captured old day, the previous binary and old
+policy may be restored. If midnight passed before policy commit, automatic
+recovery is unsafe: production remains on `503` with the backend stopped, and
+the state markers and watchdog remain for manual diagnosis. A KST-day change
+detected during maintenance gating or service stop follows the same
+fail-closed path and is logged as a possible boundary race.
+
+Rollback also requires a readable, regular timer-unit marker with the reviewed
+unit-name format. A missing or unreadable marker could leave an unknown
+watchdog running, so rollback retains `503`, stops the backend, and preserves
+all markers instead of claiming success.
+
+The first rollback target can predate the three new readiness fields. Rollback
+always verifies the exact file and the started process environment. If
+readiness exposes all three fields, their values must also match; exposing none
+is accepted for that legacy target, while a partial policy response fails
+closed.
+
+Do not edit or remove the persistent policy file manually. `prepare`
+intentionally rejects an existing file that differs from the reviewed target
+triple, so a future ticket-policy migration cannot reuse this 3+2 helper
+unchanged. Implement and review an explicit current-policy/target-policy
+transition, including rollback compatibility, before staging a different
+triple.
+
+Later updates detect the exact persistent `3/2/1` policy and run in
+`binary-only` mode. They use the same maintenance gate and verification path
+but do not wait for a day boundary; their watchdog delay is the normal rollback
+timeout.
+
+This is a single-instance planned outage, not a connection-draining rolling
+update. In-flight WebSockets and rounds are disconnected, and a ticket already
+consumed for an interrupted round is not automatically refunded. Do not
+manually remove the maintenance route, state markers, or watchdog after a
+failed transition; inspect the recorded state and use the reviewed rollback
+helper.
 
 If the transition is still in flight, an operator can request the same binary
 rollback explicitly:
@@ -343,6 +437,15 @@ Update rollback never restores PostgreSQL or Redis snapshots. Restoring live
 data would discard legitimate writes accepted after cutover, so the backups
 are for deliberate disaster recovery only. If the previous binary cannot run
 against the forward schema, do not cut over.
+
+`MaximumConnectionsPerUser=1` blocks only simultaneously authenticated sockets
+inside the current process because `WebSocketAdmissionController` counts
+sessions in memory. It does not reserve an in-flight ad opportunity. If a
+socket disconnects while the native ad is showing, a new session can take over
+and the claim race remains. Do not add a second production replica under the
+3+2 policy. Closing the handoff race requires a Redis-backed per-user pre-show
+reservation that survives socket loss; horizontal scaling also requires
+distributed admission across every replica.
 
 ### Request budget and certificate rotation
 

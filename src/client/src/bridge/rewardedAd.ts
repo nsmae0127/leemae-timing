@@ -10,7 +10,9 @@ export const RANKING_TICKET_AD_REWARD_AMOUNT = 1;
 
 const defaultLoadTimeoutMs = 30_000;
 const defaultShowTimeoutMs = 120_000;
+const defaultUnavailableReloadDelayMs = 1_500;
 const pendingRewardKeyPrefix = "timing.pendingRewardedAd";
+const pendingRewardRecordVersion = 1;
 const claimIdPattern = /^[0-9a-f]{32}$/;
 
 export type RewardedAdStatus =
@@ -22,6 +24,15 @@ export type RewardedAdStatus =
   | "showing";
 export type RewardedAdPhase = "load" | "show" | "reward";
 export type RewardedAdShowResult = "rewarded" | "dismissed" | "failed" | "skipped";
+export type RewardedAdLifecycleEvent =
+  | "load_started"
+  | "load_succeeded"
+  | "load_failed"
+  | "show_requested"
+  | "impression"
+  | "dismissed"
+  | "show_failed"
+  | "reward_earned";
 
 export function isRankingTicketRewardedAdAvailable(
   status: RewardedAdStatus,
@@ -39,6 +50,11 @@ export interface RewardedAdRecoveryContext {
   userId: string;
   dayId: string;
   adGroupId: string;
+}
+
+export interface PendingRankingTicketAdRewardRecord {
+  claim: ClaimAdRewardPayload;
+  adOpportunityIndex?: number;
 }
 
 type LoadAdEvent = { type: "loaded" };
@@ -75,8 +91,10 @@ export interface RankingTicketRewardedAdControllerOptions {
   showAd?: ShowAdBridge;
   loadTimeoutMs?: number;
   showTimeoutMs?: number;
+  unavailableReloadDelayMs?: number;
   onVerifiedReward?: (reward: VerifiedRankingTicketAdReward) => void | Promise<void>;
   onDiagnostic?: (phase: RewardedAdPhase, error: unknown) => void;
+  onLifecycleEvent?: (event: RewardedAdLifecycleEvent) => void;
 }
 
 export function isVerifiedRankingTicketAdReward(
@@ -98,6 +116,7 @@ export function isVerifiedRankingTicketAdReward(
 export function createPendingRankingTicketAdRewardClaim(
   context: RewardedAdRecoveryContext,
   reward: VerifiedRankingTicketAdReward,
+  adOpportunityIndex?: number,
 ): ClaimAdRewardPayload {
   validateRecoveryContext(context);
   if (
@@ -116,39 +135,47 @@ export function createPendingRankingTicketAdRewardClaim(
     rewardAmount: RANKING_TICKET_AD_REWARD_AMOUNT,
     rewardUnit: RANKING_TICKET_AD_REWARD_UNIT,
   };
-  writeStorage(resolvePendingRewardKey(context), JSON.stringify(claim));
+  const record = {
+    version: pendingRewardRecordVersion,
+    claim,
+    adOpportunityIndex: normalizeOpportunityIndex(adOpportunityIndex),
+  };
+  writeStorage(resolvePendingRewardKey(context), JSON.stringify(record));
   return claim;
 }
 
 export function readPendingRankingTicketAdRewardClaim(
   context: RewardedAdRecoveryContext,
 ): ClaimAdRewardPayload | undefined {
+  return readPendingRankingTicketAdRewardRecord(context)?.claim;
+}
+
+export function readPendingRankingTicketAdRewardRecord(
+  context: RewardedAdRecoveryContext,
+): PendingRankingTicketAdRewardRecord | undefined {
   validateRecoveryContext(context);
   const serialized = readStorage(resolvePendingRewardKey(context));
   if (!serialized) return undefined;
 
   try {
-    const claim = JSON.parse(serialized) as Partial<ClaimAdRewardPayload>;
-    if (
-      claim.dayId !== context.dayId ||
-      typeof claim.claimId !== "string" ||
-      !claimIdPattern.test(claim.claimId) ||
-      claim.receiptToken !== `ait-rewarded-ad:${claim.claimId}` ||
-      claim.adGroupId !== context.adGroupId ||
-      claim.rewardAmount !== RANKING_TICKET_AD_REWARD_AMOUNT ||
-      claim.rewardUnit !== RANKING_TICKET_AD_REWARD_UNIT
-    ) {
+    const parsed = JSON.parse(serialized) as unknown;
+    const storedRecord: {
+      claim: unknown;
+      adOpportunityIndex?: unknown;
+    } = isStoredPendingRewardRecord(parsed)
+      ? parsed
+      : { claim: parsed };
+    const claim = parseStoredClaim(storedRecord.claim, context);
+    if (!claim) {
       clearPendingRankingTicketAdRewardClaim(context);
       return undefined;
     }
 
     return {
-      dayId: context.dayId,
-      claimId: claim.claimId,
-      receiptToken: claim.receiptToken,
-      adGroupId: context.adGroupId,
-      rewardAmount: RANKING_TICKET_AD_REWARD_AMOUNT,
-      rewardUnit: RANKING_TICKET_AD_REWARD_UNIT,
+      claim,
+      adOpportunityIndex: normalizeOpportunityIndex(
+        storedRecord.adOpportunityIndex,
+      ),
     };
   } catch {
     clearPendingRankingTicketAdRewardClaim(context);
@@ -172,10 +199,12 @@ export class RankingTicketRewardedAdController {
   private readonly showAd: ShowAdBridge;
   private readonly loadTimeoutMs: number;
   private readonly showTimeoutMs: number;
+  private readonly unavailableReloadDelayMs: number;
   private readonly onVerifiedReward?: (
     reward: VerifiedRankingTicketAdReward,
   ) => void | Promise<void>;
   private readonly onDiagnostic?: (phase: RewardedAdPhase, error: unknown) => void;
+  private readonly onLifecycleEvent?: (event: RewardedAdLifecycleEvent) => void;
   private readonly listeners = new Set<() => void>();
 
   private status: RewardedAdStatus;
@@ -183,9 +212,11 @@ export class RankingTicketRewardedAdController {
   private showCleanup?: () => void;
   private loadTimeout?: ReturnType<typeof setTimeout>;
   private showTimeout?: ReturnType<typeof setTimeout>;
+  private unavailableReloadTimeout?: ReturnType<typeof setTimeout>;
   private settleActiveShow?: (result: RewardedAdShowResult) => void;
   private nativeLifecycleCompletion: Promise<void> = Promise.resolve();
   private resolveNativeLifecycle?: () => void;
+  private unavailableReloadAttempted = false;
   private disposed = false;
 
   constructor(options: RankingTicketRewardedAdControllerOptions = {}) {
@@ -194,8 +225,13 @@ export class RankingTicketRewardedAdController {
     this.showAd = options.showAd ?? (showFullScreenAd as ShowAdBridge);
     this.loadTimeoutMs = normalizePositiveInteger(options.loadTimeoutMs, defaultLoadTimeoutMs);
     this.showTimeoutMs = normalizePositiveInteger(options.showTimeoutMs, defaultShowTimeoutMs);
+    this.unavailableReloadDelayMs = normalizePositiveInteger(
+      options.unavailableReloadDelayMs,
+      defaultUnavailableReloadDelayMs,
+    );
     this.onVerifiedReward = options.onVerifiedReward;
     this.onDiagnostic = options.onDiagnostic;
+    this.onLifecycleEvent = options.onLifecycleEvent;
     this.status = this.adGroupId && this.isBridgeSupported() ? "idle" : "disabled";
   }
 
@@ -205,6 +241,27 @@ export class RankingTicketRewardedAdController {
 
   get isReady(): boolean {
     return this.status === "ready";
+  }
+
+  retryUnavailableOnce(): boolean {
+    if (
+      this.disposed ||
+      this.status !== "unavailable" ||
+      this.unavailableReloadAttempted ||
+      !this.adGroupId
+    ) {
+      return false;
+    }
+
+    this.unavailableReloadAttempted = true;
+    this.unavailableReloadTimeout = setTimeout(() => {
+      this.unavailableReloadTimeout = undefined;
+      if (this.disposed || this.status !== "unavailable") return;
+      this.status = "idle";
+      this.notify();
+      this.preload();
+    }, this.unavailableReloadDelayMs);
+    return true;
   }
 
   waitForNativeLifecycle(): Promise<void> {
@@ -223,11 +280,13 @@ export class RankingTicketRewardedAdController {
 
     this.status = "loading";
     this.notify();
+    this.reportLifecycle("load_started");
 
     this.loadTimeout = setTimeout(() => {
       if (this.disposed || this.status !== "loading") return;
       this.cleanupLoad();
       this.status = "unavailable";
+      this.reportLifecycle("load_failed");
       this.onDiagnostic?.("load", new Error("Rewarded ad load timed out."));
       this.notify();
     }, this.loadTimeoutMs);
@@ -239,12 +298,14 @@ export class RankingTicketRewardedAdController {
           if (this.disposed || this.status !== "loading" || event.type !== "loaded") return;
           this.clearLoadTimeout();
           this.status = "ready";
+          this.reportLifecycle("load_succeeded");
           this.notify();
         },
         onError: error => {
           if (this.disposed || this.status !== "loading") return;
           this.cleanupLoad();
           this.status = "unavailable";
+          this.reportLifecycle("load_failed");
           this.onDiagnostic?.("load", error);
           this.notify();
         },
@@ -258,6 +319,7 @@ export class RankingTicketRewardedAdController {
     } catch (error) {
       this.cleanupLoad();
       this.status = "unavailable";
+      this.reportLifecycle("load_failed");
       this.onDiagnostic?.("load", error);
       this.notify();
       return false;
@@ -272,6 +334,7 @@ export class RankingTicketRewardedAdController {
     this.cleanupLoad();
     this.status = "showing";
     this.notify();
+    this.reportLifecycle("show_requested");
     const adGroupId = this.adGroupId;
     this.nativeLifecycleCompletion = new Promise(resolve => {
       this.resolveNativeLifecycle = resolve;
@@ -282,6 +345,7 @@ export class RankingTicketRewardedAdController {
       let rewardVerified = false;
       let nativeFinished = false;
       let statusAfterClose: RewardedAdStatus = "idle";
+      let impressionReported = false;
 
       const finishNativeLifecycle = () => {
         if (nativeFinished) return;
@@ -301,6 +365,11 @@ export class RankingTicketRewardedAdController {
         if (settled) return;
         settled = true;
         this.settleActiveShow = undefined;
+        if (result === "dismissed" && !rewardVerified) {
+          this.reportLifecycle("dismissed");
+        } else if (result === "failed" && !rewardVerified) {
+          this.reportLifecycle("show_failed");
+        }
         if (result === "failed" && !rewardVerified) {
           statusAfterClose = "unavailable";
         }
@@ -353,6 +422,7 @@ export class RankingTicketRewardedAdController {
 
               if (rewardVerified) return;
               rewardVerified = true;
+              this.reportLifecycle("reward_earned");
               const reward: VerifiedRankingTicketAdReward = {
                 rewardUnit: RANKING_TICKET_AD_REWARD_UNIT,
                 rewardAmount: RANKING_TICKET_AD_REWARD_AMOUNT,
@@ -366,6 +436,12 @@ export class RankingTicketRewardedAdController {
                 this.onDiagnostic?.("reward", error);
               }
               settle("rewarded", undefined, true);
+              return;
+            }
+
+            if (event.type === "impression" && !impressionReported) {
+              impressionReported = true;
+              this.reportLifecycle("impression");
               return;
             }
 
@@ -403,6 +479,7 @@ export class RankingTicketRewardedAdController {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.clearUnavailableReloadTimeout();
     this.cleanupLoad();
     this.cleanupShow();
     this.settleActiveShow?.("skipped");
@@ -454,9 +531,23 @@ export class RankingTicketRewardedAdController {
     this.loadTimeout = undefined;
   }
 
+  private clearUnavailableReloadTimeout(): void {
+    if (!this.unavailableReloadTimeout) return;
+    clearTimeout(this.unavailableReloadTimeout);
+    this.unavailableReloadTimeout = undefined;
+  }
+
   private notify(): void {
     for (const listener of this.listeners) {
       listener();
+    }
+  }
+
+  private reportLifecycle(event: RewardedAdLifecycleEvent): void {
+    try {
+      this.onLifecycleEvent?.(event);
+    } catch {
+      // Product analytics must never affect the native ad lifecycle.
     }
   }
 }
@@ -476,6 +567,51 @@ function validateRecoveryContext(context: RewardedAdRecoveryContext): void {
   ) {
     throw new Error("광고 보상 사용자 정보를 확인하지 못했어요.");
   }
+}
+
+function isStoredPendingRewardRecord(value: unknown): value is {
+  version: number;
+  claim: unknown;
+  adOpportunityIndex?: unknown;
+} {
+  return typeof value === "object" &&
+    value !== null &&
+    "claim" in value &&
+    (value as { version?: unknown }).version === pendingRewardRecordVersion;
+}
+
+function parseStoredClaim(
+  value: unknown,
+  context: RewardedAdRecoveryContext,
+): ClaimAdRewardPayload | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const claim = value as Partial<ClaimAdRewardPayload>;
+  if (
+    claim.dayId !== context.dayId ||
+    typeof claim.claimId !== "string" ||
+    !claimIdPattern.test(claim.claimId) ||
+    claim.receiptToken !== `ait-rewarded-ad:${claim.claimId}` ||
+    claim.adGroupId !== context.adGroupId ||
+    claim.rewardAmount !== RANKING_TICKET_AD_REWARD_AMOUNT ||
+    claim.rewardUnit !== RANKING_TICKET_AD_REWARD_UNIT
+  ) {
+    return undefined;
+  }
+
+  return {
+    dayId: context.dayId,
+    claimId: claim.claimId,
+    receiptToken: claim.receiptToken,
+    adGroupId: context.adGroupId,
+    rewardAmount: RANKING_TICKET_AD_REWARD_AMOUNT,
+    rewardUnit: RANKING_TICKET_AD_REWARD_UNIT,
+  };
+}
+
+function normalizeOpportunityIndex(value: unknown): number | undefined {
+  return Number.isSafeInteger(value) && (value as number) > 0
+    ? value as number
+    : undefined;
 }
 
 function resolvePendingRewardKey(context: RewardedAdRecoveryContext): string {

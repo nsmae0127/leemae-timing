@@ -92,7 +92,8 @@
     "deploymentId": "019fa740-2229-7ac3-b1b3-bed4afb85ca6",
     "artifactSha256": "97bf4b1df583f9f190ed63269d0691836a6feabc4cf270346b1e53d6fecc4a33",
     "generatedAt": "2026-07-28T14:43:52+09:00",
-    "status": "readyForAppsInTossReview"
+    "status": "staleAfter3Plus2PolicyChanges",
+    "replacementRequired": true
   },
   "previousAppsInTossQa": {
     "version": "1.1.2-qa.2",

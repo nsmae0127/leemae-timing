@@ -11,7 +11,7 @@ import {
   createPendingRankingTicketAdRewardClaim,
   isRankingTicketRewardedAdAvailable,
   RankingTicketRewardedAdController,
-  readPendingRankingTicketAdRewardClaim,
+  readPendingRankingTicketAdRewardRecord,
   type RewardedAdRecoveryContext,
   type RewardedAdStatus,
 } from "../bridge/rewardedAd";
@@ -45,7 +45,10 @@ import {
   resumeAudioAfterForeground,
   suspendAudioForBackground,
 } from "../sound/soundEffects";
-import { recordClientTelemetry } from "../telemetry";
+import {
+  recordClientTelemetry,
+  type ClientTelemetryFields,
+} from "../telemetry";
 import {
   createFallbackBootstrap,
   createFallbackDailyChallenge,
@@ -79,7 +82,13 @@ import type { Stage, World } from "./stageTypes";
 import {
   canClaimAdTicketReward,
   canClaimShareTicketReward,
+  RANKING_AD_TICKET_DAILY_LIMIT,
+  resolveAdOpportunityIndex,
+  resolveNewAdShowPolicy,
+  resolveResumedAdOpportunityIndex,
   SHARE_TICKET_DAILY_LIMIT,
+  shouldPreloadAdAfterClaimSuccess,
+  shouldRetryUnavailableAdAtRewardGate,
 } from "./ticketRules";
 import { isRankingTicketRewardWindowOpen } from "./rankingTicketRewardActions";
 import { useRoundTimer } from "./useRoundTimer";
@@ -128,6 +137,7 @@ export interface TimingGameModel {
   adTicketClaiming: boolean;
   adTicketStatus: RewardedAdStatus;
   adTicketRewardPending: boolean;
+  recordAlternativeRewardSheetOpened: () => void;
   rankingPromotionEnabled: boolean;
   rankingPromotionAmount: number;
   rankingPromotionStatus: RankingPromotionUiStatus;
@@ -169,6 +179,8 @@ export function useTimingGame(): TimingGameModel {
   const [result, setResult] = useState<RoundResultPayload>();
   const [error, setError] = useState<string>();
   const socketRef = useRef<TimingSocket | undefined>(undefined);
+  const refreshSessionRef =
+    useRef<((refreshClock: boolean) => Promise<void>) | undefined>(undefined);
   const startOriginRef = useRef<"READY" | "RESULT">("READY");
   const pendingStartRef = useRef<{ gameMode: "ranking" | "story"; selectedStage: number } | undefined>(undefined);
   const startRequestInFlightRef = useRef(false);
@@ -197,8 +209,12 @@ export function useTimingGame(): TimingGameModel {
   const shareInteractionGuardTimeoutRef = useRef<number | undefined>(undefined);
   const rewardedAdControllerRef = useRef<RankingTicketRewardedAdController | undefined>(undefined);
   const pendingAdRewardClaimRef = useRef<ClaimAdRewardPayload | undefined>(undefined);
+  const pendingAdRewardOpportunityIndexRef = useRef<number | undefined>(undefined);
   const adClaimInFlightRef = useRef(false);
   const adRewardAbortControllerRef = useRef<AbortController | undefined>(undefined);
+  const rewardedAdFunnelStepSignaturesRef = useRef(new Set<string>());
+  const rewardedAdReloadOpportunitySignaturesRef = useRef(new Set<string>());
+  const maximumAdBonusTicketsRef = useRef(0);
   const rankingPromotionTelemetrySignatureRef = useRef<string | undefined>(undefined);
   const rankingPromotionLateOutcomeObserverRef =
     useRef<((outcome: RankingPromotionClaimOutcome) => void) | undefined>(
@@ -259,6 +275,45 @@ export function useTimingGame(): TimingGameModel {
   }, [tickets, leaderboard, equippedTitle, points, fallbackShareBonusCount]);
 
   const bootstrap = serverBootstrap ?? fallbackBootstrap;
+  maximumAdBonusTicketsRef.current =
+    bootstrap.playerState.maximumAdBonusTickets ??
+    RANKING_AD_TICKET_DAILY_LIMIT;
+  const recordRewardedAdOpportunityStep = useCallback((
+    step: string,
+    fields: ClientTelemetryFields = {},
+  ) => {
+    const playerState = serverBootstrap?.playerState;
+    if (!playerState) return;
+
+    const signature = [
+      playerState.dayId,
+      playerState.adBonusTicketsGrantedToday ?? 0,
+      step,
+    ].join(":");
+    if (rewardedAdFunnelStepSignaturesRef.current.has(signature)) return;
+    rewardedAdFunnelStepSignaturesRef.current.add(signature);
+    const adBonusTicketsGrantedToday =
+      playerState.adBonusTicketsGrantedToday ?? 0;
+    const maximumAdBonusTickets =
+      playerState.maximumAdBonusTickets ?? RANKING_AD_TICKET_DAILY_LIMIT;
+    recordClientTelemetry("rewarded_ad_funnel", {
+      step,
+      adOpportunityIndex: resolveAdOpportunityIndex(
+        adBonusTicketsGrantedToday,
+        {
+          maximumAdBonusTickets,
+          rewardPending: fields.rewardPending === true,
+        },
+      ),
+      adBonusTicketsGrantedToday,
+      maximumAdBonusTickets,
+      ...fields,
+    });
+  }, [
+    serverBootstrap?.playerState.adBonusTicketsGrantedToday,
+    serverBootstrap?.playerState.dayId,
+    serverBootstrap?.playerState.maximumAdBonusTickets,
+  ]);
 
   const scheduleShareInteractionUnlock = useCallback(() => {
     window.clearTimeout(shareInteractionGuardTimeoutRef.current);
@@ -589,6 +644,7 @@ export function useTimingGame(): TimingGameModel {
         refreshInFlight = false;
       }
     };
+    refreshSessionRef.current = refreshSession;
 
     const observeRankingPromotion = (
       operation: Promise<RankingPromotionClaimOutcome>,
@@ -791,6 +847,26 @@ export function useTimingGame(): TimingGameModel {
       }),
       socket.on(messageTypes.adRewardGranted, payload => {
         if (disposed) return;
+        const telemetrySignature = [
+          payload.dayId,
+          payload.adBonusTicketsGrantedToday,
+          "server_granted",
+        ].join(":");
+        if (
+          !rewardedAdFunnelStepSignaturesRef.current.has(telemetrySignature)
+        ) {
+          rewardedAdFunnelStepSignaturesRef.current.add(telemetrySignature);
+          recordClientTelemetry("rewarded_ad_funnel", {
+            step: "server_granted",
+            adOpportunityIndex: resolveAdOpportunityIndex(
+              payload.adBonusTicketsGrantedToday,
+              { countIncludesCurrentGrant: true },
+            ),
+            adBonusTicketsGrantedToday: payload.adBonusTicketsGrantedToday,
+            maximumAdBonusTickets: maximumAdBonusTicketsRef.current,
+            remainingTickets: payload.remainingTickets,
+          });
+        }
         setTickets(payload.remainingTickets);
         updateServerBootstrap(current => ({
           ...current,
@@ -893,6 +969,9 @@ export function useTimingGame(): TimingGameModel {
       adRewardAbortControllerRef.current?.abort();
       adRewardAbortControllerRef.current = undefined;
       rewardActionInFlightRef.current = undefined;
+      if (refreshSessionRef.current === refreshSession) {
+        refreshSessionRef.current = undefined;
+      }
       socket.disconnect();
       if (socketRef.current === socket) socketRef.current = undefined;
       authenticatedUserIdRef.current = undefined;
@@ -933,20 +1012,43 @@ export function useTimingGame(): TimingGameModel {
     rewardedAdControllerRef.current?.dispose();
     rewardedAdControllerRef.current = undefined;
     pendingAdRewardClaimRef.current = undefined;
+    pendingAdRewardOpportunityIndexRef.current = undefined;
     setAdTicketRewardPending(false);
     setAdTicketStatus("disabled");
 
     if (!adRewardContext) return;
 
-    const pendingClaim = readPendingRankingTicketAdRewardClaim(adRewardContext);
-    pendingAdRewardClaimRef.current = pendingClaim;
-    setAdTicketRewardPending(Boolean(pendingClaim));
+    const pendingRecord = readPendingRankingTicketAdRewardRecord(adRewardContext);
+    pendingAdRewardClaimRef.current = pendingRecord?.claim;
+    pendingAdRewardOpportunityIndexRef.current =
+      pendingRecord?.adOpportunityIndex;
+    setAdTicketRewardPending(Boolean(pendingRecord));
+    const maximumAdBonusTickets =
+      serverBootstrap?.playerState.maximumAdBonusTickets ??
+      RANKING_AD_TICKET_DAILY_LIMIT;
+    const adBonusTicketsGrantedToday =
+      serverBootstrap?.playerState.adBonusTicketsGrantedToday ?? 0;
+    if (
+      maximumAdBonusTickets > 0 &&
+      adBonusTicketsGrantedToday >= maximumAdBonusTickets
+    ) {
+      return;
+    }
 
     const controller = new RankingTicketRewardedAdController({
       adGroupId: adRewardContext.adGroupId,
       onVerifiedReward: reward => {
-        const claim = createPendingRankingTicketAdRewardClaim(adRewardContext, reward);
+        const adOpportunityIndex = resolveAdOpportunityIndex(
+          adBonusTicketsGrantedToday,
+          { maximumAdBonusTickets },
+        );
+        const claim = createPendingRankingTicketAdRewardClaim(
+          adRewardContext,
+          reward,
+          adOpportunityIndex,
+        );
         pendingAdRewardClaimRef.current = claim;
+        pendingAdRewardOpportunityIndexRef.current = adOpportunityIndex;
         setAdTicketRewardPending(true);
       },
       onDiagnostic: (phase, diagnosticError) => {
@@ -957,12 +1059,28 @@ export function useTimingGame(): TimingGameModel {
             : "unknown rewarded ad error",
         });
       },
+      onLifecycleEvent: lifecycle => {
+        const adBonusTicketsGrantedToday =
+          serverBootstrap?.playerState.adBonusTicketsGrantedToday ?? 0;
+        const maximumAdBonusTickets =
+          serverBootstrap?.playerState.maximumAdBonusTickets ??
+          RANKING_AD_TICKET_DAILY_LIMIT;
+        recordClientTelemetry("rewarded_ad_funnel", {
+          step: lifecycle,
+          adOpportunityIndex: resolveAdOpportunityIndex(
+            adBonusTicketsGrantedToday,
+            { maximumAdBonusTickets },
+          ),
+          adBonusTicketsGrantedToday,
+          maximumAdBonusTickets,
+        });
+      },
     });
     rewardedAdControllerRef.current = controller;
     const syncStatus = () => setAdTicketStatus(controller.currentStatus);
     const unsubscribe = controller.subscribe(syncStatus);
     syncStatus();
-    if (!pendingClaim) controller.preload();
+    if (!pendingRecord) controller.preload();
 
     return () => {
       unsubscribe();
@@ -971,7 +1089,11 @@ export function useTimingGame(): TimingGameModel {
         rewardedAdControllerRef.current = undefined;
       }
     };
-  }, [adRewardContext, serverBootstrap?.playerState.adBonusTicketsGrantedToday]);
+  }, [
+    adRewardContext,
+    serverBootstrap?.playerState.adBonusTicketsGrantedToday,
+    serverBootstrap?.playerState.maximumAdBonusTickets,
+  ]);
 
   const loadLeaderboard = useCallback((leaderboardId?: string, overrideTitle?: string) => {
     const id = leaderboardId ?? activeLeaderboardId;
@@ -1313,6 +1435,54 @@ export function useTimingGame(): TimingGameModel {
       return;
     }
 
+    const storedPendingRecord =
+      readPendingRankingTicketAdRewardRecord(adRewardContext);
+    const pendingClaimAtClick =
+      pendingAdRewardClaimRef.current ?? storedPendingRecord?.claim;
+    if (!pendingAdRewardClaimRef.current && storedPendingRecord) {
+      pendingAdRewardClaimRef.current = storedPendingRecord.claim;
+      pendingAdRewardOpportunityIndexRef.current =
+        storedPendingRecord.adOpportunityIndex;
+    }
+    const hasPendingClaim = Boolean(pendingClaimAtClick);
+    const estimatedServerUnixMs = socket.estimatedServerUnixMs;
+    const newAdShowPolicy = resolveNewAdShowPolicy({
+      rewardPending: hasPendingClaim,
+      connected,
+      socketConnected: socket.connectionState === "connected",
+      rewardDayId: adRewardContext.dayId,
+      estimatedServerDayId: Number.isFinite(estimatedServerUnixMs)
+        ? getKoreanDayId(estimatedServerUnixMs)
+        : "",
+      estimatedServerUnixMs,
+    });
+    if (!newAdShowPolicy.canProceed) {
+      if (newAdShowPolicy.shouldRefreshSession) {
+        void refreshSessionRef.current?.(true);
+      }
+      setError(getNewAdShowBlockMessage(newAdShowPolicy.blockReason));
+      return;
+    }
+    const pendingAdOpportunityIndex = hasPendingClaim
+      ? resolveResumedAdOpportunityIndex(
+        pendingAdRewardOpportunityIndexRef.current ??
+          storedPendingRecord?.adOpportunityIndex,
+        bootstrap.playerState.adBonusTicketsGrantedToday ?? 0,
+        bootstrap.playerState.maximumAdBonusTickets ??
+          RANKING_AD_TICKET_DAILY_LIMIT,
+      )
+      : undefined;
+    recordRewardedAdOpportunityStep(
+      hasPendingClaim ? "claim_resume_clicked" : "cta_clicked",
+      {
+        adStatus: adTicketStatus,
+        rewardPending: hasPendingClaim,
+        ...(hasPendingClaim && pendingAdOpportunityIndex
+          ? { adOpportunityIndex: pendingAdOpportunityIndex }
+          : {}),
+      },
+    );
+
     adClaimInFlightRef.current = true;
     rewardActionInFlightRef.current = "ad";
     setAdTicketClaiming(true);
@@ -1320,8 +1490,7 @@ export function useTimingGame(): TimingGameModel {
     adRewardAbortControllerRef.current = adAbortController;
 
     try {
-      let claim = pendingAdRewardClaimRef.current ??
-        readPendingRankingTicketAdRewardClaim(adRewardContext);
+      let claim = pendingClaimAtClick;
 
       if (!claim) {
         const controller = rewardedAdControllerRef.current;
@@ -1364,9 +1533,26 @@ export function useTimingGame(): TimingGameModel {
           }
         });
         showResult = await showPromise;
+        recordClientTelemetry("rewarded_ad_funnel", {
+          step: "show_result",
+          adOpportunityIndex: resolveAdOpportunityIndex(
+            bootstrap.playerState.adBonusTicketsGrantedToday ?? 0,
+            {
+              maximumAdBonusTickets:
+                bootstrap.playerState.maximumAdBonusTickets ??
+                RANKING_AD_TICKET_DAILY_LIMIT,
+            },
+          ),
+          adBonusTicketsGrantedToday:
+            bootstrap.playerState.adBonusTicketsGrantedToday ?? 0,
+          maximumAdBonusTickets:
+            bootstrap.playerState.maximumAdBonusTickets ??
+            RANKING_AD_TICKET_DAILY_LIMIT,
+          result: showResult,
+        });
 
         claim = pendingAdRewardClaimRef.current ??
-          readPendingRankingTicketAdRewardClaim(adRewardContext);
+          readPendingRankingTicketAdRewardRecord(adRewardContext)?.claim;
         if (!claim) {
           controller.preload();
           if (showResult === "dismissed") {
@@ -1380,13 +1566,21 @@ export function useTimingGame(): TimingGameModel {
         }
       }
 
-      await socket.claimAdRewardWhenConnected(claim, {
+      const granted = await socket.claimAdRewardWhenConnected(claim, {
         timeoutMs: 20_000,
         signal: adAbortController.signal,
       });
       clearPendingRankingTicketAdRewardClaim(adRewardContext);
       pendingAdRewardClaimRef.current = undefined;
+      pendingAdRewardOpportunityIndexRef.current = undefined;
       setAdTicketRewardPending(false);
+      if (shouldPreloadAdAfterClaimSuccess({
+        adBonusTicketsGrantedToday:
+          granted.adBonusTicketsGrantedToday,
+        maximumAdBonusTickets: maximumAdBonusTicketsRef.current,
+      })) {
+        rewardedAdControllerRef.current?.preload();
+      }
     } catch (claimError) {
       if (
         claimError instanceof TimingSocketError &&
@@ -1397,6 +1591,7 @@ export function useTimingGame(): TimingGameModel {
       ) {
         clearPendingRankingTicketAdRewardClaim(adRewardContext);
         pendingAdRewardClaimRef.current = undefined;
+        pendingAdRewardOpportunityIndexRef.current = undefined;
         setAdTicketRewardPending(false);
       }
       setError(getAdRewardErrorMessage(claimError));
@@ -1412,8 +1607,13 @@ export function useTimingGame(): TimingGameModel {
     }
   }, [
     adRewardContext,
+    adTicketStatus,
+    bootstrap.playerState.adBonusTicketsGrantedToday,
+    bootstrap.playerState.maximumAdBonusTickets,
     bootstrap.playerState.remainingTickets,
+    connected,
     isRewardClaimWindowOpen,
+    recordRewardedAdOpportunityStep,
   ]);
 
   const goHome = useCallback(() => {
@@ -1570,7 +1770,133 @@ export function useTimingGame(): TimingGameModel {
       ),
     ),
     remainingTickets: bootstrap.playerState.remainingTickets,
+    adBonusTicketsGrantedToday:
+      bootstrap.playerState.adBonusTicketsGrantedToday ?? 0,
+    maximumAdBonusTickets:
+      bootstrap.playerState.maximumAdBonusTickets ??
+      RANKING_AD_TICKET_DAILY_LIMIT,
+    rewardPending: adTicketRewardPending,
   });
+  useEffect(() => {
+    const controller = rewardedAdControllerRef.current;
+    const controllerStatus = controller?.currentStatus;
+    if (
+      !serverBootstrap ||
+      !adRewardContext ||
+      !controllerStatus ||
+      adTicketStatus !== controllerStatus ||
+      !rewardClaimWindowOpen ||
+      bootstrap.playerState.remainingTickets > 0
+    ) {
+      return;
+    }
+
+    const adBonusTicketsGrantedToday =
+      bootstrap.playerState.adBonusTicketsGrantedToday ?? 0;
+    const maximumAdBonusTickets =
+      bootstrap.playerState.maximumAdBonusTickets ??
+      RANKING_AD_TICKET_DAILY_LIMIT;
+    const maximumReached =
+      maximumAdBonusTickets > 0 &&
+      adBonusTicketsGrantedToday >= maximumAdBonusTickets;
+    if (
+      bootstrap.playerState.adRewardEnabled !== true ||
+      adTicketRewardPending ||
+      maximumReached
+    ) {
+      return;
+    }
+
+    const reloadOpportunitySignature = [
+      adRewardContext.userId,
+      bootstrap.playerState.dayId,
+      resolveAdOpportunityIndex(
+        adBonusTicketsGrantedToday,
+        { maximumAdBonusTickets },
+      ),
+    ].join(":");
+    if (
+      !rewardedAdReloadOpportunitySignaturesRef.current.has(
+        reloadOpportunitySignature,
+      ) &&
+      shouldRetryUnavailableAdAtRewardGate({
+        rewardClaimWindowOpen,
+        remainingTickets: bootstrap.playerState.remainingTickets,
+        adRewardEnabled: bootstrap.playerState.adRewardEnabled === true,
+        adStatus: controllerStatus,
+        adBonusTicketsGrantedToday,
+        maximumAdBonusTickets,
+        rewardPending: adTicketRewardPending,
+      }) &&
+      controller.retryUnavailableOnce()
+    ) {
+      rewardedAdReloadOpportunitySignaturesRef.current.add(
+        reloadOpportunitySignature,
+      );
+    }
+
+    recordRewardedAdOpportunityStep("gate_reached", {
+      state: gameState,
+      adStatus: controllerStatus,
+      adAvailable: canClaimAdTicket,
+      adBonusTicketsGrantedToday,
+      maximumAdBonusTickets,
+      shareAvailable: canClaimShareTicket,
+      shareBonusTicketsGrantedToday:
+        bootstrap.playerState.shareBonusTicketsGrantedToday,
+    });
+  }, [
+    adTicketStatus,
+    adRewardContext,
+    bootstrap.playerState.adBonusTicketsGrantedToday,
+    bootstrap.playerState.dayId,
+    bootstrap.playerState.maximumAdBonusTickets,
+    bootstrap.playerState.remainingTickets,
+    bootstrap.playerState.shareBonusTicketsGrantedToday,
+    bootstrap.playerState.adRewardEnabled,
+    adTicketRewardPending,
+    canClaimAdTicket,
+    canClaimShareTicket,
+    gameState,
+    recordRewardedAdOpportunityStep,
+    rewardClaimWindowOpen,
+    serverBootstrap,
+  ]);
+  const recordAlternativeRewardSheetOpened = useCallback(() => {
+    const playerState = serverBootstrap?.playerState;
+    const controllerStatus =
+      rewardedAdControllerRef.current?.currentStatus;
+    if (
+      !playerState ||
+      !controllerStatus ||
+      adTicketStatus !== controllerStatus ||
+      playerState.remainingTickets > 0 ||
+      playerState.adRewardEnabled !== true ||
+      adTicketRewardPending
+    ) {
+      return;
+    }
+
+    const maximumAdBonusTickets =
+      playerState.maximumAdBonusTickets ?? RANKING_AD_TICKET_DAILY_LIMIT;
+    const adBonusTicketsGrantedToday =
+      playerState.adBonusTicketsGrantedToday ?? 0;
+    if (
+      maximumAdBonusTickets > 0 &&
+      adBonusTicketsGrantedToday >= maximumAdBonusTickets
+    ) {
+      return;
+    }
+
+    recordRewardedAdOpportunityStep("alternative_reward_opened", {
+      adStatus: controllerStatus,
+    });
+  }, [
+    adTicketRewardPending,
+    adTicketStatus,
+    recordRewardedAdOpportunityStep,
+    serverBootstrap,
+  ]);
   const retryStarting =
     gameState === "STARTING" && startOriginRef.current === "RESULT";
 
@@ -1608,6 +1934,7 @@ export function useTimingGame(): TimingGameModel {
     adTicketClaiming,
     adTicketStatus,
     adTicketRewardPending,
+    recordAlternativeRewardSheetOpened,
     rankingPromotionEnabled: Boolean(rankingPromotionCodeRef.current),
     rankingPromotionAmount: RANKING_PROMOTION_AMOUNT,
     rankingPromotionStatus,
@@ -1650,6 +1977,23 @@ export function getKoreanDayId(unixMs: number): string {
   return `${year}${month}${day}`;
 }
 
+function getNewAdShowBlockMessage(
+  reason: ReturnType<typeof resolveNewAdShowPolicy>["blockReason"],
+): string {
+  switch (reason) {
+    case "connectionNotReady":
+      return "서버 연결이 안정된 뒤 광고를 시청해 주세요.";
+    case "serverClockUnavailable":
+      return "서버 시간을 확인하고 있어요. 잠시 후 다시 시도해 주세요.";
+    case "serverDayChanged":
+      return "날짜가 바뀌었어요. 새 티켓 정보를 불러온 뒤 다시 시도해 주세요.";
+    case "dayBoundaryNear":
+      return "자정 3분 전부터는 새 광고를 시작할 수 없어요. 자정이 지난 뒤 다시 시도해 주세요.";
+    default:
+      return "광고 보상 정보를 새로고침한 뒤 다시 시도해 주세요.";
+  }
+}
+
 function getShareRewardErrorMessage(error: unknown): string {
   if (error instanceof TimingSocketError) {
     switch (error.code) {
@@ -1671,7 +2015,7 @@ function getAdRewardErrorMessage(error: unknown): string {
   if (error instanceof TimingSocketError) {
     switch (error.code) {
       case "adBonusLimitReached":
-        return "광고 티켓 설정을 확인하고 있어요. 잠시 후 다시 시도해 주세요.";
+        return "오늘 받을 수 있는 광고 티켓을 모두 받았어요. 내일 다시 받을 수 있어요.";
       case "adRequiresNoTickets":
         return "남은 티켓을 모두 사용한 뒤 광고 보상을 받을 수 있어요.";
       case "invalidAdRewardClaim":

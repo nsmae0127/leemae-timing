@@ -497,6 +497,8 @@ app.MapGet("/health/ready", async (
     IOptions<StorageOptions> storage,
     IOptions<ContactsViralRewardOptions> contactsViralReward,
     IOptions<AdRewardOptions> adReward,
+    IOptions<PlayTicketOptions> playTickets,
+    IOptions<WebSocketSessionOptions> webSocket,
     AppsInTossMtlsCertificate mtlsCertificate,
     TimeProvider timeProvider,
     CancellationToken cancellationToken) =>
@@ -514,6 +516,9 @@ app.MapGet("/health/ready", async (
         ReleaseId = releaseId,
         ShareRewardEnabled = contactsViralReward.Value.Enabled,
         AdRewardEnabled = adReward.Value.IsEnabled,
+        DailyBaseTickets = playTickets.Value.DailyBaseTickets,
+        MaximumAdBonusTickets = playTickets.Value.MaximumAdBonusTickets,
+        MaximumConnectionsPerUser = webSocket.Value.MaximumConnectionsPerUser,
     };
 
     return isReady ? Results.Ok(response) : Results.Json(response, statusCode: StatusCodes.Status503ServiceUnavailable);

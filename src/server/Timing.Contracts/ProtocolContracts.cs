@@ -371,6 +371,8 @@ namespace Timing.Contracts
 
         public int AdBonusTicketsGrantedToday { get; set; }
 
+        public int MaximumAdBonusTickets { get; set; }
+
         public bool AdRewardEnabled { get; set; }
 
         public string? AdRewardAdGroupId { get; set; }
@@ -530,5 +532,11 @@ namespace Timing.Contracts
         public bool ShareRewardEnabled { get; set; }
 
         public bool AdRewardEnabled { get; set; }
+
+        public int? DailyBaseTickets { get; set; }
+
+        public int? MaximumAdBonusTickets { get; set; }
+
+        public int? MaximumConnectionsPerUser { get; set; }
     }
 }

@@ -63,6 +63,73 @@ daily HLL이 없으면 실제 값은 0으로 출력한다. 배포 당일에는 �
 - `gt_500_le_1000`
 - `gt_1000`
 
+## 클라이언트 리워드 광고 퍼널
+
+Apps in Toss Analytics의 `timing_client_rewarded_ad_funnel` 로그는 광고
+기회 노출부터 서버 티켓 지급까지를 `step`으로 구분한다. Redis의
+`ticket.ad.*`는 서버가 받은 보상 청구 결과만 집계하므로, 광고 로드·노출·시청
+중단 원인은 이 클라이언트 퍼널로 확인한다.
+
+| `step` | 의미 |
+| --- | --- |
+| `gate_reached` | 남은 티켓이 0이고 서버 정책상 광고 보상을 받을 수 있는 상태에 도달 |
+| `alternative_reward_opened` | 광고 대신 공유 보상을 확인하기 위해 대체 보상 시트를 엶 |
+| `cta_clicked` | 새 광고 보상 CTA를 선택 |
+| `claim_resume_clicked` | SDK 보상 획득 뒤 서버 응답을 받지 못한 보류 청구를 재개 |
+| `load_started` / `load_succeeded` / `load_failed` | 광고 소재 로드 시작·성공·실패 |
+| `show_requested` / `impression` | 전체 화면 광고 표시 요청·실제 노출 |
+| `dismissed` / `show_failed` | 보상 획득 전 닫힘·표시 실패 |
+| `reward_earned` | SDK가 검증 대상 `userEarnedReward`를 한 번 전달 |
+| `show_result` | 클라이언트 표시 흐름 종료 결과(`rewarded`, `dismissed`, `failed`, `skipped`) |
+| `server_granted` | 서버가 멱등 청구를 승인하고 티켓 잔액을 반환 |
+
+공통 필드 `adOpportunityIndex`로 첫 번째(`1`)와 두 번째(`2`) 광고 기회를
+일관되게 분리한다. `adBonusTicketsGrantedToday`는 `server_granted` 전에는
+지급 전 누계, `server_granted`에는 지급 후 누계이므로 회차 조인 키로 쓰지
+않는다. SDK 보상 후 서버 응답이 유실된 경우에도 같은 회차로 복구할 수 있도록
+보류 청구의 `adOpportunityIndex`는 로컬 저장 레코드에만 보존한다. 이 로컬
+메타데이터는 `claimAdReward` 서버 payload에 포함하지 않는다. 구버전의
+claim-only 저장 레코드는 계속 읽되, 보존된 인덱스가 없으면 현재 누계로
+호환 계산한다. `maximumAdBonusTickets`는 당시 서버 상한이다. 기회·대체 보상·CTA
+단계는 같은
+`dayId:adBonusTicketsGrantedToday:step` 조합을 한 세션에서 중복 집계하지
+않는다. 퍼널은 `gate_reached → cta_clicked → impression → reward_earned →
+server_granted` 순서로 해석하되, 선로딩 때문에 `load_*`는
+`gate_reached`보다 먼저 기록될 수 있다. `reward_earned`는 SDK 이벤트일 뿐
+지급 완료가 아니므로 수익화 완료 전환은 반드시 `server_granted`와 서버의
+`ticket.ad.granted`를 함께 확인한다.
+
+광고가 일시적으로 `unavailable`이 되면 자격이 남아 있는 같은 광고 기회에서만
+1.5초 뒤 한 번 재로드한다. 컨트롤러의 1회 플래그와 훅의
+`userId:dayId:adOpportunityIndex` 기록을 함께 사용하므로 React 재렌더나
+컨트롤러 재생성이 발생해도 같은 기회의 추가 `unavailable` 재시도는 생성되지
+않는다. 따라서 한
+`adOpportunityIndex`에 `load_started`가 최대 두 번 나타날 수 있다. 재로드
+대기와 로딩 중에도 독립적인 공유 보상 진입점은 계속 제공한다.
+
+핵심 비율은 광고 선택률 `cta_clicked / gate_reached`, 노출 성공률
+`impression / show_requested`, SDK 완주율 `reward_earned / impression`, 서버
+지급률 `server_granted / reward_earned`다. 각 비율은 같은
+`adOpportunityIndex` 안에서 계산한다. 일별 표본이 작으면 사용자 수와 이벤트
+수를 혼용하지 말고 첫 번째·두 번째 광고 기회를 따로 본다.
+
+### 3+2 전환 효과 판정
+
+표본이 작은 초기 서비스에서는 동시 A/B보다 전환 전후 추세 비교가 현실적이다.
+전환일과 불완전한 일자는 제외하고, 최소 7개의 완전한 KST 일자를 전환 전·후에
+각각 확보해 같은 요일 구성을 비교한다.
+
+| 관점 | 함께 볼 지표 |
+| --- | --- |
+| 광고 퍼널 | `gate_reached → impression → server_granted` 단계별 전환과 첫째·둘째 기회 차이 |
+| 보상 밀도 | 광고 지급 티켓 수 / DAU, 광고 수익 / DAU |
+| 게임 활성 | 랭킹 판수 / player-day, 랭킹 참여 player-day |
+| 사용자 품질 | 재방문율, `client_error`, `load_failed`, `show_failed`, 서버 claim 오류율 |
+
+광고 수익이 늘어도 랭킹 판수·재방문이 악화되거나 오류가 증가하면 성공으로
+판정하지 않는다. 반대로 수익 변동만으로 실패를 단정하지 말고 퍼널 도달률과
+게임 활성 변화가 같은 방향인지 함께 확인한다.
+
 ## 저장과 개인정보
 
 일별 카운터와 HyperLogLog는 환경별 prefix 아래 400일 보존한다.

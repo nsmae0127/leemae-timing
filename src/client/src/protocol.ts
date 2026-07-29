@@ -164,6 +164,7 @@ export interface PlayerStatePayload {
   shareBonusTicketsGrantedToday: number;
   shareRewardEnabled?: boolean;
   adBonusTicketsGrantedToday?: number;
+  maximumAdBonusTickets?: number;
   adRewardEnabled?: boolean;
   adRewardAdGroupId?: string | null;
   seasonId: string;
@@ -521,6 +522,7 @@ function isPlayerStatePayload(payload: unknown): payload is PlayerStatePayload {
     payload.shareBonusTicketsGrantedToday <= 5 &&
     isOptional(payload.shareRewardEnabled, isBoolean) &&
     isOptional(payload.adBonusTicketsGrantedToday, isNonNegativeInteger) &&
+    isOptional(payload.maximumAdBonusTickets, isNonNegativeInteger) &&
     isOptional(payload.adRewardEnabled, isBoolean) &&
     isOptionalNullable(payload.adRewardAdGroupId, isCanonicalAdGroupId) &&
     isNonEmptyString(payload.seasonId) &&

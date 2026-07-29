@@ -12,6 +12,7 @@ Group=timing-prod
 WorkingDirectory=/opt/timing/current-prod/app
 EnvironmentFile=/etc/timing/prod-secrets.env
 EnvironmentFile=/opt/timing/current-prod/prod.env
+EnvironmentFile=-/etc/timing/prod-ticket-policy.env
 ExecStartPre=/usr/bin/test -x /opt/timing/current-prod/app/Timing.Server
 ExecStart=/opt/timing/current-prod/app/Timing.Server
 Restart=on-failure

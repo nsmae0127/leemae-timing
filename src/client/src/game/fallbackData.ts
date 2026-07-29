@@ -45,8 +45,10 @@ export function createFallbackBootstrap({
     playerState: {
       dayId: dailyChallenge.dayId,
       remainingTickets: tickets,
-      dailyBaseTickets: 5,
+      dailyBaseTickets: 3,
       shareBonusTicketsGrantedToday: 0,
+      adBonusTicketsGrantedToday: 0,
+      maximumAdBonusTickets: 2,
       rankedAttemptsRemaining: tickets,
       seasonId: "season-1",
       seasonEndsAtUnixMs: Date.now() + 86400000 * 7,

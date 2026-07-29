@@ -81,6 +81,82 @@ the already installed versioned release.
 
 ## Post-release update notes
 
+### 3+2 ticket-policy cutover invariants
+
+The 3+2 rollout is complete only when public `/health/ready` reports
+`dailyBaseTickets: 3`, `maximumAdBonusTickets: 2`, and
+`maximumConnectionsPerUser: 1`. The last value blocks two simultaneously
+authenticated sockets for one account in the current process. It is not an
+in-flight ad-opportunity reservation: if the socket disconnects while the
+native ad is showing, another session can take over and race the claim.
+
+Before `cutover`, `prepare` must migrate `timing-server-prod.service` to load
+the optional `/etc/timing/prod-ticket-policy.env` last without changing the
+live main PID. This release attempt must not create the policy file during
+staging. `prepare` must also install the hashed, reviewed Caddy maintenance
+template without changing the active production route.
+
+For first activation, invoke `cutover` so its maintenance gate starts between
+`23:59:00` and `23:59:15` Asia/Seoul. There is no midday bypass. The cutover
+must record its previous target, mode, old KST day, maintenance state, and
+rollback unit before traffic changes. The rollback timer's initial delay must
+be the remaining seconds to midnight plus the full rollback timeout, and its
+systemd timer must report active before traffic changes.
+
+Cutover, finalize, and rollback must hold one kernel mutation lock. The
+watchdog must use a distinct token, retry without taking over while that lock
+is busy, and replace the logical lock owner only after it owns the kernel lock.
+`prepare` must pass the production Ubuntu inherited-FD/separate-FD/release
+`flock` preflight before staging.
+
+Caddy must return `503` with `Retry-After: 60` and `Cache-Control: no-store`.
+Both a loopback `--resolve` request and the actual production HTTPS URL must
+prove that exact maintenance response before the old backend stops. Before
+midnight, and only after the old process is inactive, the helper creates the
+policy as a regular `root:root 0644` file containing only:
+
+```dotenv
+PlayTickets__DailyBaseTickets="3"
+PlayTickets__MaximumAdBonusTickets="2"
+WebSocket__MaximumConnectionsPerUser="1"
+```
+
+Production must stay gated and stopped until the KST day changes. It may reopen
+only after loopback and public readiness prove the release, dependencies, and
+exact `3/2/1` values. Exercise or inspect the rollback path before approval:
+every rollback must gate and stop first, retain a committed policy, and prove
+that the previous process inherited all three environment values. The initial
+1.1.6 rollback target does not expose the new readiness fields, so absence of
+all three fields is a compatibility case only when the process environment
+check passes. A partial response or any mismatched value is a rollback failure.
+
+Before policy commit, recovery is allowed only while the captured old KST day
+is still current. If the day changes first, or if the day changes while Caddy
+is gating or the old service is stopping, keep `503`, keep the backend stopped,
+and preserve the transition markers and watchdog for manual recovery. Disarm
+the timer and any queued watchdog service, then prove both inactive before a
+non-watchdog rollback removes markers. A successful watchdog run exits zero
+after cleanup rather than self-stopping. Remove markers only after a
+new-release cutover or previous-release rollback has passed its public checks.
+Finalize must
+atomically write the new `active-prod-release` while still holding the mutation
+lock and before timer disarm. A crash after that commit remains recoverable:
+the watchdog may roll back and write the previous active marker.
+
+Treat a missing, symlinked, unreadable, or malformed rollback-unit marker as an
+unknown live watchdog: retain `503`, stop the backend, and retain every marker.
+
+Do not manually edit or remove the persistent file. The current helper is
+pinned to the 3/2/1 triple and deliberately blocks staging over a different
+existing policy; a future policy needs a separately reviewed transition and
+rollback contract.
+
+This guard assumes the current single production replica.
+`WebSocketAdmissionController` is process-local, so do not scale horizontally
+until admission is distributed across every replica. Even on one replica, the
+disconnect-to-new-session handoff race remains until Redis owns a per-user
+pre-show ad-opportunity reservation that survives socket loss.
+
 Apps in Toss bundle `20260720-8` was released on 2026-07-20 at 08:41 KST and is
 the current `1.1.1` service baseline. It replaced bundle `20260719-7`, the
 `1.1.0` baseline released on 2026-07-19 at 21:35 KST.
@@ -287,7 +363,7 @@ The production request must return `200` with release
 Expected readiness:
 
 ```json
-{"status":"ready","dependency":"redis+postgres+mtls","releaseId":"20260719T160004Z-2b0964046e01-clean","shareRewardEnabled":true,"adRewardEnabled":true}
+{"status":"ready","dependency":"redis+postgres+mtls","releaseId":"<release-id>","shareRewardEnabled":true,"adRewardEnabled":true,"dailyBaseTickets":3,"maximumAdBonusTickets":2,"maximumConnectionsPerUser":1}
 ```
 
 The QA development service omits the `+mtls` suffix.

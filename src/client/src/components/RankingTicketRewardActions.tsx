@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import type { RewardedAdStatus } from "../bridge/rewardedAd";
@@ -17,7 +17,10 @@ interface RankingTicketRewardActionsProps {
   adTicketClaiming: boolean;
   adTicketStatus: RewardedAdStatus;
   adTicketRewardPending: boolean;
+  adBonusTicketsGrantedToday: number;
+  maximumAdBonusTickets: number;
   onClaimAdTicket: () => void;
+  onAlternativeRewardsOpen?: () => void;
 }
 
 interface RankingTicketRewardSheetProps extends RankingTicketRewardActionsProps {
@@ -26,20 +29,20 @@ interface RankingTicketRewardSheetProps extends RankingTicketRewardActionsProps 
 
 const spring = { type: "spring", stiffness: 400, damping: 15 } as const;
 
-function getAdActionLabel(
-  status: RewardedAdStatus,
-  claiming: boolean,
-  rewardPending: boolean,
-): string {
+function getDirectAdLabel({
+  claiming,
+  rewardPending,
+  status,
+}: {
+  claiming: boolean;
+  rewardPending: boolean;
+  status: RewardedAdStatus;
+}): string {
   if (claiming) return "광고 보상 확인 중…";
   if (rewardPending) return "광고 보상 티켓 받기";
-  if (status === "loading") return "광고 준비 중…";
-  if (status === "idle") return "광고 불러오기";
-  if (status === "disabled" || status === "unavailable") {
-    return "지금은 광고가 없어요";
-  }
-  if (status === "showing") return "광고 재생 중…";
-  return "광고 보고 1장 받기";
+  if (status === "showing") return "광고 시청 중…";
+  if (status === "loading" || status === "idle") return "광고 불러오는 중…";
+  return "광고 보고 한 번 더 도전";
 }
 
 export function RankingTicketRewardSheet({
@@ -49,11 +52,7 @@ export function RankingTicketRewardSheet({
   shareRewardsRemaining,
   hasExhaustedShareRewardsToday,
   onClaimShareTicket,
-  canClaimAdTicket,
   adTicketClaiming,
-  adTicketStatus,
-  adTicketRewardPending,
-  onClaimAdTicket,
   onClose,
 }: RankingTicketRewardSheetProps) {
   const dialogRef = useRef<HTMLElement>(null);
@@ -63,10 +62,9 @@ export function RankingTicketRewardSheet({
     0,
     SHARE_TICKET_DAILY_LIMIT - shareRewardsRemaining,
   );
-  const anyClaimInFlight = shareTicketClaiming || adTicketClaiming;
-  const adBusy = adTicketStatus === "loading" || adTicketStatus === "showing";
-  const adDisabled = anyClaimInFlight || !canClaimAdTicket || adBusy;
-  const shareDisabled = anyClaimInFlight ||
+  const shareDisabled =
+    shareTicketClaiming ||
+    adTicketClaiming ||
     (!canClaimShareTicket && !shareTicketRewardPending);
 
   useEffect(() => {
@@ -136,7 +134,7 @@ export function RankingTicketRewardSheet({
     >
       <button
         type="button"
-        aria-label="티켓 받기 닫기"
+        aria-label="다른 티켓 받기 닫기"
         onClick={onClose}
         className="absolute inset-0 cursor-default"
       />
@@ -158,97 +156,65 @@ export function RankingTicketRewardSheet({
               id="ticket-reward-sheet-title"
               className="text-xl font-black tracking-tight text-white"
             >
-              랭킹전 티켓 받기
+              다른 방법으로 티켓 받기
             </h2>
             <p
               id="ticket-reward-sheet-description"
               className="mt-1 text-xs font-semibold text-slate-400"
             >
-              원하는 방법으로 티켓 1장을 받아 바로 도전하세요.
+              공유 보상은 광고 티켓과 별도로 운영돼요.
             </p>
           </div>
           <button
             ref={closeButtonRef}
             type="button"
             onClick={onClose}
-            aria-label="티켓 받기 닫기"
+            aria-label="다른 티켓 받기 닫기"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-xl font-bold text-white transition active:scale-95"
           >
             ×
           </button>
         </div>
 
-        <div className="mt-4 space-y-2.5">
-          <motion.button
-            whileTap={adDisabled ? undefined : { scale: 0.98 }}
-            transition={spring}
-            type="button"
-            disabled={adDisabled}
-            onClick={onClaimAdTicket}
-            className="flex min-h-[4.75rem] w-full items-center gap-3 rounded-2xl border border-blue-300/25 bg-gradient-to-r from-blue-600/95 to-indigo-600/95 px-4 text-left shadow-[0_10px_24px_rgba(49,130,246,0.22)] transition disabled:opacity-50"
+        <motion.button
+          whileTap={shareDisabled ? undefined : { scale: 0.98 }}
+          transition={spring}
+          type="button"
+          disabled={shareDisabled}
+          onClick={onClaimShareTicket}
+          className="mt-4 flex min-h-[4.25rem] w-full items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.065] px-4 text-left transition disabled:opacity-45"
+        >
+          <span
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.9rem] bg-white/10 text-xl"
+            aria-hidden="true"
           >
-            <span
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-xl"
-              aria-hidden="true"
-            >
-              ▶
+            ↗
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-black text-white">
+              {shareTicketClaiming
+                ? "공유 확인 중…"
+                : shareTicketRewardPending
+                ? "공유 보상 티켓 받기"
+                : hasExhaustedShareRewardsToday
+                ? "오늘의 공유 보상 완료"
+                : "친구에게 공유하기"}
             </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-base font-black text-white">
-                {getAdActionLabel(
-                  adTicketStatus,
-                  adTicketClaiming,
-                  adTicketRewardPending,
-                )}
-              </span>
-              <span className="mt-0.5 block text-xs font-semibold text-blue-100/85">
-                시청 완료 시 1장 · 횟수 제한 없음
-              </span>
+            <span className="mt-0.5 block text-xs font-semibold text-slate-400">
+              친구 1명당 1장 · 오늘 {shareRewardsClaimed}/{SHARE_TICKET_DAILY_LIMIT}장 받음
             </span>
-            <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-xs font-black text-white">
-              🎟️ +1
-            </span>
-          </motion.button>
-
-          <motion.button
-            whileTap={shareDisabled ? undefined : { scale: 0.98 }}
-            transition={spring}
-            type="button"
-            disabled={shareDisabled}
-            onClick={onClaimShareTicket}
-            className="flex min-h-[4.75rem] w-full items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.065] px-4 text-left transition disabled:opacity-45"
+          </span>
+          <span
+            className="shrink-0 text-xl font-black text-slate-400"
+            aria-hidden="true"
           >
-            <span
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-xl"
-              aria-hidden="true"
-            >
-              ↗
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-base font-black text-white">
-                {shareTicketClaiming
-                  ? "공유 확인 중…"
-                  : shareTicketRewardPending
-                  ? "공유 보상 티켓 받기"
-                  : hasExhaustedShareRewardsToday
-                  ? "오늘의 공유 보상 완료"
-                  : "친구에게 공유하고 받기"}
-              </span>
-              <span className="mt-0.5 block text-xs font-semibold text-slate-400">
-                친구 1명당 1장 · 오늘 {shareRewardsClaimed}/{SHARE_TICKET_DAILY_LIMIT}장 받음
-              </span>
-            </span>
-            <span className="shrink-0 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-black text-slate-200">
-              🎟️ +1
-            </span>
-          </motion.button>
-        </div>
+            ›
+          </span>
+        </motion.button>
 
-        {!canClaimAdTicket && hasExhaustedShareRewardsToday && (
-          <p className="mt-3 text-center text-xs font-semibold text-slate-500">
-            광고가 준비되면 다시 이용할 수 있어요.
-          </p>
-        )}
+        <p className="mt-3 text-center text-[11px] font-semibold leading-relaxed text-slate-500">
+          공유 완료가 확인되면 티켓이 바로 지급돼요.
+        </p>
       </motion.section>
     </motion.div>
   );
@@ -266,35 +232,144 @@ export function RankingTicketRewardActions(props: RankingTicketRewardActionsProp
     canClaimAdTicket: props.canClaimAdTicket,
     shareTicketRewardPending: props.shareTicketRewardPending,
   });
+  const adBonusTicketsGrantedToday = Math.max(
+    0,
+    props.adBonusTicketsGrantedToday,
+  );
+  const maximumAdBonusTickets = Math.max(0, props.maximumAdBonusTickets);
+  const adLimitReached =
+    maximumAdBonusTickets > 0 &&
+    adBonusTicketsGrantedToday >= maximumAdBonusTickets;
+  const anyClaimInFlight =
+    props.shareTicketClaiming || props.adTicketClaiming;
+  const adBusy =
+    props.adTicketClaiming || props.adTicketStatus === "showing";
+  const directAdAvailable =
+    actions.adAvailable &&
+    (
+      props.adTicketRewardPending ||
+      props.adTicketStatus === "ready"
+    );
+  const adPreparing =
+    actions.adAvailable &&
+    !props.adTicketRewardPending &&
+    (
+      props.adTicketStatus === "idle" ||
+      props.adTicketStatus === "loading"
+    );
+  const shareAvailable = actions.shareAvailable;
+  const fallbackToShare =
+    !directAdAvailable &&
+    !adBusy &&
+    !adPreparing &&
+    shareAvailable;
+  const noAvailableReward =
+    !directAdAvailable &&
+    !adBusy &&
+    !adPreparing &&
+    !shareAvailable;
+
+  const closePicker = useCallback(() => setPickerOpen(false), []);
+  const openPicker = useCallback(() => {
+    if (!shareAvailable || anyClaimInFlight) return;
+    props.onAlternativeRewardsOpen?.();
+    setPickerOpen(true);
+  }, [
+    anyClaimInFlight,
+    props.onAlternativeRewardsOpen,
+    shareAvailable,
+  ]);
 
   useEffect(() => {
-    if (props.remainingTickets > 0) setPickerOpen(false);
-  }, [props.remainingTickets]);
+    if (props.remainingTickets > 0 || !shareAvailable) {
+      setPickerOpen(false);
+    }
+  }, [props.remainingTickets, shareAvailable]);
 
   if (!actions.visible) return null;
 
+  const primaryLabel = fallbackToShare
+    ? "다른 방법으로 티켓 받기"
+    : noAvailableReward
+    ? adLimitReached
+      ? "오늘 받을 수 있는 티켓을 모두 받았어요"
+      : "지금은 티켓을 받을 수 없어요"
+    : getDirectAdLabel({
+      claiming: props.adTicketClaiming,
+      rewardPending: props.adTicketRewardPending,
+      status: props.adTicketStatus,
+    });
+  const primaryDisabled =
+    anyClaimInFlight ||
+    adPreparing ||
+    noAvailableReward;
+  const adMeta = props.adTicketClaiming
+    ? "티켓 지급 여부를 확인하고 있어요"
+    : props.adTicketStatus === "showing"
+    ? "시청이 끝날 때까지 잠시 기다려 주세요"
+    : props.adTicketRewardPending
+    ? "완료한 광고의 티켓 지급을 다시 확인할 수 있어요"
+    : adLimitReached
+    ? `오늘 광고 보상 ${adBonusTicketsGrantedToday}/${maximumAdBonusTickets}장 · 내일 다시 가능`
+    : props.adTicketStatus === "disabled" ||
+        props.adTicketStatus === "unavailable"
+    ? "지금은 광고를 이용할 수 없어요"
+    : adPreparing
+    ? "광고를 준비하고 있어요"
+    : maximumAdBonusTickets > 0
+    ? `시청 완료 시 티켓 1장 · 오늘 ${adBonusTicketsGrantedToday}/${maximumAdBonusTickets}장`
+    : "시청 완료 시 티켓 1장";
+
   return (
-    <>
+    <div className="grid w-full gap-1.5">
+      {fallbackToShare && (
+        <p className="px-2 text-center text-xs font-semibold leading-relaxed text-slate-300">
+          광고 대신 공유 보상으로 티켓을 받을 수 있어요.
+        </p>
+      )}
       <motion.button
-        whileTap={{ scale: 0.96 }}
+        whileTap={primaryDisabled ? undefined : { scale: 0.96 }}
         transition={spring}
         type="button"
-        disabled={props.shareTicketClaiming || props.adTicketClaiming}
-        onClick={() => setPickerOpen(true)}
-        aria-haspopup="dialog"
-        aria-expanded={pickerOpen}
-        className="clay-button-blue flex min-h-11 cursor-pointer items-center justify-center gap-2 disabled:pointer-events-none disabled:opacity-60"
+        disabled={primaryDisabled}
+        onClick={fallbackToShare ? openPicker : props.onClaimAdTicket}
+        aria-busy={adBusy || props.adTicketClaiming}
+        aria-haspopup={fallbackToShare ? "dialog" : undefined}
+        aria-expanded={fallbackToShare ? pickerOpen : undefined}
+        className="clay-button-blue flex min-h-14 cursor-pointer items-center justify-center gap-2 px-4 disabled:pointer-events-none disabled:cursor-wait disabled:opacity-60"
       >
-        <span aria-hidden="true">🎟️</span>
-        <span>티켓 받기</span>
+        <span aria-hidden="true">
+          {fallbackToShare || noAvailableReward ? "🎟️" : "▶"}
+        </span>
+        <span>{primaryLabel}</span>
       </motion.button>
+      <p
+        className="min-h-[1.2rem] px-2 text-center text-xs font-semibold leading-relaxed text-slate-400"
+        role="status"
+        aria-live="polite"
+      >
+        {adMeta}
+      </p>
 
-      {pickerOpen && (
+      {shareAvailable && !fallbackToShare && (
+        <button
+          type="button"
+          disabled={anyClaimInFlight}
+          onClick={openPicker}
+          aria-haspopup="dialog"
+          aria-expanded={pickerOpen}
+          className="min-h-11 rounded-2xl px-4 text-sm font-bold text-slate-400 transition hover:bg-white/5 hover:text-white active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
+        >
+          다른 방법으로 티켓 받기
+        </button>
+      )}
+
+      {pickerOpen && shareAvailable && (
         <RankingTicketRewardSheet
           {...props}
-          onClose={() => setPickerOpen(false)}
+          onClose={closePicker}
         />
       )}
-    </>
+    </div>
   );
 }

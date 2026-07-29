@@ -973,6 +973,7 @@ public sealed class WebSocketSessionEndpoint(
                             ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
                             ShareRewardEnabled = contactsViralRewardOptions.Value.Enabled,
                             AdBonusTicketsGrantedToday = ticketState.AdBonusTicketsGrantedToday,
+                            MaximumAdBonusTickets = ticketOptions.Value.MaximumAdBonusTickets,
                             AdRewardEnabled = adRewardOptions.Value.IsEnabled,
                             AdRewardAdGroupId = adRewardOptions.Value.IsEnabled
                                 ? adRewardOptions.Value.AdGroupId
@@ -1196,6 +1197,7 @@ public sealed class WebSocketSessionEndpoint(
                         ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
                         ShareRewardEnabled = contactsViralRewardOptions.Value.Enabled,
                         AdBonusTicketsGrantedToday = ticketState.AdBonusTicketsGrantedToday,
+                        MaximumAdBonusTickets = ticketOptions.Value.MaximumAdBonusTickets,
                         AdRewardEnabled = adRewardOptions.Value.IsEnabled,
                         AdRewardAdGroupId = adRewardOptions.Value.IsEnabled
                             ? adRewardOptions.Value.AdGroupId

@@ -3,9 +3,9 @@ using Timing.Server.Tickets;
 namespace Timing.Server.Tests;
 
 public sealed class FakePlayTicketRepository(
-    int dailyBaseTickets = 5,
+    int dailyBaseTickets = 3,
     int maximumShareBonusTickets = 5,
-    int maximumAdBonusTickets = 0)
+    int maximumAdBonusTickets = 2)
     : IPlayTicketRepository
 {
     private readonly object _lock = new();

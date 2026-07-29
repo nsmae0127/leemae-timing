@@ -107,6 +107,24 @@ public sealed class ProtocolSerializationTests
     }
 
     [Fact]
+    public void PlayerStateSerializesServerOwnedAdTicketLimitInCamelCase()
+    {
+        var payload = new PlayerStatePayload
+        {
+            DailyBaseTickets = 3,
+            MaximumAdBonusTickets = 2,
+        };
+
+        var json = JsonSerializer.Serialize(payload, JsonOptions);
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        Assert.Equal(3, root.GetProperty("dailyBaseTickets").GetInt32());
+        Assert.Equal(2, root.GetProperty("maximumAdBonusTickets").GetInt32());
+        Assert.False(root.TryGetProperty("MaximumAdBonusTickets", out _));
+    }
+
+    [Fact]
     public void ContactsViralClaimSerializesWithAnIdempotencyReceipt()
     {
         var payload = new ClaimShareRewardPayload

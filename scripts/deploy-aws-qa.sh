@@ -368,7 +368,13 @@ done
 if ! printf '%s' "$candidate_body" | grep -q '"status":"ready"' ||
    ! printf '%s' "$candidate_body" | grep -q '"dependency":"redis"' ||
    ! printf '%s' "$candidate_body" | grep -Eq \
-     '"adRewardEnabled"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]'; then
+     '"adRewardEnabled"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]' ||
+   ! printf '%s' "$candidate_body" | grep -Eq \
+     '"dailyBaseTickets"[[:space:]]*:[[:space:]]*3[[:space:]]*[,}]' ||
+   ! printf '%s' "$candidate_body" | grep -Eq \
+     '"maximumAdBonusTickets"[[:space:]]*:[[:space:]]*2[[:space:]]*[,}]' ||
+   ! printf '%s' "$candidate_body" | grep -Eq \
+     '"maximumConnectionsPerUser"[[:space:]]*:[[:space:]]*1[[:space:]]*[,}]'; then
   journalctl -u timing-server-candidate.service --no-pager -n 100 -p warning || true
   exit 1
 fi
@@ -467,7 +473,13 @@ done
 if ! printf '%s' "$ready_body" | grep -q '"status":"ready"' ||
    ! printf '%s' "$ready_body" | grep -q '"dependency":"redis+postgres"' ||
    ! printf '%s' "$ready_body" | grep -Eq \
-     '"adRewardEnabled"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]'; then
+     '"adRewardEnabled"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]' ||
+   ! printf '%s' "$ready_body" | grep -Eq \
+     '"dailyBaseTickets"[[:space:]]*:[[:space:]]*3[[:space:]]*[,}]' ||
+   ! printf '%s' "$ready_body" | grep -Eq \
+     '"maximumAdBonusTickets"[[:space:]]*:[[:space:]]*2[[:space:]]*[,}]' ||
+   ! printf '%s' "$ready_body" | grep -Eq \
+     '"maximumConnectionsPerUser"[[:space:]]*:[[:space:]]*1[[:space:]]*[,}]'; then
   rollback
   exit 1
 fi
@@ -505,8 +517,14 @@ REMOTE
 public_body="$(curl -fsS --max-time 10 "$public_ready_url" 2>/dev/null || true)"
 if ! printf '%s' "$public_body" | grep -q "\"releaseId\":\"$release_id\"" ||
    ! printf '%s' "$public_body" | grep -Eq \
-     '"adRewardEnabled"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]'; then
-  echo "Public readiness did not report the new release; rolling back." >&2
+     '"adRewardEnabled"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]' ||
+   ! printf '%s' "$public_body" | grep -Eq \
+     '"dailyBaseTickets"[[:space:]]*:[[:space:]]*3[[:space:]]*[,}]' ||
+   ! printf '%s' "$public_body" | grep -Eq \
+     '"maximumAdBonusTickets"[[:space:]]*:[[:space:]]*2[[:space:]]*[,}]' ||
+   ! printf '%s' "$public_body" | grep -Eq \
+     '"maximumConnectionsPerUser"[[:space:]]*:[[:space:]]*1[[:space:]]*[,}]'; then
+  echo "Public readiness did not report the new release and 3+2 admission policy; rolling back." >&2
   rollback_public_release
   exit 1
 fi

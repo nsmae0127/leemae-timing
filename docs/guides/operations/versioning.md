@@ -182,7 +182,7 @@ status card after bootstrap. Its compiled bundle contains only the QA WebSocket
 endpoint and test promotion code. The Apps in Toss QA artifact uses the test
 promotion profile and is not a production artifact.
 
-## Production review candidate
+## Stale production review artifact (do not submit)
 
 - Candidate version: `1.2.0`
 - Source QA: `1.2.0-qa.2`
@@ -201,7 +201,14 @@ promotion profile and is not a production artifact.
   `97bf4b1df583f9f190ed63269d0691836a6feabc4cf270346b1e53d6fecc4a33`
 - Production artifact size: 4,340,510 bytes (22 entries)
 - Generated: 2026-07-28 14:43:52 KST
-- Apps in Toss release status: ready for review submission
+- Apps in Toss release status: superseded locally before submission
+
+This artifact and its prepared server predate the 3+2 ticket policy and direct
+rewarded-ad CTA now present in the working source. They must not be submitted,
+released, or activated. Build and verify a replacement client candidate first;
+keep the production server on the existing five-base/unlimited-ad policy during
+the client rollout, then prepare a matching 3+2 server for the later Korean
+day-boundary cutover described in `server-setup.md`.
 
 This candidate promotes the timing path verified as `1.1.7-qa.1` together with
 World 4 `시간의 균열`, stages 131 through 140, four persistent titles, a
@@ -218,9 +225,12 @@ intended new-title flags. Client tests (204), server tests (240), contract tests
 (7), production build, QA deployment, artifact inspection, and isolated
 production-candidate smoke passed. The new server is installed only as an
 inactive staged candidate; the active production server and live traffic are
-unchanged. After Apps in Toss approval, cut over the prepared server during the
-00:00-00:14 KST window, verify public readiness, and then press the app release
-button.
+unchanged. These historical checks do not make either stale artifact
+releasable. After Apps in Toss approval, release a newly built compatible
+client while the old server policy remains active, wait at least one full KST
+day, then prepare its matching server. Activate that server through the
+23:59:00-23:59:15 KST maintenance gate, keep production closed until the
+captured day changes, and verify public readiness before reopening.
 
 ### Superseded production candidate (`1.1.7`)
 

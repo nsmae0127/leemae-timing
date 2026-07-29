@@ -26,7 +26,10 @@ dotnet run --project src/server/Timing.Server
 The default HTTP address printed by ASP.NET Core exposes:
 
 - `GET /health/live`: process liveness
-- `GET /health/ready`: Redis/Postgres connectivity and, in Toss Login mode, the loaded mTLS certificate validity
+- `GET /health/ready`: Redis/Postgres connectivity, loaded mTLS certificate
+  validity in Toss Login mode, and the effective ticket/admission policy
+  (`dailyBaseTickets`, `maximumAdBonusTickets`,
+  `maximumConnectionsPerUser`)
 - `GET /ws`: WebSocket upgrade endpoint
 
 The server can start without Redis. In that state `/health/live` returns `200` and `/health/ready` returns `503`.
@@ -38,7 +41,13 @@ Redis stores leaderboard state under the configured `Leaderboard:KeyPrefix`:
 
 Score submission and personal-best replacement run in one Lua script. A player's worse or equal later result does not replace their best result.
 
-Daily tickets use separate keys under `PlayTickets:KeyPrefix`. Consumption, share-reward limits, star milestone rewards, and receipt idempotency also run in Lua scripts. Ticket keys expire after two days; completed weekly leaderboard keys expire after 21 days.
+Daily tickets use separate keys under `PlayTickets:KeyPrefix`. The current
+policy is pinned by `PlayTickets:DailyBaseTickets=3`,
+`PlayTickets:MaximumShareBonusTickets=5`, and
+`PlayTickets:MaximumAdBonusTickets=2`. Consumption, independent share/ad reward
+limits, star milestone rewards, and receipt idempotency also run in Lua scripts.
+Ticket keys expire after two days; completed weekly leaderboard keys expire
+after 21 days.
 
 For production, enable Redis authentication, TLS where supported, and AOF persistence. `alltime_points` is intentionally persisted without Redis expiry. Daily ranking point awards can be written to Postgres through `Storage__PointLedgerMode=Postgres` so weekly/monthly/all-time point totals can be rebuilt or audited later.
 
@@ -163,10 +172,10 @@ Leaderboard title reads issue independent per-user `GET` operations because a cr
 ## Daily ranked tickets and point seasons
 
 - The business timezone is `Asia/Seoul`.
-- Five base ranked tickets are available per Korean calendar day.
+- Three base ranked tickets are available per Korean calendar day.
 - Daily mode consumes one ticket atomically before a round starts. Story mode does not consume a ticket.
 - The next start request is rejected with `noTicketsRemaining` only when no base or bonus ticket remains.
-- Share, rewarded-ad, and story-star milestone bonuses grant ranked tickets. Every consumed daily ticket starts with `isRankedAttempt: true` and can update the daily leaderboard. Share rewards grant one ticket per verified recipient up to five tickets per Korean day; rewarded ads have an independent one-ticket Korean-day cap. A 40-stage catalog grants milestones at 10, 20, ... 120 server-recorded stars, each only once.
+- Share, rewarded-ad, and story-star milestone bonuses grant ranked tickets. Every consumed daily ticket starts with `isRankedAttempt: true` and can update the daily leaderboard. Share rewards grant one ticket per verified recipient up to five tickets per Korean day. Each verified rewarded ad grants `+1` only while the player has zero remaining tickets, up to an independent maximum of two ad tickets per Korean day. A 40-stage catalog grants milestones at 10, 20, ... 120 server-recorded stars, each only once.
 - Story stages are unlocked sequentially from server-owned progress. Redis stores each stage's maximum stars and minimum score, and repeated clears cannot inflate unique-stage achievements.
 - Bootstrap returns both the current `dailyChallenge` and a read-only `nextDailyChallenge`. Both are deterministically generated from Korean calendar dates, so the preview shown before midnight is identical to the challenge activated after midnight.
 - Weekly seasons begin every Monday at 00:00 Korean time.
@@ -230,15 +239,70 @@ The registered server constants are amount `1` and unit `랭킹전 티켓`. A cl
 is valid only after `userEarnedReward`, for an authenticated user, the current
 server Korean day, the exact configured group/amount/unit, and a matching
 `ait-rewarded-ad:<claimId>` compatibility token. Redis requires zero remaining
-tickets and atomically enforces one ad ticket per user/day, with keys separate
-from the share reward.
+tickets, grants exactly one ranked ticket, and atomically enforces
+`PlayTickets:MaximumAdBonusTickets=2` per user/day, with keys separate from the
+independent five-ticket share reward. `playerState.maximumAdBonusTickets`
+exposes the same server-owned maximum so the client can render progress and
+stop offering a third ad.
 
 Apps in Toss currently supplies no signed ad receipt or server callback.
 Accordingly, the claim token prevents duplicate retries but cannot prove that
 an unmodified client watched the ad. The accepted defense is deliberately
-limited to one low-value, non-transferable ranked ticket per authenticated
+limited to two low-value, non-transferable ranked tickets per authenticated
 account/day. Do not raise this limit without a Toss-signed verification
 mechanism.
+
+### 3+2 policy production cutover
+
+`maximumAdBonusTickets` is additive, so older clients continue to parse
+`playerState`, but they do not use the field to hide a third ad. Activating the
+two-ticket server limit before the compatible client is broadly loaded can
+therefore let an older live session finish a third ad whose claim the server
+must reject.
+
+Never activate this policy server-first. Release the compatible client while
+production still has `PlayTickets__DailyBaseTickets=5` and
+`PlayTickets__MaximumAdBonusTickets=0`, wait at least one full Korean day so
+ordinary WebView sessions reload the client, and only then activate
+`DailyBaseTickets=3`, `MaximumAdBonusTickets=2`, and
+`WebSocket:MaximumConnectionsPerUser=1` at a Korean day boundary.
+Verify the released client bundle before cutover and monitor
+`adBonusLimitReached`, `reward_earned`, and `server_granted` immediately after
+it. If old-client traffic is still material, keep the old server policy; do not
+make users watch an unrewarded ad.
+
+Production persists those three values in the root-owned
+`/etc/timing/prod-ticket-policy.env`, which `timing-server-prod.service` loads
+after the release environment. On first activation, invoke the update helper
+so its reviewed HTTP `503` maintenance gate begins from `23:59:00` through
+`23:59:15` Asia/Seoul. It stops the old backend and atomically creates the
+policy on the captured old day, keeps production gated until the KST day
+changes, and only then starts the new binary. There is no midday bypass.
+
+The rollback watchdog starts before Caddy changes, but its delay includes both
+the remaining seconds to midnight and the full rollback timeout. Cutover,
+finalize, and rollback share one kernel mutation lock; the separately tokened
+watchdog retries until it can exclusively take over. The helper proves the
+maintenance response through both loopback resolution and the production HTTPS
+URL before stopping the backend. Finalize writes the durable active-release
+marker before timer disarm, so a crash in that interval can still roll back.
+A successful non-watchdog rollback cancels and proves inactive both the timer
+and any watchdog service queued for restart before removing transition
+markers; a successful watchdog exits zero after cleanup.
+
+A committed policy is deliberately retained during binary rollback. Before
+commit, the old binary and old policy can be restored only on the captured old
+day; after the boundary the helper stays fail-closed on `503` with the backend
+stopped. Do not remove the policy file, maintenance route, watchdog, mutation
+lock, or transition markers manually to roll back application code.
+
+The one-connection rule blocks only simultaneously authenticated sockets in
+the current server process; its admission counter is not shared between
+replicas. It is not an in-flight ad-opportunity reservation. If the socket
+disconnects while the native ad is showing, another session can take over and
+race the claim. Close that handoff with a Redis-backed per-user pre-show
+reservation that survives socket loss, and distribute admission before
+horizontal scaling.
 
 ## Authentication
 

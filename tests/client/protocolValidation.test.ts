@@ -129,6 +129,7 @@ describe("server message runtime validation", () => {
     });
     Object.assign(payload.playerState, {
       adBonusTicketsGrantedToday: 0,
+      maximumAdBonusTickets: 2,
       adRewardEnabled: true,
       adRewardAdGroupId: "ait-ad-test-rewarded-id",
     });
@@ -141,6 +142,7 @@ describe("server message runtime validation", () => {
     })?.type).toBe("bootstrap");
 
     delete payload.playerState.adBonusTicketsGrantedToday;
+    delete payload.playerState.maximumAdBonusTickets;
     delete payload.playerState.adRewardEnabled;
     delete payload.playerState.adRewardAdGroupId;
     expect(parseServerMessageEnvelope({
@@ -154,6 +156,8 @@ describe("server message runtime validation", () => {
   it.each([
     { adBonusTicketsGrantedToday: -1 },
     { adBonusTicketsGrantedToday: "0" },
+    { maximumAdBonusTickets: -1 },
+    { maximumAdBonusTickets: "2" },
     { adRewardEnabled: "true" },
     { adRewardAdGroupId: "" },
     { adRewardAdGroupId: "invalid ad group" },
@@ -167,6 +171,7 @@ describe("server message runtime validation", () => {
     });
     Object.assign(payload.playerState, {
       adBonusTicketsGrantedToday: 0,
+      maximumAdBonusTickets: 2,
       adRewardEnabled: true,
       adRewardAdGroupId: "ait-ad-test-rewarded-id",
       ...invalidState,

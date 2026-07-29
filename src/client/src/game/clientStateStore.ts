@@ -46,7 +46,7 @@ export function readPoints() {
 }
 
 export function readFallbackTickets() {
-  return readNumber(keys.tickets) ?? 5;
+  return readNumber(keys.tickets) ?? 3;
 }
 
 export function writeFallbackTickets(tickets: number) {

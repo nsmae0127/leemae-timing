@@ -252,8 +252,11 @@ verify_public_release() {
   ready_body="$(curl --fail --silent --show-error --max-time 10 "$prod_ready_url")" || return 1
   if ! printf '%s' "$ready_body" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"' ||
      ! printf '%s' "$ready_body" | grep -Fq "\"releaseId\":\"$expected_release_id\"" ||
-     ! printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"'; then
-    echo "Public readiness did not identify the expected mTLS release." >&2
+     ! printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"' ||
+     ! printf '%s' "$ready_body" | grep -Eq '"dailyBaseTickets"[[:space:]]*:[[:space:]]*3[[:space:]]*[,}]' ||
+     ! printf '%s' "$ready_body" | grep -Eq '"maximumAdBonusTickets"[[:space:]]*:[[:space:]]*2[[:space:]]*[,}]' ||
+     ! printf '%s' "$ready_body" | grep -Eq '"maximumConnectionsPerUser"[[:space:]]*:[[:space:]]*1[[:space:]]*[,}]'; then
+    echo "Public readiness did not identify the expected mTLS release and 3+2 admission policy." >&2
     return 1
   fi
 
@@ -564,7 +567,10 @@ for _ in $(seq 1 120); do
 done
 if ! printf '%s' "$ready_body" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"' ||
    ! printf '%s' "$ready_body" | grep -Fq "\"releaseId\":\"$RELEASE_ID\"" ||
-   ! printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"'; then
+   ! printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"' ||
+   ! printf '%s' "$ready_body" | grep -Eq '"dailyBaseTickets"[[:space:]]*:[[:space:]]*3[[:space:]]*[,}]' ||
+   ! printf '%s' "$ready_body" | grep -Eq '"maximumAdBonusTickets"[[:space:]]*:[[:space:]]*2[[:space:]]*[,}]' ||
+   ! printf '%s' "$ready_body" | grep -Eq '"maximumConnectionsPerUser"[[:space:]]*:[[:space:]]*1[[:space:]]*[,}]'; then
   echo "The staged production release did not pass loopback readiness." >&2
   exit 1
 fi
@@ -650,7 +656,10 @@ for _ in $(seq 1 120); do
 done
 if ! printf '%s' "$ready_body" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"' ||
    ! printf '%s' "$ready_body" | grep -Fq "\"releaseId\":\"$RELEASE_ID\"" ||
-   ! printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"'; then
+   ! printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"' ||
+   ! printf '%s' "$ready_body" | grep -Eq '"dailyBaseTickets"[[:space:]]*:[[:space:]]*3[[:space:]]*[,}]' ||
+   ! printf '%s' "$ready_body" | grep -Eq '"maximumAdBonusTickets"[[:space:]]*:[[:space:]]*2[[:space:]]*[,}]' ||
+   ! printf '%s' "$ready_body" | grep -Eq '"maximumConnectionsPerUser"[[:space:]]*:[[:space:]]*1[[:space:]]*[,}]'; then
   echo "Production failed loopback readiness before Caddy cutover." >&2
   exit 1
 fi
@@ -738,7 +747,10 @@ fi
 ready_body="$(curl -fsS --max-time 3 http://127.0.0.1:5091/health/ready)"
 if ! printf '%s' "$ready_body" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"' ||
    ! printf '%s' "$ready_body" | grep -Fq "\"releaseId\":\"$RELEASE_ID\"" ||
-   ! printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"'; then
+   ! printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"' ||
+   ! printf '%s' "$ready_body" | grep -Eq '"dailyBaseTickets"[[:space:]]*:[[:space:]]*3[[:space:]]*[,}]' ||
+   ! printf '%s' "$ready_body" | grep -Eq '"maximumAdBonusTickets"[[:space:]]*:[[:space:]]*2[[:space:]]*[,}]' ||
+   ! printf '%s' "$ready_body" | grep -Eq '"maximumConnectionsPerUser"[[:space:]]*:[[:space:]]*1[[:space:]]*[,}]'; then
   echo "Production readiness changed before finalization." >&2
   exit 1
 fi

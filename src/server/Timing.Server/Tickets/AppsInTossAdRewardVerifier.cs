@@ -35,7 +35,7 @@ public sealed partial class AppsInTossAdRewardVerifier(
         }
 
         // Apps in Toss currently provides a client event, not a signed receipt or server
-        // callback. The authenticated account, fixed low-value reward, atomic one-per-day
+        // callback. The authenticated account, fixed low-value reward, atomic daily
         // limit, and idempotent claim ID bound the accepted client-trust risk.
         var operationId = $"ait-rewarded-ad:{configured.AdGroupId}:{claim.ClaimId}";
         return ValueTask.FromResult(new AdRewardVerification(true, operationId));

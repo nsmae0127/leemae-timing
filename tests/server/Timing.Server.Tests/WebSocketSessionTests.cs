@@ -528,7 +528,7 @@ public sealed class WebSocketSessionTests
             Payload = new StartRoundPayload { GameMode = "daily" },
         });
         var started = await ReceiveAsync<RoundStartedPayload>(socket);
-        Assert.Equal(4, started.Payload?.RemainingTickets);
+        Assert.Equal(2, started.Payload?.RemainingTickets);
         Assert.Equal("daily", started.Payload?.GameMode);
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
@@ -587,13 +587,14 @@ public sealed class WebSocketSessionTests
 
         Assert.Equal(MessageTypes.Bootstrap, bootstrap.Type);
         Assert.Equal("bootstrap-1", bootstrap.RequestId);
-        Assert.Equal(5, bootstrap.Payload?.PlayerState.RemainingTickets);
+        Assert.Equal(3, bootstrap.Payload?.PlayerState.RemainingTickets);
         Assert.Empty(bootstrap.Payload!.Leaderboard.Entries);
         Assert.Empty(bootstrap.Payload.AchievementProfile.UnlockedAchievements);
         Assert.Equal(101, bootstrap.Payload.StageProgress.HighestUnlockedStageId);
         Assert.Equal(0, bootstrap.Payload.StageProgress.TotalStars);
         Assert.Empty(bootstrap.Payload.StageProgress.Stages);
-        Assert.Equal(5, bootstrap.Payload.PlayerState.RankedAttemptsRemaining);
+        Assert.Equal(3, bootstrap.Payload.PlayerState.RankedAttemptsRemaining);
+        Assert.Equal(2, bootstrap.Payload.PlayerState.MaximumAdBonusTickets);
         Assert.False(string.IsNullOrWhiteSpace(bootstrap.Payload.PlayerState.DisplayName));
         AssertDailyChallengeShape(bootstrap.Payload.DailyChallenge);
         AssertDailyChallengeShape(bootstrap.Payload.NextDailyChallenge);
@@ -689,7 +690,7 @@ public sealed class WebSocketSessionTests
         Assert.Equal(challenge.BlindStartMs, started.Payload?.BlindStartMs);
         Assert.Equal(challenge.GimmickType, started.Payload?.GimmickType);
         Assert.Equal(challenge.GimmickStartMs, started.Payload?.GimmickStartMs);
-        Assert.Equal(4, started.Payload?.RemainingTickets);
+        Assert.Equal(2, started.Payload?.RemainingTickets);
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
     }
@@ -831,14 +832,14 @@ public sealed class WebSocketSessionTests
         _ = await ReceiveAsync<HelloPayload>(socket);
         await AuthenticateAsync(socket, "dev:story-reward-player", "auth-1");
 
-        var stage101 = await PlayStoryRoundAsync(socket, clock, 101, 5_000, 5, "stage-101");
-        var stage102 = await PlayStoryRoundAsync(socket, clock, 102, 8_000, 5, "stage-102");
-        var stage103 = await PlayStoryRoundAsync(socket, clock, 103, 10_000, 5, "stage-103");
-        var stage104 = await PlayStoryRoundAsync(socket, clock, 104, 3_000, 5, "stage-104");
-        var duplicateStage104 = await PlayStoryRoundAsync(socket, clock, 104, 3_000, 6, "stage-104-duplicate");
-        var stage105 = await PlayStoryRoundAsync(socket, clock, 105, 7_000, 6, "stage-105");
-        var stage106 = await PlayStoryRoundAsync(socket, clock, 106, 2_000, 6, "stage-106");
-        var stage107 = await PlayStoryRoundAsync(socket, clock, 107, 9_000, 6, "stage-107");
+        var stage101 = await PlayStoryRoundAsync(socket, clock, 101, 5_000, 3, "stage-101");
+        var stage102 = await PlayStoryRoundAsync(socket, clock, 102, 8_000, 3, "stage-102");
+        var stage103 = await PlayStoryRoundAsync(socket, clock, 103, 10_000, 3, "stage-103");
+        var stage104 = await PlayStoryRoundAsync(socket, clock, 104, 3_000, 3, "stage-104");
+        var duplicateStage104 = await PlayStoryRoundAsync(socket, clock, 104, 3_000, 4, "stage-104-duplicate");
+        var stage105 = await PlayStoryRoundAsync(socket, clock, 105, 7_000, 4, "stage-105");
+        var stage106 = await PlayStoryRoundAsync(socket, clock, 106, 2_000, 4, "stage-106");
+        var stage107 = await PlayStoryRoundAsync(socket, clock, 107, 9_000, 4, "stage-107");
 
         Assert.Equal(0, stage101.ScoreMs);
         Assert.Equal(3, stage101.StageStars);
@@ -846,39 +847,39 @@ public sealed class WebSocketSessionTests
         Assert.Equal(3, stage101.StageProgress?.TotalStars);
         Assert.Equal(102, stage101.StageProgress?.HighestUnlockedStageId);
         Assert.False(stage101.StarMilestoneTicketGranted);
-        Assert.Equal(5, stage101.RemainingTickets);
+        Assert.Equal(3, stage101.RemainingTickets);
         Assert.False(stage101.LeaderboardRecorded);
 
         Assert.Equal(0, stage102.ScoreMs);
         Assert.False(stage102.StarMilestoneTicketGranted);
-        Assert.Equal(5, stage102.RemainingTickets);
+        Assert.Equal(3, stage102.RemainingTickets);
 
         Assert.Equal(0, stage103.ScoreMs);
         Assert.False(stage103.StarMilestoneTicketGranted);
-        Assert.Equal(5, stage103.RemainingTickets);
+        Assert.Equal(3, stage103.RemainingTickets);
 
         Assert.Equal(0, stage104.ScoreMs);
         Assert.True(stage104.StarMilestoneTicketGranted);
         Assert.Equal(10, stage104.StarMilestoneThreshold);
-        Assert.Equal(6, stage104.RemainingTickets);
+        Assert.Equal(4, stage104.RemainingTickets);
         Assert.False(stage104.LeaderboardRecorded);
 
         Assert.Equal(0, duplicateStage104.ScoreMs);
         Assert.False(duplicateStage104.StarMilestoneTicketGranted);
-        Assert.Equal(6, duplicateStage104.RemainingTickets);
+        Assert.Equal(4, duplicateStage104.RemainingTickets);
 
         Assert.Equal(0, stage105.ScoreMs);
         Assert.False(stage105.StarMilestoneTicketGranted);
-        Assert.Equal(6, stage105.RemainingTickets);
+        Assert.Equal(4, stage105.RemainingTickets);
 
         Assert.Equal(0, stage106.ScoreMs);
         Assert.False(stage106.StarMilestoneTicketGranted);
-        Assert.Equal(6, stage106.RemainingTickets);
+        Assert.Equal(4, stage106.RemainingTickets);
 
         Assert.Equal(0, stage107.ScoreMs);
         Assert.True(stage107.StarMilestoneTicketGranted);
         Assert.Equal(20, stage107.StarMilestoneThreshold);
-        Assert.Equal(7, stage107.RemainingTickets);
+        Assert.Equal(5, stage107.RemainingTickets);
 
         await SendAsync(socket, new ProtocolEnvelope<GetPlayerStatePayload>
         {
@@ -888,8 +889,8 @@ public sealed class WebSocketSessionTests
             Payload = new GetPlayerStatePayload(),
         });
         var playerState = await ReceiveAsync<PlayerStatePayload>(socket);
-        Assert.Equal(7, playerState.Payload?.RemainingTickets);
-        Assert.Equal(7, playerState.Payload?.RankedAttemptsRemaining);
+        Assert.Equal(5, playerState.Payload?.RemainingTickets);
+        Assert.Equal(5, playerState.Payload?.RankedAttemptsRemaining);
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
     }
@@ -918,7 +919,7 @@ public sealed class WebSocketSessionTests
             clock,
             101,
             5_000,
-            5,
+            3,
             "first-clear");
         Assert.Equal(3, firstResult.StageStars);
         Assert.Equal(102, firstResult.StageProgress?.HighestUnlockedStageId);
@@ -985,7 +986,7 @@ public sealed class WebSocketSessionTests
         Assert.Equal(MessageTypes.RoundStarted, started.Type);
         Assert.InRange(started.Payload!.TargetDurationMs, 3_000, 10_000);
         Assert.Equal(1_710_000_000_000, started.Payload?.StartedAtUnixMs);
-        Assert.Equal(4, started.Payload?.RemainingTickets);
+        Assert.Equal(2, started.Payload?.RemainingTickets);
         Assert.False(string.IsNullOrWhiteSpace(started.Payload?.SeasonId));
 
         clock.Advance(TimeSpan.FromMilliseconds(started.Payload.TargetDurationMs - 3.25));
@@ -1040,8 +1041,9 @@ public sealed class WebSocketSessionTests
         });
 
         var playerState = await ReceiveAsync<PlayerStatePayload>(socket);
-        Assert.Equal(4, playerState.Payload?.RemainingTickets);
-        Assert.Equal(5, playerState.Payload?.DailyBaseTickets);
+        Assert.Equal(2, playerState.Payload?.RemainingTickets);
+        Assert.Equal(3, playerState.Payload?.DailyBaseTickets);
+        Assert.Equal(2, playerState.Payload?.MaximumAdBonusTickets);
         Assert.Equal(3, playerState.Payload?.PersonalBestScoreMs);
         Assert.Equal(1, playerState.Payload?.LeaderboardRank);
         Assert.Equal(TimingTiers.TimeMaster, playerState.Payload?.Tier);
@@ -1260,7 +1262,7 @@ public sealed class WebSocketSessionTests
     }
 
     [Fact]
-    public async Task FiveBaseTicketsThenBatchedShareRewardsAllowFiveAdditionalRounds()
+    public async Task ThreeBaseTicketsThenBatchedShareRewardsAllowFiveAdditionalRounds()
     {
         var analytics = new FakeGameAnalyticsRecorder();
         await using var factory = new TestApplicationFactory(
@@ -1269,7 +1271,7 @@ public sealed class WebSocketSessionTests
         _ = await ReceiveAsync<HelloPayload>(socket);
         await AuthenticateAsync(socket, "dev:ticket-player", "auth-1");
 
-        for (var index = 0; index < 5; index++)
+        for (var index = 0; index < 3; index++)
         {
             await PlayImmediateRoundAsync(socket, index);
         }
@@ -1395,7 +1397,7 @@ public sealed class WebSocketSessionTests
         _ = await ReceiveAsync<HelloPayload>(socket);
         await AuthenticateAsync(socket, "dev:contacts-player", "auth-1");
 
-        for (var index = 0; index < 5; index++)
+        for (var index = 0; index < 3; index++)
         {
             _ = await PlayImmediateRoundAsync(socket, index);
         }
@@ -1426,11 +1428,12 @@ public sealed class WebSocketSessionTests
     }
 
     [Fact]
-    public async Task RewardedAdClaimCanRepeatAfterEachGrantedTicketIsConsumed()
+    public async Task RewardedAdClaimGrantsTwoAdditionalRankedAttemptsThenStops()
     {
         const string dayId = "20260719";
         const string firstClaimId = "0123456789abcdef0123456789abcdef";
         const string secondClaimId = "fedcba9876543210fedcba9876543210";
+        const string thirdClaimId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         var clock = new ManualTimeProvider(
             new DateTimeOffset(2026, 7, 19, 6, 0, 0, TimeSpan.Zero));
         var analytics = new FakeGameAnalyticsRecorder();
@@ -1453,8 +1456,9 @@ public sealed class WebSocketSessionTests
         Assert.True(playerState.Payload?.AdRewardEnabled);
         Assert.Equal(AdRewardOptions.TestAdGroupId, playerState.Payload?.AdRewardAdGroupId);
         Assert.Equal(0, playerState.Payload?.AdBonusTicketsGrantedToday);
+        Assert.Equal(2, playerState.Payload?.MaximumAdBonusTickets);
 
-        for (var index = 0; index < 5; index++)
+        for (var index = 0; index < 3; index++)
         {
             _ = await PlayImmediateRoundAsync(socket, index);
         }
@@ -1497,8 +1501,22 @@ public sealed class WebSocketSessionTests
         var secondReward = await ReceiveAsync<AdRewardGrantedPayload>(socket);
         Assert.Equal(1, secondReward.Payload?.RemainingTickets);
         Assert.Equal(2, secondReward.Payload?.AdBonusTicketsGrantedToday);
+        var secondBonusRound = await PlayImmediateRoundAsync(socket, 7);
+        Assert.Equal(0, secondBonusRound.Started.RemainingTickets);
+        Assert.True(secondBonusRound.Started.IsRankedAttempt);
+        Assert.True(secondBonusRound.Result.LeaderboardRecorded);
+
+        await SendAsync(socket, new ProtocolEnvelope<ClaimAdRewardPayload>
+        {
+            Type = MessageTypes.ClaimAdReward,
+            RequestId = "ad-reward-daily-limit",
+            SentAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+            Payload = CreateAdRewardClaim(dayId, thirdClaimId),
+        });
+        var dailyLimit = await ReceiveAsync<ErrorPayload>(socket);
+        Assert.Equal(ProtocolErrorCodes.AdBonusLimitReached, dailyLimit.Payload?.Code);
         Assert.Equal(
-            ["granted", "idempotent", "granted"],
+            ["granted", "idempotent", "granted", "DailyLimitReached"],
             analytics.AdRewardClaims.Select(claim => claim.Status).ToArray());
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);

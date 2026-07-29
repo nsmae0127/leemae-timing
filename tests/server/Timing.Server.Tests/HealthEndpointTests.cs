@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using Timing.Contracts;
 using Timing.Server.Authentication;
 
@@ -66,6 +67,28 @@ public sealed class HealthEndpointTests
         var payload = await client.GetFromJsonAsync<HealthStatusResponse>("/health/ready");
 
         Assert.True(payload?.ShareRewardEnabled);
+    }
+
+    [Fact]
+    public async Task ReadyReportsTheEffectiveTicketAndPerUserConnectionPolicy()
+    {
+        await using var factory = new TestApplicationFactory(
+            configurationOverrides: new Dictionary<string, string?>
+            {
+                ["PlayTickets:DailyBaseTickets"] = "3",
+                ["PlayTickets:MaximumAdBonusTickets"] = "2",
+                ["WebSocket:MaximumConnectionsPerUser"] = "1",
+            });
+        using var client = factory.CreateClient();
+
+        var json = await client.GetStringAsync("/health/ready");
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        Assert.Equal(3, root.GetProperty("dailyBaseTickets").GetInt32());
+        Assert.Equal(2, root.GetProperty("maximumAdBonusTickets").GetInt32());
+        Assert.Equal(1, root.GetProperty("maximumConnectionsPerUser").GetInt32());
+        Assert.False(root.TryGetProperty("DailyBaseTickets", out _));
     }
 
     [Fact]

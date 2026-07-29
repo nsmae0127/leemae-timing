@@ -10,7 +10,7 @@ public sealed class PlayTicketFlowTests
     {
         var repository = new FakePlayTicketRepository();
 
-        for (var index = 0; index < 5; index++)
+        for (var index = 0; index < 3; index++)
         {
             var result = await repository.ConsumeAsync("player", "20260621", CancellationToken.None);
             Assert.True(result.Consumed);
@@ -20,7 +20,7 @@ public sealed class PlayTicketFlowTests
         var nextDay = await repository.GetStateAsync("player", "20260622", CancellationToken.None);
 
         Assert.False(exhausted.Consumed);
-        Assert.Equal(5, nextDay.RemainingTickets);
+        Assert.Equal(3, nextDay.RemainingTickets);
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public sealed class PlayTicketFlowTests
             1,
             CancellationToken.None);
 
-        for (var index = 0; index < 5; index++)
+        for (var index = 0; index < 3; index++)
         {
             _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
         }
@@ -173,7 +173,7 @@ public sealed class PlayTicketFlowTests
     }
 
     [Fact]
-    public async Task AdRewardRequiresExhaustionIsIdempotentAndCanRepeat()
+    public async Task AdRewardRequiresExhaustionIsIdempotentAndStopsAtDailyLimit()
     {
         var repository = new FakePlayTicketRepository();
         var beforeExhaustion = await repository.GrantAdBonusAsync(
@@ -182,7 +182,7 @@ public sealed class PlayTicketFlowTests
             "ad-operation-1",
             CancellationToken.None);
 
-        for (var index = 0; index < 5; index++)
+        for (var index = 0; index < 3; index++)
         {
             _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
         }
@@ -206,6 +206,15 @@ public sealed class PlayTicketFlowTests
             "20260622",
             "ad-operation-2",
             CancellationToken.None);
+        _ = await repository.ConsumeAsync(
+            "player",
+            "20260622",
+            CancellationToken.None);
+        var thirdAd = await repository.GrantAdBonusAsync(
+            "player",
+            "20260622",
+            "ad-operation-3",
+            CancellationToken.None);
 
         Assert.Equal(AdTicketGrantStatus.TicketsRemaining, beforeExhaustion.Status);
         Assert.Equal(AdTicketGrantStatus.Granted, granted.Status);
@@ -216,14 +225,17 @@ public sealed class PlayTicketFlowTests
         Assert.Equal(AdTicketGrantStatus.Granted, secondAd.Status);
         Assert.Equal(1, secondAd.RemainingTickets);
         Assert.Equal(2, secondAd.AdBonusTicketsGrantedToday);
+        Assert.Equal(AdTicketGrantStatus.DailyLimitReached, thirdAd.Status);
+        Assert.Equal(0, thirdAd.RemainingTickets);
+        Assert.Equal(2, thirdAd.AdBonusTicketsGrantedToday);
     }
 
     [Fact]
-    public async Task ShareKeepsItsDailyLimitWhileAdsCanRepeatAtZeroTickets()
+    public async Task ShareKeepsItsDailyLimitWhileAdsCanRepeatWithinTheirLimit()
     {
         var repository = new FakePlayTicketRepository(
             maximumShareBonusTickets: 1);
-        for (var index = 0; index < 5; index++)
+        for (var index = 0; index < 3; index++)
         {
             _ = await repository.ConsumeAsync("player", "20260622", CancellationToken.None);
         }
@@ -342,7 +354,7 @@ public sealed class PlayTicketFlowTests
 
         Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage101.Status);
         Assert.Equal(3, stage101.TotalStars);
-        Assert.Equal(5, stage101.RemainingTickets);
+        Assert.Equal(3, stage101.RemainingTickets);
 
         Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage102.Status);
         Assert.Equal(6, stage102.TotalStars);
@@ -353,19 +365,19 @@ public sealed class PlayTicketFlowTests
         Assert.Equal(StageStarMilestoneTicketGrantStatus.Granted, stage104OneStar.Status);
         Assert.Equal(10, stage104OneStar.TotalStars);
         Assert.Equal(10, stage104OneStar.GrantedThreshold);
-        Assert.Equal(6, stage104OneStar.RemainingTickets);
+        Assert.Equal(4, stage104OneStar.RemainingTickets);
 
         Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage104Duplicate.Status);
         Assert.Equal(10, stage104Duplicate.TotalStars);
-        Assert.Equal(6, stage104Duplicate.RemainingTickets);
+        Assert.Equal(4, stage104Duplicate.RemainingTickets);
 
         Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage104Upgrade.Status);
         Assert.Equal(12, stage104Upgrade.TotalStars);
-        Assert.Equal(6, stage104Upgrade.RemainingTickets);
+        Assert.Equal(4, stage104Upgrade.RemainingTickets);
 
         Assert.Equal(StageStarMilestoneTicketGrantStatus.NoMilestoneReached, stage105NextDay.Status);
         Assert.Equal(15, stage105NextDay.TotalStars);
-        Assert.Equal(5, stage105NextDay.RemainingTickets);
+        Assert.Equal(3, stage105NextDay.RemainingTickets);
     }
 
     [Fact]
@@ -380,7 +392,7 @@ public sealed class PlayTicketFlowTests
             CancellationToken.None);
 
         var attempts = new List<PlayTicketConsumption>();
-        for (var index = 0; index < 6; index++)
+        for (var index = 0; index < 4; index++)
         {
             attempts.Add(await repository.ConsumeAsync(
                 "player",
@@ -389,8 +401,8 @@ public sealed class PlayTicketFlowTests
         }
 
         Assert.Equal(StageStarMilestoneTicketGrantStatus.Granted, grant.Status);
-        Assert.Equal(6, grant.RemainingTickets);
-        Assert.Equal(6, attempts.Count(attempt => attempt.IsRankedAttempt));
+        Assert.Equal(4, grant.RemainingTickets);
+        Assert.Equal(4, attempts.Count(attempt => attempt.IsRankedAttempt));
         Assert.True(attempts[^1].IsRankedAttempt);
         Assert.Equal(0, attempts[^1].RemainingTickets);
     }

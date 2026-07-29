@@ -32,7 +32,7 @@ public sealed class RedisPlayTicketRepositoryIntegrationTests
                 KeyPrefix = $"timing:test:{Guid.NewGuid():N}:tickets:v2",
                 DailyBaseTickets = 1,
                 MaximumShareBonusTickets = 5,
-                MaximumAdBonusTickets = 0,
+                MaximumAdBonusTickets = 2,
                 RetentionDays = 2,
             });
             const string userId = "redis-player";
@@ -100,6 +100,15 @@ public sealed class RedisPlayTicketRepositoryIntegrationTests
                 userId,
                 dayId,
                 CancellationToken.None);
+
+            var thirdAd = await restartedRepository.GrantAdBonusAsync(
+                userId,
+                dayId,
+                "ad-operation-over-limit",
+                CancellationToken.None);
+            Assert.Equal(AdTicketGrantStatus.DailyLimitReached, thirdAd.Status);
+            Assert.Equal(0, thirdAd.RemainingTickets);
+            Assert.Equal(2, thirdAd.AdBonusTicketsGrantedToday);
 
             var share = await restartedRepository.GrantShareBonusAsync(
                 userId,

@@ -12,9 +12,12 @@ private_origin="${TIMING_PROD_PRIVATE_ORIGIN:-https://leemae-timing.private-apps
 local_backup_root="${TIMING_LOCAL_BACKUP_ROOT:-$HOME/timing-backups}"
 backup_retention="${TIMING_BACKUP_RETENTION:-10}"
 rollback_timeout="${TIMING_PROD_UPDATE_ROLLBACK_SECONDS:-120}"
+policy_boundary_wait_seconds="${TIMING_PROD_POLICY_BOUNDARY_WAIT_SECONDS:-90}"
 expected_share_reward_enabled="${TIMING_EXPECT_SHARE_REWARD_ENABLED:-true}"
 expected_ad_reward_enabled="${TIMING_EXPECT_AD_REWARD_ENABLED:-true}"
-allow_midday_ranking_cutover="${TIMING_ALLOW_MIDDAY_RANKING_CUTOVER:-false}"
+expected_daily_base_tickets="${TIMING_EXPECT_DAILY_BASE_TICKETS:-3}"
+expected_maximum_ad_bonus_tickets="${TIMING_EXPECT_MAXIMUM_AD_BONUS_TICKETS:-2}"
+expected_maximum_connections_per_user="${TIMING_EXPECT_MAXIMUM_CONNECTIONS_PER_USER:-1}"
 
 usage() {
   cat <<'USAGE'
@@ -31,13 +34,14 @@ isolated loopback candidate port. The active production service and route are
 not changed.
 
 `cutover` requires the release ID twice as an explicit operator gate. It
-performs a short stop/symlink/start cutover, verifies readiness and all
-WebSocket origin rules, and then disarms the remote rollback timer. By default
-it may start only from 00:00 through 00:14 Asia/Seoul so one daily ranking day
-does not span two ranking or ticket policies. Set
-TIMING_ALLOW_MIDDAY_RANKING_CUTOVER=true only for an explicitly approved
-exception. The single service restart closes
-in-flight WebSockets and does not refund an already consumed round ticket.
+first puts the public production route into the reviewed 503 maintenance
+state, closes in-flight WebSockets, switches the binary, verifies readiness,
+and reopens traffic. The first 3+2 policy activation must be invoked so its
+maintenance gate begins between 23:59:00 and 23:59:15 Asia/Seoul. With traffic
+closed and the old backend stopped, it commits the release-independent policy
+on the captured old day, waits for the Korean day to change, then starts the
+new binary. Later binary-only updates skip the boundary wait but use the same
+short 503 maintenance gate.
 
 `discard` removes only a prepared release whose exact staged marker matches.
 It verifies the active service and health, and refuses to remove current-prod,
@@ -46,7 +50,10 @@ retained.
 
 `rollback` explicitly returns an in-flight update to the previous binary.
 Rollback never restores PostgreSQL or Redis; database changes must follow
-expand/contract compatibility with the previous release.
+expand/contract compatibility with the previous release. Once committed, the
+release-independent 3+2 ticket policy remains loaded when the previous binary
+starts. A pre-commit rollback is recoverable only on the captured old KST day;
+crossing the boundary without a committed policy remains fail-closed.
 USAGE
 }
 
@@ -97,6 +104,12 @@ if [[ ! "$rollback_timeout" =~ ^[0-9]+$ ]] ||
   echo "TIMING_PROD_UPDATE_ROLLBACK_SECONDS must be between 60 and 600." >&2
   exit 64
 fi
+if [[ ! "$policy_boundary_wait_seconds" =~ ^[0-9]+$ ]] ||
+   [ "$policy_boundary_wait_seconds" -lt 60 ] ||
+   [ "$policy_boundary_wait_seconds" -gt 180 ]; then
+  echo "TIMING_PROD_POLICY_BOUNDARY_WAIT_SECONDS must be between 60 and 180." >&2
+  exit 64
+fi
 if [ "$expected_share_reward_enabled" != true ] &&
    [ "$expected_share_reward_enabled" != false ]; then
   echo "TIMING_EXPECT_SHARE_REWARD_ENABLED must be either true or false." >&2
@@ -107,9 +120,32 @@ if [ "$expected_ad_reward_enabled" != true ] &&
   echo "TIMING_EXPECT_AD_REWARD_ENABLED must be either true or false." >&2
   exit 64
 fi
-if [ "$allow_midday_ranking_cutover" != true ] &&
-   [ "$allow_midday_ranking_cutover" != false ]; then
-  echo "TIMING_ALLOW_MIDDAY_RANKING_CUTOVER must be either true or false." >&2
+if [[ ! "$expected_daily_base_tickets" =~ ^[0-9]+$ ]] ||
+   [ "$expected_daily_base_tickets" -lt 1 ] ||
+   [ "$expected_daily_base_tickets" -gt 100 ]; then
+  echo "TIMING_EXPECT_DAILY_BASE_TICKETS must be between 1 and 100." >&2
+  exit 64
+fi
+if [[ ! "$expected_maximum_ad_bonus_tickets" =~ ^[0-9]+$ ]] ||
+   [ "$expected_maximum_ad_bonus_tickets" -gt 1000 ]; then
+  echo "TIMING_EXPECT_MAXIMUM_AD_BONUS_TICKETS must be between 0 and 1000." >&2
+  exit 64
+fi
+if [[ ! "$expected_maximum_connections_per_user" =~ ^[0-9]+$ ]] ||
+   [ "$expected_maximum_connections_per_user" -lt 1 ] ||
+   [ "$expected_maximum_connections_per_user" -gt 100 ]; then
+  echo "TIMING_EXPECT_MAXIMUM_CONNECTIONS_PER_USER must be between 1 and 100." >&2
+  exit 64
+fi
+if [ "$expected_maximum_ad_bonus_tickets" -gt 1 ] &&
+   [ "$expected_maximum_connections_per_user" -ne 1 ]; then
+  echo "More than one daily ad ticket requires MaximumConnectionsPerUser=1 until distributed ad-claim reservation exists." >&2
+  exit 64
+fi
+if [ "$expected_daily_base_tickets" -ne 3 ] ||
+   [ "$expected_maximum_ad_bonus_tickets" -ne 2 ] ||
+   [ "$expected_maximum_connections_per_user" -ne 1 ]; then
+  echo "This production cutover is pinned to DailyBaseTickets=3, MaximumAdBonusTickets=2, and MaximumConnectionsPerUser=1." >&2
   exit 64
 fi
 for origin in "$public_origin" "$private_origin"; do
@@ -122,9 +158,23 @@ if [ "$public_origin" = "$private_origin" ]; then
   echo "The public and private Toss origins must be distinct." >&2
   exit 64
 fi
-if [[ ! "$prod_ready_url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/[^[:space:]]*$ ]] ||
-   [[ ! "$prod_ws_url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/[^[:space:]]*$ ]]; then
+if [[ ! "$prod_ready_url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._~/-]*$ ]] ||
+   [[ ! "$prod_ws_url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._~/-]*$ ]]; then
   echo "Production probe URLs must use HTTPS." >&2
+  exit 64
+fi
+prod_ready_authority="${prod_ready_url#https://}"
+prod_ready_authority="${prod_ready_authority%%/*}"
+prod_ready_host="${prod_ready_authority%%:*}"
+prod_ready_port=443
+if [ "$prod_ready_authority" != "$prod_ready_host" ]; then
+  prod_ready_port="${prod_ready_authority##*:}"
+fi
+if [[ ! "$prod_ready_host" =~ ^[A-Za-z0-9.-]+$ ]] ||
+   [[ ! "$prod_ready_port" =~ ^[0-9]+$ ]] ||
+   [ "$prod_ready_port" -lt 1 ] ||
+   [ "$prod_ready_port" -gt 65535 ]; then
+  echo "The production readiness probe authority is invalid." >&2
   exit 64
 fi
 if [[ "$local_backup_root" != /* ]] ||
@@ -191,11 +241,12 @@ remote_update_rollback() {
   local target_release_id="$1"
   if [ "$remote_lock_acquired" = true ]; then
     ssh "${ssh_options[@]}" "$ssh_target" \
-      "sudo -n env TIMING_LOCK_TOKEN='$lock_token' /usr/local/sbin/timing-prod-update-rollback '$target_release_id'"
+      "sudo -n env TIMING_LOCK_TOKEN='$lock_token' TIMING_PROD_READY_URL='$prod_ready_url' TIMING_PROD_POLICY_BOUNDARY_WAIT_SECONDS='$policy_boundary_wait_seconds' /usr/local/sbin/timing-prod-update-rollback '$target_release_id'" ||
+      return $?
     remote_lock_acquired=false
   else
     ssh "${ssh_options[@]}" "$ssh_target" \
-      "sudo -n /usr/local/sbin/timing-prod-update-rollback '$target_release_id'"
+      "sudo -n env TIMING_PROD_READY_URL='$prod_ready_url' TIMING_PROD_POLICY_BOUNDARY_WAIT_SECONDS='$policy_boundary_wait_seconds' /usr/local/sbin/timing-prod-update-rollback '$target_release_id'"
   fi
 }
 
@@ -261,8 +312,14 @@ verify_public_release() {
      ! printf '%s' "$ready_body" | grep -Eq \
        "\"shareRewardEnabled\"[[:space:]]*:[[:space:]]*$expected_share_reward_enabled[[:space:]]*[,}]" ||
      ! printf '%s' "$ready_body" | grep -Eq \
-       "\"adRewardEnabled\"[[:space:]]*:[[:space:]]*$expected_ad_reward_enabled[[:space:]]*[,}]"; then
-    echo "Production readiness did not match the expected release, dependencies, or reward states." >&2
+       "\"adRewardEnabled\"[[:space:]]*:[[:space:]]*$expected_ad_reward_enabled[[:space:]]*[,}]" ||
+     ! printf '%s' "$ready_body" | grep -Eq \
+       "\"dailyBaseTickets\"[[:space:]]*:[[:space:]]*$expected_daily_base_tickets[[:space:]]*[,}]" ||
+     ! printf '%s' "$ready_body" | grep -Eq \
+       "\"maximumAdBonusTickets\"[[:space:]]*:[[:space:]]*$expected_maximum_ad_bonus_tickets[[:space:]]*[,}]" ||
+     ! printf '%s' "$ready_body" | grep -Eq \
+       "\"maximumConnectionsPerUser\"[[:space:]]*:[[:space:]]*$expected_maximum_connections_per_user[[:space:]]*[,}]"; then
+    echo "Production readiness did not match the expected release, dependencies, reward states, or 3+2 admission policy." >&2
     return 1
   fi
   public_status="$(websocket_http_status "$public_origin")"
@@ -277,7 +334,8 @@ verify_public_release() {
 
 run_prepare() {
   local command_name source_commit server_sha dll_sha stages_sha titles_sha
-  local prod_env_sha candidate_env_sha snapshot_sha candidate_service_sha rollback_sha
+  local prod_env_sha candidate_env_sha snapshot_sha prod_service_sha
+  local candidate_service_sha maintenance_caddy_sha rollback_sha
   local artifact_sha backup_output backup_id local_backup_directory
   local remote_backup_hashes local_backup_hashes
 
@@ -298,6 +356,7 @@ run_prepare() {
     deploy/aws/backup-data.sh \
     deploy/aws/timing-server-prod.service \
     deploy/aws/timing-server-prod-candidate.service \
+    deploy/aws/timing-update-maintenance.caddy \
     deploy/aws/timing-prod-update-rollback.sh >/dev/null
 
   source_commit="$(git -C "$repo_root" rev-parse HEAD)"
@@ -350,6 +409,7 @@ run_prepare() {
   install -m 0644 "$repo_root/deploy/aws/backup-data.sh" "$release_root/ops/backup-data.sh"
   install -m 0644 "$repo_root/deploy/aws/timing-server-prod.service" "$release_root/ops/timing-server-prod.service"
   install -m 0644 "$repo_root/deploy/aws/timing-server-prod-candidate.service" "$release_root/ops/timing-server-prod-candidate.service"
+  install -m 0644 "$repo_root/deploy/aws/timing-update-maintenance.caddy" "$release_root/ops/timing-update-maintenance.caddy"
   install -m 0644 "$repo_root/deploy/aws/timing-prod-update-rollback.sh" "$release_root/ops/timing-prod-update-rollback.sh"
 
   git -C "$repo_root" archive --format=tar.gz \
@@ -370,12 +430,15 @@ run_prepare() {
   prod_env_sha="$(shasum -a 256 "$release_root/prod.env" | awk '{print $1}')"
   candidate_env_sha="$(shasum -a 256 "$release_root/candidate-prod.env" | awk '{print $1}')"
   snapshot_sha="$(shasum -a 256 "$release_root/source-snapshot.tar.gz" | awk '{print $1}')"
+  prod_service_sha="$(shasum -a 256 "$release_root/ops/timing-server-prod.service" | awk '{print $1}')"
   candidate_service_sha="$(shasum -a 256 "$release_root/ops/timing-server-prod-candidate.service" | awk '{print $1}')"
+  maintenance_caddy_sha="$(shasum -a 256 "$release_root/ops/timing-update-maintenance.caddy" | awk '{print $1}')"
   rollback_sha="$(shasum -a 256 "$release_root/ops/timing-prod-update-rollback.sh" | awk '{print $1}')"
-  printf '{\n  "releaseId": "%s",\n  "builtAtUtc": "%s",\n  "sourceCommit": "%s",\n  "sourceDirty": false,\n  "runtime": "linux-x64",\n  "protocolVersion": 2,\n  "sha256": {\n    "Timing.Server": "%s",\n    "Timing.Server.dll": "%s",\n    "data/stages.json": "%s",\n    "data/titles.json": "%s",\n    "prod.env": "%s",\n    "candidate-prod.env": "%s",\n    "source-snapshot.tar.gz": "%s",\n    "ops/timing-server-prod-candidate.service": "%s",\n    "ops/timing-prod-update-rollback.sh": "%s"\n  }\n}\n' \
+  printf '{\n  "releaseId": "%s",\n  "builtAtUtc": "%s",\n  "sourceCommit": "%s",\n  "sourceDirty": false,\n  "runtime": "linux-x64",\n  "protocolVersion": 2,\n  "sha256": {\n    "Timing.Server": "%s",\n    "Timing.Server.dll": "%s",\n    "data/stages.json": "%s",\n    "data/titles.json": "%s",\n    "prod.env": "%s",\n    "candidate-prod.env": "%s",\n    "source-snapshot.tar.gz": "%s",\n    "ops/timing-server-prod.service": "%s",\n    "ops/timing-server-prod-candidate.service": "%s",\n    "ops/timing-update-maintenance.caddy": "%s",\n    "ops/timing-prod-update-rollback.sh": "%s"\n  }\n}\n' \
     "$release_id" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$source_commit" \
     "$server_sha" "$dll_sha" "$stages_sha" "$titles_sha" "$prod_env_sha" \
-    "$candidate_env_sha" "$snapshot_sha" "$candidate_service_sha" "$rollback_sha" \
+    "$candidate_env_sha" "$snapshot_sha" "$prod_service_sha" \
+    "$candidate_service_sha" "$maintenance_caddy_sha" "$rollback_sha" \
     > "$release_root/manifest.json"
 
   tar -C "$release_root" -czf "$artifact_archive" .
@@ -426,15 +489,40 @@ run_prepare() {
   }
 
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' EXPECTED_DLL_SHA='$dll_sha' EXPECTED_PROD_ENV_SHA='$prod_env_sha' EXPECTED_CANDIDATE_ENV_SHA='$candidate_env_sha' EXPECTED_CANDIDATE_SERVICE_SHA='$candidate_service_sha' EXPECTED_ROLLBACK_SHA='$rollback_sha' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' LOCK_TOKEN='$lock_token' UPLOAD_ROOT='$remote_upload' PUBLIC_ORIGIN='$public_origin' PRIVATE_ORIGIN='$private_origin' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' EXPECTED_DLL_SHA='$dll_sha' EXPECTED_PROD_ENV_SHA='$prod_env_sha' EXPECTED_CANDIDATE_ENV_SHA='$candidate_env_sha' EXPECTED_PROD_SERVICE_SHA='$prod_service_sha' EXPECTED_CANDIDATE_SERVICE_SHA='$candidate_service_sha' EXPECTED_MAINTENANCE_CADDY_SHA='$maintenance_caddy_sha' EXPECTED_ROLLBACK_SHA='$rollback_sha' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' LOCK_TOKEN='$lock_token' UPLOAD_ROOT='$remote_upload' PUBLIC_ORIGIN='$public_origin' PRIVATE_ORIGIN='$private_origin' bash -s" <<'REMOTE'
 set -euo pipefail
 release_root="/opt/timing/releases/$RELEASE_ID"
 lock_path=/run/lock/timing-prod-deploy.lock
-for command_name in caddy chmod chown cmp cp curl find grep id install ln mv readlink rm seq sha256sum sleep sudo systemctl; do
+for command_name in awk bash caddy cat chmod chown cmp cp curl find flock grep id install ln mktemp mv readlink rm sed seq sha256sum sleep stat sudo systemctl wc; do
   command -v "$command_name" >/dev/null 2>&1 || exit 69
 done
 test -f "$lock_path/owner"
 test "$(cat "$lock_path/owner")" = "$LOCK_TOKEN"
+
+# Prove the Ubuntu host's actual flock inheritance semantics before staging the
+# helper that relies on them. This touches only an explicit release-scoped file
+# under /run/lock and runs before any service, route, symlink, or PID mutation.
+(
+  flock_probe_path="/run/lock/timing-prod-flock-probe-$RELEASE_ID.lock"
+  cleanup_flock_probe() {
+    rm -f -- "$flock_probe_path"
+  }
+  trap cleanup_flock_probe EXIT
+  test ! -e "$flock_probe_path"
+  (
+    exec 9>"$flock_probe_path"
+    flock -n 9
+    bash -c \
+      'test -e /proc/$$/fd/9 && test "$(readlink /proc/$$/fd/9)" = "$1" && flock -n 9' \
+      _ "$flock_probe_path"
+    if bash -c 'exec 9>&-; exec 8>"$1"; flock -n 8' _ "$flock_probe_path"; then
+      echo "A separate file description bypassed the held production mutation lock." >&2
+      exit 1
+    fi
+  )
+  bash -c 'exec 8>"$1"; flock -n 8' _ "$flock_probe_path"
+)
+
 test -s /etc/timing/prod-secrets.env
 id timing-prod >/dev/null 2>&1
 sudo -n -u timing-prod test -r /etc/timing/secrets/apps-in-toss/current/client-cert.pem
@@ -447,6 +535,9 @@ current_target="$(readlink /opt/timing/current-prod)"
 test -d "/opt/timing/$current_target"
 test ! -e "$release_root"
 test ! -e /etc/timing/prod-update-release
+test ! -e /etc/timing/prod-update-maintenance-state
+test ! -e /etc/timing/prod-update-old-day
+test ! -e /etc/timing/prod-update-policy-mode
 test ! -e /etc/timing/staged-prod-update
 test ! -e /opt/timing/candidate-prod
 test ! -L /opt/timing/candidate-prod
@@ -456,8 +547,6 @@ active_site="$(cat "$caddy_state_root/active-site-path")"
 [[ "$active_site" =~ ^/etc/caddy/conf\.d/[A-Za-z0-9._-]+\.caddy$ ]]
 cmp -s "$active_site" "$caddy_state_root/production.caddy"
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
-cmp -s /etc/systemd/system/timing-server-prod.service \
-  "$UPLOAD_ROOT/ops/timing-server-prod.service"
 
 current_id="${current_target#releases/}"
 test -r /etc/timing/active-prod-release
@@ -492,8 +581,60 @@ chmod 0755 "$release_root/app/Timing.Server"
 test "$(sha256sum "$release_root/app/Timing.Server.dll" | awk '{print $1}')" = "$EXPECTED_DLL_SHA"
 test "$(sha256sum "$release_root/prod.env" | awk '{print $1}')" = "$EXPECTED_PROD_ENV_SHA"
 test "$(sha256sum "$release_root/candidate-prod.env" | awk '{print $1}')" = "$EXPECTED_CANDIDATE_ENV_SHA"
+test "$(sha256sum "$release_root/ops/timing-server-prod.service" | awk '{print $1}')" = "$EXPECTED_PROD_SERVICE_SHA"
 test "$(sha256sum "$release_root/ops/timing-server-prod-candidate.service" | awk '{print $1}')" = "$EXPECTED_CANDIDATE_SERVICE_SHA"
+test "$(sha256sum "$release_root/ops/timing-update-maintenance.caddy" | awk '{print $1}')" = "$EXPECTED_MAINTENANCE_CADDY_SHA"
 test "$(sha256sum "$release_root/ops/timing-prod-update-rollback.sh" | awk '{print $1}')" = "$EXPECTED_ROLLBACK_SHA"
+
+# Migrate the release-independent production unit without restarting the live
+# process. Only the exact previous unit (the new optional EnvironmentFile line
+# removed) is accepted as a legacy source, so local drift remains fail-closed.
+prod_unit=/etc/systemd/system/timing-server-prod.service
+uploaded_prod_unit="$release_root/ops/timing-server-prod.service"
+live_main_pid="$(systemctl show --property=MainPID --value timing-server-prod.service)"
+[[ "$live_main_pid" =~ ^[1-9][0-9]*$ ]]
+if ! cmp -s "$prod_unit" "$uploaded_prod_unit"; then
+  legacy_prod_unit="$(mktemp /run/timing-server-prod.legacy.XXXXXX)"
+  sed '\|^EnvironmentFile=-/etc/timing/prod-ticket-policy.env$|d' \
+    "$uploaded_prod_unit" > "$legacy_prod_unit"
+  if ! cmp -s "$prod_unit" "$legacy_prod_unit"; then
+    rm -f "$legacy_prod_unit"
+    echo "The installed production service is neither the reviewed legacy unit nor the reviewed policy-aware unit." >&2
+    exit 65
+  fi
+  rm -f "$legacy_prod_unit"
+  install -m 0644 "$uploaded_prod_unit" \
+    /etc/systemd/system/.timing-server-prod.service.new
+  mv -Tf /etc/systemd/system/.timing-server-prod.service.new "$prod_unit"
+fi
+systemctl daemon-reload
+test "$(systemctl is-active timing-server-prod.service)" = active
+test "$(systemctl show --property=MainPID --value timing-server-prod.service)" = "$live_main_pid"
+test "$(systemctl show --property=FragmentPath --value timing-server-prod.service)" = "$prod_unit"
+cmp -s "$prod_unit" "$uploaded_prod_unit"
+test "$(stat -c '%U:%G:%a' "$prod_unit")" = "root:root:644"
+policy_file=/etc/timing/prod-ticket-policy.env
+if [ -e "$policy_file" ]; then
+  test -f "$policy_file"
+  test ! -L "$policy_file"
+  test "$(stat -c '%U:%G:%a' "$policy_file")" = "root:root:644"
+  test "$(wc -l < "$policy_file")" -eq 3
+  grep -Fqx "PlayTickets__DailyBaseTickets=\"$EXPECTED_DAILY_BASE_TICKETS\"" "$policy_file"
+  grep -Fqx "PlayTickets__MaximumAdBonusTickets=\"$EXPECTED_MAXIMUM_AD_BONUS_TICKETS\"" "$policy_file"
+  grep -Fqx "WebSocket__MaximumConnectionsPerUser=\"$EXPECTED_MAXIMUM_CONNECTIONS_PER_USER\"" "$policy_file"
+fi
+
+caddy validate \
+  --config "$release_root/ops/timing-update-maintenance.caddy" \
+  --adapter caddyfile >/dev/null
+install -o root -g root -m 0644 \
+  "$release_root/ops/timing-update-maintenance.caddy" \
+  "$caddy_state_root/.update-maintenance.caddy.new"
+mv -Tf "$caddy_state_root/.update-maintenance.caddy.new" \
+  "$caddy_state_root/update-maintenance.caddy"
+test "$(stat -c '%U:%G:%a' "$caddy_state_root/update-maintenance.caddy")" = "root:root:644"
+cmp -s "$caddy_state_root/update-maintenance.caddy" \
+  "$release_root/ops/timing-update-maintenance.caddy"
 
 install -m 0644 "$release_root/ops/timing-server-prod-candidate.service" \
   /etc/systemd/system/timing-server-prod-candidate.service
@@ -526,6 +667,15 @@ if ! printf '%s' "$candidate_ready" | grep -Eq \
   echo "Candidate adRewardEnabled did not match the deployment expectation." >&2
   exit 65
 fi
+if ! printf '%s' "$candidate_ready" | grep -Eq \
+  "\"dailyBaseTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_DAILY_BASE_TICKETS[[:space:]]*[,}]" ||
+   ! printf '%s' "$candidate_ready" | grep -Eq \
+  "\"maximumAdBonusTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_MAXIMUM_AD_BONUS_TICKETS[[:space:]]*[,}]" ||
+   ! printf '%s' "$candidate_ready" | grep -Eq \
+  "\"maximumConnectionsPerUser\"[[:space:]]*:[[:space:]]*$EXPECTED_MAXIMUM_CONNECTIONS_PER_USER[[:space:]]*[,}]"; then
+  echo "Candidate ticket or per-user connection policy did not match the deployment expectation." >&2
+  exit 65
+fi
 
 ws_status() {
   curl --http1.1 -sS -o /dev/null -w '%{http_code}' --max-time 3 \
@@ -551,9 +701,10 @@ REMOTE
   release_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" "rm -rf -- '$remote_upload'"
   remote_upload=""
-  printf 'Production update staged without changing live traffic.\nrelease_id=%s\nbackup_id=%s\nartifact_sha256=%s\nshare_reward_expected=%s\nad_reward_expected=%s\n' \
+  printf 'Production update staged without changing live traffic.\nrelease_id=%s\nbackup_id=%s\nartifact_sha256=%s\nshare_reward_expected=%s\nad_reward_expected=%s\ndaily_base_tickets_expected=%s\nmaximum_ad_bonus_tickets_expected=%s\nmaximum_connections_per_user_expected=%s\n' \
     "$release_id" "$backup_id" "$artifact_sha" "$expected_share_reward_enabled" \
-    "$expected_ad_reward_enabled"
+    "$expected_ad_reward_enabled" "$expected_daily_base_tickets" \
+    "$expected_maximum_ad_bonus_tickets" "$expected_maximum_connections_per_user"
   printf 'Next: %s cutover %s --confirm-release %s\n' "$0" "$release_id" "$release_id"
 }
 
@@ -578,6 +729,9 @@ test "$(cat /etc/timing/staged-prod-update)" = "$RELEASE_ID"
 test ! -e /etc/timing/prod-update-release
 test ! -e /etc/timing/prod-update-rollback-target
 test ! -e /etc/timing/prod-update-rollback-unit
+test ! -e /etc/timing/prod-update-maintenance-state
+test ! -e /etc/timing/prod-update-old-day
+test ! -e /etc/timing/prod-update-policy-mode
 test "$(systemctl is-active timing-server-prod.service)" = active
 test "$(systemctl is-enabled timing-server-prod.service)" = enabled
 test "$(systemctl is-active timing-server-prod-candidate.service 2>/dev/null || true)" != active
@@ -633,37 +787,160 @@ REMOTE
 run_cutover() {
   acquire_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' ROLLBACK_SECONDS='$rollback_timeout' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' ALLOW_MIDDAY_RANKING_CUTOVER='$allow_midday_ranking_cutover' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' ROLLBACK_SECONDS='$rollback_timeout' BOUNDARY_WAIT_SECONDS='$policy_boundary_wait_seconds' PROD_READY_URL='$prod_ready_url' PROD_READY_HOST='$prod_ready_host' PROD_READY_PORT='$prod_ready_port' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' bash -s" <<'REMOTE'
 set -euo pipefail
 lock_path=/run/lock/timing-prod-deploy.lock
-for command_name in caddy chmod cmp curl date grep ln mv readlink rm sha256sum sleep systemctl systemd-run; do
+mutation_lock_path=/run/lock/timing-prod-mutation.lock
+for command_name in awk caddy cat chmod chown cmp curl date flock grep install ln mktemp mv readlink rm rmdir seq sha256sum sleep stat systemctl systemd-run tr wc; do
   command -v "$command_name" >/dev/null 2>&1 || {
     echo "A required production cutover command is unavailable: $command_name" >&2
     exit 69
   }
 done
+if [[ ! "$PROD_READY_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._~/-]*$ ]] ||
+   [[ ! "$PROD_READY_HOST" =~ ^[A-Za-z0-9.-]+$ ]] ||
+   [[ ! "$PROD_READY_PORT" =~ ^[0-9]+$ ]] ||
+   [ "$PROD_READY_PORT" -lt 1 ] ||
+   [ "$PROD_READY_PORT" -gt 65535 ]; then
+  echo "The remote maintenance probe configuration is invalid." >&2
+  exit 64
+fi
+ready_authority="${PROD_READY_URL#https://}"
+ready_authority="${ready_authority%%/*}"
+expected_ready_authority="$PROD_READY_HOST"
+if [ "$PROD_READY_PORT" -ne 443 ]; then
+  expected_ready_authority="$PROD_READY_HOST:$PROD_READY_PORT"
+fi
+test "$ready_authority" = "$expected_ready_authority"
+exec 9>"$mutation_lock_path"
+if ! flock -n 9; then
+  echo "Another production process owns the mutation lock." >&2
+  exit 75
+fi
 test -f "$lock_path/owner"
 test "$(cat "$lock_path/owner")" = "$LOCK_TOKEN"
 test "$(cat /etc/timing/staged-prod-update)" = "$RELEASE_ID"
-if [ "$ALLOW_MIDDAY_RANKING_CUTOVER" != true ]; then
-  kst_hhmm="$(TZ=Asia/Seoul date +%H%M)"
-  case "$kst_hhmm" in
-    000[0-9] | 001[0-4]) ;;
-    *)
-      echo "Ranking-policy cutover is allowed only from 00:00 through 00:14 Asia/Seoul. Set TIMING_ALLOW_MIDDAY_RANKING_CUTOVER=true only for an explicitly approved exception." >&2
-      exit 65
-      ;;
-  esac
-fi
 test "$(systemctl is-active timing-server-prod.service)" = active
 test "$(systemctl is-enabled timing-server-prod.service)" = enabled
 caddy_state_root=/etc/timing/caddy
 active_site="$(cat "$caddy_state_root/active-site-path")"
 [[ "$active_site" =~ ^/etc/caddy/conf\.d/[A-Za-z0-9._-]+\.caddy$ ]]
-cmp -s "$active_site" "$caddy_state_root/production.caddy"
+production_template="$caddy_state_root/production.caddy"
+maintenance_template="$caddy_state_root/update-maintenance.caddy"
+cmp -s "$active_site" "$production_template"
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 new_target="releases/$RELEASE_ID"
 test -d "/opt/timing/$new_target"
+cmp -s /etc/systemd/system/timing-server-prod.service \
+  "/opt/timing/$new_target/ops/timing-server-prod.service"
+cmp -s "$maintenance_template" \
+  "/opt/timing/$new_target/ops/timing-update-maintenance.caddy"
+grep -Fqx "PlayTickets__DailyBaseTickets=\"$EXPECTED_DAILY_BASE_TICKETS\"" \
+  "/opt/timing/$new_target/prod.env"
+grep -Fqx "PlayTickets__MaximumAdBonusTickets=\"$EXPECTED_MAXIMUM_AD_BONUS_TICKETS\"" \
+  "/opt/timing/$new_target/prod.env"
+grep -Fqx "WebSocket__MaximumConnectionsPerUser=\"$EXPECTED_MAXIMUM_CONNECTIONS_PER_USER\"" \
+  "/opt/timing/$new_target/prod.env"
+
+transition_marker=/etc/timing/prod-update-release
+rollback_target_file=/etc/timing/prod-update-rollback-target
+timer_unit_file=/etc/timing/prod-update-rollback-unit
+maintenance_state_file=/etc/timing/prod-update-maintenance-state
+old_day_file=/etc/timing/prod-update-old-day
+policy_mode_file=/etc/timing/prod-update-policy-mode
+policy_file=/etc/timing/prod-ticket-policy.env
+for marker_path in "$transition_marker" "$rollback_target_file" \
+  "$timer_unit_file" "$maintenance_state_file" "$old_day_file" \
+  "$policy_mode_file"; do
+  test ! -e "$marker_path"
+done
+
+write_marker() {
+  local target="$1"
+  local value="$2"
+  local temporary="${target}.new.$$"
+  printf '%s\n' "$value" > "$temporary"
+  chmod 0644 "$temporary"
+  mv -Tf "$temporary" "$target"
+}
+
+activate_caddy_template() {
+  local template="$1"
+  local label="$2"
+  local next_site="${active_site}.prod-update-${label}.$$"
+
+  install -o root -g root -m 0644 "$template" "$next_site"
+  if ! caddy validate --config "$next_site" --adapter caddyfile >/dev/null; then
+    rm -f "$next_site"
+    return 1
+  fi
+  mv -Tf "$next_site" "$active_site"
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null &&
+    systemctl reload caddy.service &&
+    cmp -s "$active_site" "$template"
+}
+
+probe_maintenance_url() {
+  local probe_url="$1"
+  shift
+  local probe_root headers body normalized_headers status
+  local result=1
+
+  probe_root="$(mktemp -d /run/timing-maintenance-probe.XXXXXX)" || return 1
+  headers="$probe_root/headers"
+  body="$probe_root/body"
+  normalized_headers="$probe_root/headers.normalized"
+  if status="$(curl --silent --show-error --max-time 5 \
+    --noproxy '*' \
+    --dump-header "$headers" --output "$body" --write-out '%{http_code}' \
+    "$@" "$probe_url")"; then
+    tr -d '\r' < "$headers" > "$normalized_headers"
+    if [ "$status" = 503 ] &&
+       grep -Eiq '^Retry-After:[[:space:]]*60[[:space:]]*$' "$normalized_headers" &&
+       grep -Eiq '^Cache-Control:[[:space:]]*no-store[[:space:]]*$' "$normalized_headers" &&
+       grep -Fqx 'Timing production is updating. Please try again shortly.' "$body"; then
+      result=0
+    fi
+  fi
+  rm -f "$headers" "$body" "$normalized_headers"
+  rmdir "$probe_root"
+  return "$result"
+}
+
+verify_maintenance_gate() {
+  probe_maintenance_url "$PROD_READY_URL" \
+    --resolve "$PROD_READY_HOST:$PROD_READY_PORT:127.0.0.1" &&
+    probe_maintenance_url "$PROD_READY_URL"
+}
+
+policy_activation=initial
+if [ -e "$policy_file" ]; then
+  if [ ! -f "$policy_file" ] ||
+     [ -L "$policy_file" ] ||
+     [ "$(stat -c '%U:%G:%a' "$policy_file")" != "root:root:644" ] ||
+     [ "$(wc -l < "$policy_file")" -ne 3 ] ||
+     ! grep -Fqx "PlayTickets__DailyBaseTickets=\"$EXPECTED_DAILY_BASE_TICKETS\"" "$policy_file" ||
+     ! grep -Fqx "PlayTickets__MaximumAdBonusTickets=\"$EXPECTED_MAXIMUM_AD_BONUS_TICKETS\"" "$policy_file" ||
+     ! grep -Fqx "WebSocket__MaximumConnectionsPerUser=\"$EXPECTED_MAXIMUM_CONNECTIONS_PER_USER\"" "$policy_file"; then
+    echo "The existing persistent production policy is not the exact reviewed 3/2/1 policy." >&2
+    exit 65
+  fi
+  policy_activation=binary-only
+fi
+
+captured_old_day=""
+seconds_until_midnight=0
+if [ "$policy_activation" = initial ]; then
+  gate_stamp="$(TZ=Asia/Seoul date +%Y%m%d-%H%M%S)"
+  captured_old_day="${gate_stamp%%-*}"
+  gate_hms="${gate_stamp#*-}"
+  if [[ "$gate_hms" < 235900 || "$gate_hms" > 235915 ]]; then
+    echo "First 3+2 activation must reach its maintenance gate between 23:59:00 and 23:59:15 Asia/Seoul." >&2
+    exit 65
+  fi
+  gate_second="${gate_hms:4:2}"
+  seconds_until_midnight=$((60 - 10#$gate_second))
+fi
 old_target="$(readlink /opt/timing/current-prod)"
 [[ "$old_target" =~ ^releases/[A-Za-z0-9._-]{1,128}$ ]]
 test "$old_target" != "$new_target"
@@ -674,60 +951,150 @@ ready_body="$(curl -fsS --max-time 3 http://127.0.0.1:5091/health/ready)"
 printf '%s' "$ready_body" | grep -Fq "\"releaseId\":\"$old_id\""
 printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"'
 
+cutover_started=false
 cutover_complete=false
 rollback_on_error() {
   exit_code=$?
-  if [ "$cutover_complete" != true ]; then
-    if [ "$(readlink /opt/timing/current-prod 2>/dev/null || true)" = "$new_target" ]; then
-      TIMING_LOCK_TOKEN="$LOCK_TOKEN" /usr/local/sbin/timing-prod-update-rollback "$RELEASE_ID" || true
-    else
-      if [ -r /etc/timing/prod-update-rollback-unit ]; then
-        failed_unit="$(cat /etc/timing/prod-update-rollback-unit)"
-        if [[ "$failed_unit" =~ ^timing-prod-update-rollback-[0-9a-f]{16}$ ]]; then
-          systemctl stop "$failed_unit.timer" >/dev/null 2>&1 || true
-          systemctl stop "$failed_unit.service" >/dev/null 2>&1 || true
-        fi
-      fi
-      systemctl reset-failed timing-server-prod.service >/dev/null 2>&1 || true
-      systemctl start timing-server-prod.service >/dev/null 2>&1 || true
-      rm -f /etc/timing/prod-update-release \
-        /etc/timing/prod-update-rollback-target \
-        /etc/timing/prod-update-rollback-unit
-      if [ -f "$lock_path/owner" ] &&
-         [ "$(cat "$lock_path/owner")" = "$LOCK_TOKEN" ]; then
-        rm -f "$lock_path/owner"
-        rmdir "$lock_path"
-      fi
-    fi
+  if [ "$cutover_complete" != true ] &&
+     [ "$cutover_started" = true ]; then
+    TIMING_LOCK_TOKEN="$LOCK_TOKEN" \
+      TIMING_MUTATION_LOCK_INHERITED=true \
+      TIMING_PROD_READY_URL="$PROD_READY_URL" \
+      TIMING_PROD_POLICY_BOUNDARY_WAIT_SECONDS="$BOUNDARY_WAIT_SECONDS" \
+      /usr/local/sbin/timing-prod-update-rollback "$RELEASE_ID" || true
   fi
   trap - EXIT
   exit "$exit_code"
 }
 trap rollback_on_error EXIT
 
-printf '%s\n' "$old_target" > /etc/timing/.prod-update-rollback-target.new
-chmod 0644 /etc/timing/.prod-update-rollback-target.new
-mv -Tf /etc/timing/.prod-update-rollback-target.new /etc/timing/prod-update-rollback-target
-printf '%s\n' "$RELEASE_ID" > /etc/timing/.prod-update-release.new
-chmod 0644 /etc/timing/.prod-update-release.new
-mv -Tf /etc/timing/.prod-update-release.new /etc/timing/prod-update-release
+rollback_delay_seconds="$ROLLBACK_SECONDS"
+if [ "$policy_activation" = initial ]; then
+  gate_stamp="$(TZ=Asia/Seoul date +%Y%m%d-%H%M%S)"
+  gate_day="${gate_stamp%%-*}"
+  gate_hms="${gate_stamp#*-}"
+  if [ "$gate_day" != "$captured_old_day" ] ||
+     [[ "$gate_hms" < 235900 || "$gate_hms" > 235915 ]]; then
+    echo "The 23:59 gate window elapsed before transition state was recorded; cutover aborted unchanged." >&2
+    exit 65
+  fi
+  gate_second="${gate_hms:4:2}"
+  seconds_until_midnight=$((60 - 10#$gate_second))
+  rollback_delay_seconds=$((seconds_until_midnight + ROLLBACK_SECONDS))
+fi
+
+write_marker "$rollback_target_file" "$old_target"
+write_marker "$transition_marker" "$RELEASE_ID"
+write_marker "$policy_mode_file" "$policy_activation"
+write_marker "$maintenance_state_file" transition-recorded
+if [ "$policy_activation" = initial ]; then
+  write_marker "$old_day_file" "$captured_old_day"
+fi
 
 rollback_hash="$(printf '%s' "$RELEASE_ID-$LOCK_TOKEN" | sha256sum | awk '{print substr($1, 1, 16)}')"
 rollback_unit="timing-prod-update-rollback-$rollback_hash"
-printf '%s\n' "$rollback_unit" > /etc/timing/.prod-update-rollback-unit.new
-chmod 0644 /etc/timing/.prod-update-rollback-unit.new
-mv -Tf /etc/timing/.prod-update-rollback-unit.new /etc/timing/prod-update-rollback-unit
-systemd-run --quiet --unit="$rollback_unit" --on-active="${ROLLBACK_SECONDS}s" \
+watchdog_lock_token="prod-watchdog.$rollback_hash"
+write_marker "$timer_unit_file" "$rollback_unit"
+
+if ! systemd-run --quiet --unit="$rollback_unit" \
+  --on-active="${rollback_delay_seconds}s" \
   --timer-property=AccuracySec=1s --property=Restart=on-failure \
-  --property=RestartSec=5s /usr/local/sbin/timing-prod-update-rollback "$RELEASE_ID"
+  --property=RestartSec=5s --setenv="TIMING_LOCK_TOKEN=$watchdog_lock_token" \
+  --setenv=TIMING_WATCHDOG=true \
+  --setenv="TIMING_PROD_READY_URL=$PROD_READY_URL" \
+  --setenv="TIMING_PROD_POLICY_BOUNDARY_WAIT_SECONDS=$BOUNDARY_WAIT_SECONDS" \
+  /usr/local/sbin/timing-prod-update-rollback "$RELEASE_ID"; then
+  write_marker "$maintenance_state_file" timer-arm-failed
+  echo "The fail-closed rollback timer could not be proven armed; live traffic is unchanged and transition markers were retained for explicit recovery." >&2
+  exit 70
+fi
+if ! systemctl is-active --quiet "$rollback_unit.timer"; then
+  write_marker "$maintenance_state_file" timer-not-active
+  echo "The rollback timer unit was created but is not active; live traffic is unchanged and transition markers were retained for explicit recovery." >&2
+  exit 70
+fi
+
+cutover_started=true
+if [ "$policy_activation" = initial ]; then
+  gate_stamp="$(TZ=Asia/Seoul date +%Y%m%d-%H%M%S)"
+  gate_day="${gate_stamp%%-*}"
+  gate_hms="${gate_stamp#*-}"
+  if [ "$gate_day" != "$captured_old_day" ] ||
+     [[ "$gate_hms" < 235900 || "$gate_hms" > 235915 ]]; then
+    if [ "$gate_day" != "$captured_old_day" ]; then
+      write_marker "$maintenance_state_file" boundary-race-before-maintenance
+      echo "KST day changed after the watchdog was armed; possible boundary race, entering fail-closed rollback." >&2
+    else
+      write_marker "$maintenance_state_file" gate-window-race
+      echo "The reviewed maintenance window elapsed after the watchdog was armed; entering the gated rollback path." >&2
+    fi
+    exit 65
+  fi
+fi
+
+if ! activate_caddy_template "$maintenance_template" maintenance ||
+   ! verify_maintenance_gate; then
+  write_marker "$maintenance_state_file" maintenance-gate-unproven
+  echo "The reviewed update-maintenance Caddy gate could not be proven locally and through the production URL." >&2
+  exit 1
+fi
+write_marker "$maintenance_state_file" maintenance-gated
 
 systemctl stop timing-server-prod.service
+test "$(systemctl is-active timing-server-prod.service 2>/dev/null || true)" = inactive
+write_marker "$maintenance_state_file" old-service-stopped
+
+if [ "$policy_activation" = initial ] &&
+   [ "$(TZ=Asia/Seoul date +%Y%m%d)" != "$captured_old_day" ]; then
+  write_marker "$maintenance_state_file" boundary-race-before-policy
+  echo "KST day changed before the old service fully stopped; possible mixed-day race, 503 and stopped backend retained." >&2
+  exit 65
+fi
+
+if [ "$policy_activation" = initial ]; then
+  install -m 0644 /dev/null /etc/timing/.prod-ticket-policy.env.new
+  printf 'PlayTickets__DailyBaseTickets="%s"\n' \
+    "$EXPECTED_DAILY_BASE_TICKETS" > /etc/timing/.prod-ticket-policy.env.new
+  printf 'PlayTickets__MaximumAdBonusTickets="%s"\n' \
+    "$EXPECTED_MAXIMUM_AD_BONUS_TICKETS" >> /etc/timing/.prod-ticket-policy.env.new
+  printf 'WebSocket__MaximumConnectionsPerUser="%s"\n' \
+    "$EXPECTED_MAXIMUM_CONNECTIONS_PER_USER" >> /etc/timing/.prod-ticket-policy.env.new
+  chown root:root /etc/timing/.prod-ticket-policy.env.new
+  chmod 0644 /etc/timing/.prod-ticket-policy.env.new
+  test "$(wc -l < /etc/timing/.prod-ticket-policy.env.new)" -eq 3
+  mv -Tf /etc/timing/.prod-ticket-policy.env.new "$policy_file"
+fi
+test -f "$policy_file"
+test ! -L "$policy_file"
+test "$(stat -c '%U:%G:%a' "$policy_file")" = "root:root:644"
+grep -Fqx "PlayTickets__DailyBaseTickets=\"$EXPECTED_DAILY_BASE_TICKETS\"" "$policy_file"
+grep -Fqx "PlayTickets__MaximumAdBonusTickets=\"$EXPECTED_MAXIMUM_AD_BONUS_TICKETS\"" "$policy_file"
+grep -Fqx "WebSocket__MaximumConnectionsPerUser=\"$EXPECTED_MAXIMUM_CONNECTIONS_PER_USER\"" "$policy_file"
+write_marker "$maintenance_state_file" policy-committed
+
+if [ "$policy_activation" = initial ]; then
+  boundary_crossed=false
+  for _ in $(seq 1 $((BOUNDARY_WAIT_SECONDS * 4))); do
+    if [ "$(TZ=Asia/Seoul date +%Y%m%d)" != "$captured_old_day" ]; then
+      boundary_crossed=true
+      break
+    fi
+    sleep 0.25
+  done
+  if [ "$boundary_crossed" != true ]; then
+    write_marker "$maintenance_state_file" boundary-wait-timeout
+    echo "KST day boundary was not observed within the bounded wait; 503 and stopped backend retained." >&2
+    exit 1
+  fi
+  write_marker "$maintenance_state_file" boundary-crossed
+fi
 rm -f /opt/timing/.previous-prod.update
 ln -s "$old_target" /opt/timing/.previous-prod.update
 mv -Tf /opt/timing/.previous-prod.update /opt/timing/previous-prod
 rm -f /opt/timing/.current-prod.update
 ln -s "$new_target" /opt/timing/.current-prod.update
 mv -Tf /opt/timing/.current-prod.update /opt/timing/current-prod
+write_marker "$maintenance_state_file" new-target-selected
 systemctl reset-failed timing-server-prod.service >/dev/null 2>&1 || true
 systemctl start timing-server-prod.service
 
@@ -752,6 +1119,22 @@ if ! printf '%s' "$ready_body" | grep -Eq \
   echo "Cutover adRewardEnabled did not match the deployment expectation." >&2
   exit 65
 fi
+if ! printf '%s' "$ready_body" | grep -Eq \
+  "\"dailyBaseTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_DAILY_BASE_TICKETS[[:space:]]*[,}]" ||
+   ! printf '%s' "$ready_body" | grep -Eq \
+  "\"maximumAdBonusTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_MAXIMUM_AD_BONUS_TICKETS[[:space:]]*[,}]" ||
+   ! printf '%s' "$ready_body" | grep -Eq \
+  "\"maximumConnectionsPerUser\"[[:space:]]*:[[:space:]]*$EXPECTED_MAXIMUM_CONNECTIONS_PER_USER[[:space:]]*[,}]"; then
+  echo "Cutover ticket or per-user connection policy did not match the deployment expectation." >&2
+  exit 65
+fi
+
+write_marker "$maintenance_state_file" new-backend-ready
+if ! activate_caddy_template "$production_template" production; then
+  echo "The new backend is ready, but production Caddy could not reopen." >&2
+  exit 1
+fi
+write_marker "$maintenance_state_file" traffic-open
 
 rm -f "$lock_path/owner"
 rmdir "$lock_path"
@@ -771,15 +1154,30 @@ REMOTE
 
   acquire_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' bash -s" <<'REMOTE'
 set -euo pipefail
 lock_path=/run/lock/timing-prod-deploy.lock
+mutation_lock_path=/run/lock/timing-prod-mutation.lock
+command -v flock >/dev/null 2>&1 || {
+  echo "The production mutation lock command is unavailable." >&2
+  exit 69
+}
+exec 9>"$mutation_lock_path"
+if ! flock -n 9; then
+  echo "Another production process owns the mutation lock." >&2
+  exit 75
+fi
 test -f "$lock_path/owner"
 test "$(cat "$lock_path/owner")" = "$LOCK_TOKEN"
 test "$(cat /etc/timing/prod-update-release)" = "$RELEASE_ID"
 test "$(readlink /opt/timing/current-prod)" = "releases/$RELEASE_ID"
 test "$(systemctl is-active timing-server-prod.service)" = active
 test "$(systemctl is-enabled timing-server-prod.service)" = enabled
+test "$(cat /etc/timing/prod-update-maintenance-state)" = traffic-open
+caddy_state_root=/etc/timing/caddy
+active_site="$(cat "$caddy_state_root/active-site-path")"
+[[ "$active_site" =~ ^/etc/caddy/conf\.d/[A-Za-z0-9._-]+\.caddy$ ]]
+cmp -s "$active_site" "$caddy_state_root/production.caddy"
 ready_body="$(curl -fsS --max-time 3 http://127.0.0.1:5091/health/ready)"
 printf '%s' "$ready_body" | grep -Fq "\"releaseId\":\"$RELEASE_ID\""
 printf '%s' "$ready_body" | grep -Eq '"dependency"[[:space:]]*:[[:space:]]*"redis\+postgres\+mtls"'
@@ -793,8 +1191,27 @@ if ! printf '%s' "$ready_body" | grep -Eq \
   echo "Final adRewardEnabled did not match the deployment expectation." >&2
   exit 65
 fi
+if ! printf '%s' "$ready_body" | grep -Eq \
+  "\"dailyBaseTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_DAILY_BASE_TICKETS[[:space:]]*[,}]" ||
+   ! printf '%s' "$ready_body" | grep -Eq \
+  "\"maximumAdBonusTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_MAXIMUM_AD_BONUS_TICKETS[[:space:]]*[,}]" ||
+   ! printf '%s' "$ready_body" | grep -Eq \
+  "\"maximumConnectionsPerUser\"[[:space:]]*:[[:space:]]*$EXPECTED_MAXIMUM_CONNECTIONS_PER_USER[[:space:]]*[,}]"; then
+  echo "Final ticket or per-user connection policy did not match the deployment expectation." >&2
+  exit 65
+fi
+policy_file=/etc/timing/prod-ticket-policy.env
+test -f "$policy_file"
+test ! -L "$policy_file"
+test "$(wc -l < "$policy_file")" -eq 3
+grep -Fqx "PlayTickets__DailyBaseTickets=\"$EXPECTED_DAILY_BASE_TICKETS\"" "$policy_file"
+grep -Fqx "PlayTickets__MaximumAdBonusTickets=\"$EXPECTED_MAXIMUM_AD_BONUS_TICKETS\"" "$policy_file"
+grep -Fqx "WebSocket__MaximumConnectionsPerUser=\"$EXPECTED_MAXIMUM_CONNECTIONS_PER_USER\"" "$policy_file"
 rollback_unit="$(cat /etc/timing/prod-update-rollback-unit)"
 [[ "$rollback_unit" =~ ^timing-prod-update-rollback-[0-9a-f]{16}$ ]]
+printf '%s\n' "$RELEASE_ID" > /etc/timing/.active-prod-release.new
+chmod 0644 /etc/timing/.active-prod-release.new
+mv -Tf /etc/timing/.active-prod-release.new /etc/timing/active-prod-release
 systemctl stop "$rollback_unit.timer"
 systemctl stop "$rollback_unit.service" >/dev/null 2>&1 || true
 if systemctl is-active --quiet "$rollback_unit.timer" ||
@@ -802,18 +1219,19 @@ if systemctl is-active --quiet "$rollback_unit.timer" ||
   echo "The production update rollback timer could not be disarmed." >&2
   exit 70
 fi
-printf '%s\n' "$RELEASE_ID" > /etc/timing/.active-prod-release.new
-chmod 0644 /etc/timing/.active-prod-release.new
-mv -Tf /etc/timing/.active-prod-release.new /etc/timing/active-prod-release
 rm -f /etc/timing/staged-prod-update /etc/timing/prod-update-release \
-  /etc/timing/prod-update-rollback-target /etc/timing/prod-update-rollback-unit
+  /etc/timing/prod-update-rollback-target /etc/timing/prod-update-rollback-unit \
+  /etc/timing/prod-update-maintenance-state /etc/timing/prod-update-old-day \
+  /etc/timing/prod-update-policy-mode
 rm -f "$lock_path/owner"
 rmdir "$lock_path"
 REMOTE
   remote_lock_acquired=false
   cutover_open=false
-  printf 'Production update complete.\nrelease_id=%s\nshare_reward_expected=%s\nad_reward_expected=%s\n' \
-    "$release_id" "$expected_share_reward_enabled" "$expected_ad_reward_enabled"
+  printf 'Production update complete.\nrelease_id=%s\nshare_reward_expected=%s\nad_reward_expected=%s\ndaily_base_tickets_expected=%s\nmaximum_ad_bonus_tickets_expected=%s\nmaximum_connections_per_user_expected=%s\n' \
+    "$release_id" "$expected_share_reward_enabled" "$expected_ad_reward_enabled" \
+    "$expected_daily_base_tickets" "$expected_maximum_ad_bonus_tickets" \
+    "$expected_maximum_connections_per_user"
 }
 
 run_rollback() {

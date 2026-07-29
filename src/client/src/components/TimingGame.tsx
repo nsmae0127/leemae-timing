@@ -29,6 +29,7 @@ import {
   formatStoryTargetDuration,
 } from "../game/durationFormat";
 import {
+  RANKING_AD_TICKET_DAILY_LIMIT,
   RANKING_TICKET_TOAST_LABEL,
   SHARE_TICKET_DAILY_LIMIT,
 } from "../game/ticketRules";
@@ -355,11 +356,19 @@ export function TimingGame() {
       adTicketClaiming={game.adTicketClaiming}
       adTicketStatus={game.adTicketStatus}
       adTicketRewardPending={game.adTicketRewardPending}
+      adBonusTicketsGrantedToday={
+        game.bootstrap?.playerState.adBonusTicketsGrantedToday ?? 0
+      }
+      maximumAdBonusTickets={
+        game.bootstrap?.playerState.maximumAdBonusTickets ??
+        RANKING_AD_TICKET_DAILY_LIMIT
+      }
       onClaimAdTicket={() => {
         activateAudio();
         playSound("tap");
         void game.claimAdTicket();
       }}
+      onAlternativeRewardsOpen={game.recordAlternativeRewardSheetOpened}
     />
   ) : undefined;
   const showRankingPromotionInvitation =

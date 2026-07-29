@@ -9,6 +9,7 @@ import {
   RANKING_TICKET_AD_REWARD_UNIT,
   isVerifiedRankingTicketAdReward,
   readPendingRankingTicketAdRewardClaim,
+  readPendingRankingTicketAdRewardRecord,
   type RankingTicketRewardedAdControllerOptions,
 } from "../../src/client/src/bridge/rewardedAd";
 
@@ -136,14 +137,32 @@ describe("ranking-ticket rewarded-ad recovery", () => {
   } as const;
 
   it("persists an exact claim synchronously and restores it after WebView recovery", () => {
-    const created = createPendingRankingTicketAdRewardClaim(context, reward);
+    const created = createPendingRankingTicketAdRewardClaim(context, reward, 1);
 
     expect(created.claimId).toMatch(/^[0-9a-f]{32}$/);
     expect(created.receiptToken).toBe(`ait-rewarded-ad:${created.claimId}`);
+    expect(created).not.toHaveProperty("adOpportunityIndex");
     expect(readPendingRankingTicketAdRewardClaim(context)).toEqual(created);
+    expect(readPendingRankingTicketAdRewardRecord(context)).toEqual({
+      claim: created,
+      adOpportunityIndex: 1,
+    });
 
     clearPendingRankingTicketAdRewardClaim(context);
     expect(readPendingRankingTicketAdRewardClaim(context)).toBeUndefined();
+  });
+
+  it("restores legacy claim-only storage without sending local metadata", () => {
+    const created = createPendingRankingTicketAdRewardClaim(context, reward, 2);
+    const storageKey = localStorage.key(0);
+    expect(storageKey).toBeTruthy();
+    localStorage.setItem(storageKey!, JSON.stringify(created));
+
+    const restored = readPendingRankingTicketAdRewardRecord(context);
+
+    expect(restored?.claim).toEqual(created);
+    expect(restored?.claim).not.toHaveProperty("adOpportunityIndex");
+    expect(restored?.adOpportunityIndex).toBeUndefined();
   });
 
   it("deletes a pending claim when its configured ad group no longer matches", () => {
@@ -167,11 +186,13 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
     const load = createLoadBridge();
     const show = createShowBridge();
     const onVerifiedReward = vi.fn();
+    const onLifecycleEvent = vi.fn();
     const controller = new RankingTicketRewardedAdController({
       adGroupId: AIT_TEST_REWARDED_AD_GROUP_ID,
       loadAd: load.bridge,
       showAd: show.bridge,
       onVerifiedReward,
+      onLifecycleEvent,
     });
 
     expect(controller.currentStatus).toBe("idle");
@@ -180,12 +201,14 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
 
     expect(controller.preload()).toBe(true);
     expect(controller.currentStatus).toBe("loading");
+    expect(onLifecycleEvent).toHaveBeenCalledWith("load_started");
     expect(load.bridge).toHaveBeenCalledWith(expect.objectContaining({
       options: { adGroupId: AIT_TEST_REWARDED_AD_GROUP_ID },
     }));
 
     load.loaded();
     expect(controller.currentStatus).toBe("ready");
+    expect(onLifecycleEvent).toHaveBeenCalledWith("load_succeeded");
 
     const result = controller.showIfReady();
     const nativeLifecycle = controller.waitForNativeLifecycle();
@@ -196,6 +219,8 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
     expect(controller.currentStatus).toBe("showing");
     expect(load.cleanup).toHaveBeenCalledOnce();
 
+    show.event({ type: "impression" });
+    show.event({ type: "impression" });
     show.event({
       type: "userEarnedReward",
       data: {
@@ -215,6 +240,7 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
       rewardUnit: RANKING_TICKET_AD_REWARD_UNIT,
       rewardAmount: RANKING_TICKET_AD_REWARD_AMOUNT,
     });
+    expect(onLifecycleEvent).toHaveBeenCalledWith("reward_earned");
     await expect(result).resolves.toBe("rewarded");
     await Promise.resolve();
     expect(nativeFinished).toBe(false);
@@ -223,6 +249,14 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
 
     show.event({ type: "dismissed" });
     await nativeLifecycle;
+    expect(
+      onLifecycleEvent.mock.calls.filter(([event]) => event === "reward_earned"),
+    ).toHaveLength(1);
+    expect(
+      onLifecycleEvent.mock.calls.filter(([event]) => event === "impression"),
+    ).toHaveLength(1);
+    expect(onLifecycleEvent).not.toHaveBeenCalledWith("dismissed");
+    expect(onLifecycleEvent).not.toHaveBeenCalledWith("show_failed");
     expect(nativeFinished).toBe(true);
     expect(show.cleanup).toHaveBeenCalledOnce();
     expect(controller.currentStatus).toBe("idle");
@@ -270,12 +304,14 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
     const show = createShowBridge();
     const onVerifiedReward = vi.fn();
     const onDiagnostic = vi.fn();
+    const onLifecycleEvent = vi.fn();
     const controller = new RankingTicketRewardedAdController({
       adGroupId: AIT_TEST_REWARDED_AD_GROUP_ID,
       loadAd: load.bridge,
       showAd: show.bridge,
       onVerifiedReward,
       onDiagnostic,
+      onLifecycleEvent,
     });
 
     controller.preload();
@@ -291,6 +327,9 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
     await expect(result).resolves.toBe("dismissed");
     expect(onVerifiedReward).not.toHaveBeenCalled();
     expect(onDiagnostic).toHaveBeenCalledWith("reward", expect.any(Error));
+    expect(onLifecycleEvent).not.toHaveBeenCalledWith("reward_earned");
+    expect(onLifecycleEvent).toHaveBeenCalledTimes(4);
+    expect(onLifecycleEvent).toHaveBeenLastCalledWith("dismissed");
   });
 
   it("marks the ad unavailable after a native display error", async () => {
@@ -317,12 +356,14 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
     const load = createLoadBridge();
     const show = createShowBridge();
     const onDiagnostic = vi.fn();
+    const onLifecycleEvent = vi.fn();
     const controller = new RankingTicketRewardedAdController({
       adGroupId: AIT_TEST_REWARDED_AD_GROUP_ID,
       loadAd: load.bridge,
       showAd: show.bridge,
       loadTimeoutMs: 500,
       onDiagnostic,
+      onLifecycleEvent,
     });
 
     controller.preload();
@@ -331,6 +372,10 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
     expect(controller.currentStatus).toBe("unavailable");
     expect(load.cleanup).toHaveBeenCalledOnce();
     expect(onDiagnostic).toHaveBeenCalledWith("load", expect.any(Error));
+    load.fail(new Error("late load error"));
+    expect(
+      onLifecycleEvent.mock.calls.filter(([event]) => event === "load_failed"),
+    ).toHaveLength(1);
   });
 
   it("marks the ad unavailable when the load bridge reports an error", () => {
@@ -347,6 +392,65 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
 
     expect(controller.currentStatus).toBe("unavailable");
     expect(controller.preload()).toBe(false);
+  });
+
+  it("reloads an unavailable ad only once after a bounded delay", () => {
+    vi.useFakeTimers();
+    const load = createLoadBridge();
+    const show = createShowBridge();
+    const onLifecycleEvent = vi.fn();
+    const controller = new RankingTicketRewardedAdController({
+      adGroupId: AIT_TEST_REWARDED_AD_GROUP_ID,
+      loadAd: load.bridge,
+      showAd: show.bridge,
+      unavailableReloadDelayMs: 500,
+      onLifecycleEvent,
+    });
+
+    controller.preload();
+    load.fail();
+    expect(controller.currentStatus).toBe("unavailable");
+    expect(controller.retryUnavailableOnce()).toBe(true);
+    expect(controller.retryUnavailableOnce()).toBe(false);
+
+    vi.advanceTimersByTime(499);
+    expect(load.bridge).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1);
+    expect(load.bridge).toHaveBeenCalledTimes(2);
+    expect(controller.currentStatus).toBe("loading");
+
+    load.fail(new Error("retry failed"));
+    expect(controller.currentStatus).toBe("unavailable");
+    expect(controller.retryUnavailableOnce()).toBe(false);
+    vi.advanceTimersByTime(1_000);
+    expect(load.bridge).toHaveBeenCalledTimes(2);
+    expect(
+      onLifecycleEvent.mock.calls.filter(([event]) => event === "load_started"),
+    ).toHaveLength(2);
+    expect(
+      onLifecycleEvent.mock.calls.filter(([event]) => event === "load_failed"),
+    ).toHaveLength(2);
+  });
+
+  it("cancels a scheduled unavailable reload when disposed", () => {
+    vi.useFakeTimers();
+    const load = createLoadBridge();
+    const show = createShowBridge();
+    const controller = new RankingTicketRewardedAdController({
+      adGroupId: AIT_TEST_REWARDED_AD_GROUP_ID,
+      loadAd: load.bridge,
+      showAd: show.bridge,
+      unavailableReloadDelayMs: 500,
+    });
+
+    controller.preload();
+    load.fail();
+    expect(controller.retryUnavailableOnce()).toBe(true);
+    controller.dispose();
+    vi.advanceTimersByTime(500);
+
+    expect(load.bridge).toHaveBeenCalledOnce();
+    expect(controller.currentStatus).toBe("disabled");
   });
 
   it("stays disabled when either native bridge is unsupported", () => {
@@ -381,11 +485,13 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
     const load = createLoadBridge();
     const show = createShowBridge();
     const onVerifiedReward = vi.fn();
+    const onLifecycleEvent = vi.fn();
     const controller = new RankingTicketRewardedAdController({
       adGroupId: AIT_TEST_REWARDED_AD_GROUP_ID,
       loadAd: load.bridge,
       showAd: show.bridge,
       onVerifiedReward,
+      onLifecycleEvent,
     });
 
     controller.preload();
@@ -402,6 +508,11 @@ describe("ranking-ticket rewarded-ad lifecycle", () => {
 
     await expect(result).resolves.toBe("rewarded");
     expect(onVerifiedReward).toHaveBeenCalledOnce();
+    expect(
+      onLifecycleEvent.mock.calls.filter(([event]) => event === "reward_earned"),
+    ).toHaveLength(1);
+    expect(onLifecycleEvent).not.toHaveBeenCalledWith("show_failed");
+    expect(onLifecycleEvent).not.toHaveBeenCalledWith("dismissed");
   });
 
   it("cleans up correctly when a bridge emits events synchronously", async () => {
