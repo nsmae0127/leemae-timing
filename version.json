@@ -7,7 +7,7 @@
     "appsInTossBundleVersion": "20260730-19",
     "artifactSha256": "99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5",
     "releasedAt": "2026-07-30T11:39:00+09:00",
-    "status": "released3Plus2ClientServerPolicyPending",
+    "status": "released3Plus2ClientAndServerPolicyActive",
     "promotionStatus": "started"
   },
   "productionServerCompatibilityPatch": {
@@ -17,11 +17,26 @@
     "releasedClientCompatibility": "1.1.2"
   },
   "productionServerRelease": {
+    "releaseId": "20260730T032915Z-fb7120025978-clean",
+    "sourceCommit": "fb7120025978dda7b30cd66131e1400428aa9386",
+    "deployedAt": "2026-07-30T12:30:23+09:00",
+    "verifiedAt": "2026-07-30T12:30:59+09:00",
+    "releasedClientCompatibility": "1.2.0",
+    "artifactSha256": "34a80dcca0654298d2f89d6e9c23449b609309be23d4eca44d66db4e50f25643",
+    "backupId": "20260730T033000Z",
+    "ticketPolicy": {
+      "dailyBaseTickets": 3,
+      "maximumAdBonusTickets": 2,
+      "maximumConnectionsPerUser": 1
+    },
+    "status": "active"
+  },
+  "previousProductionServerRelease": {
     "releaseId": "20260721T050243Z-ccf00cd9cd14-clean",
     "sourceCommit": "ccf00cd9cd140119038c52e1fe74ce196c84343f",
     "deployedAt": "2026-07-21T14:07:30+09:00",
     "releasedClientCompatibility": "1.1.6",
-    "status": "active"
+    "status": "rollbackTarget"
   },
   "previousRelease": {
     "version": "1.1.6",
@@ -110,14 +125,21 @@
   "releaseCandidate": {
     "version": "1.2.0",
     "sourceCommit": "8d58be2f4946b318611cda510a336c2505c9de2e",
-    "releaseEngineeringCommit": "568366df8bf03697b1818188c447b2b9d1a0eec2",
-    "productionServerCurrent": "20260721T050243Z-ccf00cd9cd14-clean",
-    "serverChangeRequired": true,
-    "serverPolicyStatus": "unchangedFiveBaseTicketsUnlimitedRewardedAds",
-    "serverPreparationStatus": "deferredUntilMinimumClientSoakComplete",
-    "serverPreparationNotBefore": "2026-07-31T11:39:00+09:00",
-    "initialCutoverWindowKst": "23:59:00-23:59:15",
-    "earliestInitialCutoverWindowStart": "2026-07-31T23:59:00+09:00",
+    "releaseEngineeringCommit": "fb7120025978dda7b30cd66131e1400428aa9386",
+    "productionServerCurrent": "20260730T032915Z-fb7120025978-clean",
+    "serverChangeRequired": false,
+    "serverPolicyStatus": "activeThreeBaseTicketsTwoRewardedAds",
+    "serverPreparationStatus": "completed",
+    "serverActivationMode": "initialPreserveDay",
+    "serverArtifactSha256": "34a80dcca0654298d2f89d6e9c23449b609309be23d4eca44d66db4e50f25643",
+    "serverBackupId": "20260730T033000Z",
+    "serverDeployedAt": "2026-07-30T12:30:23+09:00",
+    "serverVerifiedAt": "2026-07-30T12:30:59+09:00",
+    "supersededStandardPlan": {
+      "serverPreparationNotBefore": "2026-07-31T11:39:00+09:00",
+      "initialCutoverWindowKst": "23:59:00-23:59:15",
+      "earliestInitialCutoverWindowStart": "2026-07-31T23:59:00+09:00"
+    },
     "deploymentId": "019fad1a-46cd-7d95-8f2f-e5f7fba79cb7",
     "appsInTossBundleVersion": "20260730-19",
     "artifactSha256": "99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5",
@@ -129,13 +151,33 @@
     "releasedAt": "2026-07-30T11:39:00+09:00",
     "releaseStatus": "released",
     "rolloutEvidence": {
-      "observedAt": "2026-07-30T11:41:48+09:00",
-      "productionServerRelease": "20260721T050243Z-ccf00cd9cd14-clean",
+      "observedAt": "2026-07-30T12:30:59+09:00",
+      "productionServerRelease": "20260730T032915Z-fb7120025978-clean",
       "dailyActiveUsers": 3,
       "dailyRoundUsers": 3,
       "dailyRankedRounds": 6,
       "dailyLeaderboardParticipants": 2,
-      "middayServerCutoverAllowed": false
+      "ticketAudit": {
+        "remainingKeyCount": 2,
+        "rankedRemainingKeyCount": 2,
+        "orphanPairCount": 0,
+        "mismatchCount": 0,
+        "malformedValueCount": 0,
+        "remainingDistribution": "0:1,7:1",
+        "adCountKeyCount": 0,
+        "adReceiptKeyCount": 0
+      },
+      "readinessDependency": "redis+postgres+mtls",
+      "publicWebSocketStatus": 101,
+      "privateWebSocketStatus": 101,
+      "untrustedWebSocketStatus": 403,
+      "precommitRollbackAttempt": {
+        "releaseId": "20260730T031944Z-be614e4ab5a1-clean",
+        "reason": "redisInfoCrlfParserRejectedStandalonePrimary",
+        "policyCommitted": false,
+        "ticketsMutated": false,
+        "previousServerRestored": true
+      }
     }
   },
   "previousAppsInTossQa": {

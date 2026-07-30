@@ -16,18 +16,19 @@ validates the deployable client version without requiring parent directories.
 - Production deployment ID: `019fad1a-46cd-7d95-8f2f-e5f7fba79cb7`
 - Released client artifact SHA-256:
   `99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5`
-- Production server release: `20260721T050243Z-ccf00cd9cd14-clean`
-- Live ticket policy: five base tickets with uncapped rewarded-ad tickets
-- Server rollout status: minimum client soak in progress
+- Production server release: `20260730T032915Z-fb7120025978-clean`
+- Live ticket policy: three base tickets plus at most two rewarded-ad tickets
+- Per-account authenticated WebSockets: one
+- Server rollout status: active and verified
 
 The console confirms that bundle `20260730-19` is the current released client.
-The production server has not changed and no 3+2 policy file is active.
+Public readiness reports `redis+postgres+mtls` and the exact `3/2/1` policy.
 
-## Released 3+2 client (server policy pending)
+## Released 3+2 client and active server policy
 
 - Candidate version: `1.2.0`
 - Candidate source commit: `8d58be2`
-- Release-engineering follow-up commit: `568366d`
+- Release-engineering follow-up commits: `be614e4`, `fb71200`
 - Channel: Apps in Toss production
 - Console bundle: `20260730-19`
 - Review status: approved
@@ -38,24 +39,44 @@ The production server has not changed and no 3+2 policy file is active.
   `99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5`
 - Production artifact size: 4,342,998 bytes (22 entries)
 - Generated: 2026-07-29 18:00:13 KST
-- Active production server: `20260721T050243Z-ccf00cd9cd14-clean`
+- Active production server: `20260730T032915Z-fb7120025978-clean`
+- Server artifact SHA-256:
+  `34a80dcca0654298d2f89d6e9c23449b609309be23d4eca44d66db4e50f25643`
+- Server backup ID: `20260730T033000Z`
+- Server activated: 2026-07-30 12:30:23 KST
 - Apps in Toss release status: released
-- Server preparation not before: 2026-07-31 11:39 KST
-- Earliest reviewed cutover window: 2026-07-31 23:59:00-23:59:15 KST
 
 This release contains the capped 3+2 ticket policy client, direct
 rewarded-ad CTA after ticket exhaustion, reward-loss guards, and ad-funnel
-telemetry. Keep the existing production server and ticket policy unchanged for
-at least 24 hours after release so ordinary WebView sessions reload this
-client. Its first activation is allowed only through the
-23:59:00-23:59:15 KST maintenance gate after that soak.
+telemetry. The server policy is now active.
 
 The 2026-07-30 11:41 KST production snapshot reported three daily active
 users, six ranked rounds, and two daily leaderboard participants. Zero
-currently connected sockets therefore does not make that Korean calendar day
-unused. Do not overwrite those users' `remaining` keys: the store does not
-separately retain base-ticket consumption, and a blind reset can duplicate
-base, share, ad, or star-milestone value.
+connected sockets did not make that Korean calendar day unused, so the
+operator-approved `initial-preserve-day` path retained the existing balances.
+With public traffic gated and the old backend stopped, the authoritative Redis
+audit found two matching `remaining`/`ranked-remaining` pairs, no orphan,
+mismatch, or malformed values, balance distribution `0:1,7:1`, and zero
+`ad-count` or `ad-receipt` keys. It then committed the persistent `3/2/1`
+policy without writing any ticket key.
+
+The first activation attempt against
+`20260730T031944Z-be614e4ab5a1-clean` rejected the standalone Redis primary
+because GNU `grep` did not treat `\r` as a CR escape. This occurred before
+policy commit; the watchdog path restored
+`20260721T050243Z-ccf00cd9cd14-clean`, reopened traffic, and left tickets and
+policy unchanged. Commit `fb71200` normalizes the `redis-cli` CRLF output and
+adds a regression test. The corrected candidate passed the same audit and
+cutover.
+
+Final public readiness reported the new release, `redis+postgres+mtls`,
+`dailyBaseTickets: 3`, `maximumAdBonusTickets: 2`, and
+`maximumConnectionsPerUser: 1`. Both registered Toss origins returned
+WebSocket `101`, an untrusted origin returned `403`, the service stayed
+active/enabled with `NRestarts=0`, and no failed unit, warning-or-higher
+activation log, transition marker, or active rollback unit remained. Existing
+balances `0` and `7` remain valid for 2026-07-30; users without a key use the
+new base value, and the next KST day starts from the three-ticket base.
 
 ## QA candidate
 

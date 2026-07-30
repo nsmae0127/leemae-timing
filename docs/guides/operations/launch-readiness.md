@@ -14,8 +14,8 @@ The browser QA endpoint and the Apps in Toss production endpoint are intentional
 Current server services:
 
 - `timing-server-dev.service`: active/enabled at `127.0.0.1:5092`; clean release `20260716T081025Z-cc72df383677-clean`; Redis/Postgres namespaces under `timing:qa:*`.
-- `timing-server-prod.service`: active/enabled at `127.0.0.1:5091`; clean release `20260721T014144Z-b79718dec6e0-clean`; readiness dependency `redis+postgres+mtls`; share and rewarded-ad rewards enabled.
-- `previous-prod`: `20260719T072132Z-5ceaf1a90e19-clean`.
+- `timing-server-prod.service`: active/enabled at `127.0.0.1:5091`; clean release `20260730T032915Z-fb7120025978-clean`; readiness dependency `redis+postgres+mtls`; share and rewarded-ad rewards enabled; ticket/ad/socket policy `3/2/1`.
+- `previous-prod`: `20260721T050243Z-ccf00cd9cd14-clean`.
 
 The console-issued mTLS pair passed certificate/private-key matching, Client
 Authentication purpose, validity, and the Apps in Toss transport probe on
@@ -81,6 +81,37 @@ the already installed versioned release.
 
 ## Post-release update notes
 
+### Version 1.2.0 server activation evidence
+
+Apps in Toss bundle `20260730-19` was released at 11:39 KST. At 12:30 KST
+the explicitly approved `initial-preserve-day` update activated production
+server `20260730T032915Z-fb7120025978-clean` with the persistent `3/2/1`
+policy.
+
+- Source commit:
+  `fb7120025978dda7b30cd66131e1400428aa9386` (`sourceDirty=false`).
+- Pre-stage backup ID: `20260730T033000Z`.
+- Release archive SHA-256:
+  `34a80dcca0654298d2f89d6e9c23449b609309be23d4eca44d66db4e50f25643`.
+- Quiesced Redis audit: two `remaining` keys, two matching
+  `ranked-remaining` keys, no orphan/mismatch/malformed values, distribution
+  `0:1,7:1`, and zero `ad-count` or `ad-receipt` keys.
+- Public readiness: `redis+postgres+mtls`, rewards enabled,
+  `dailyBaseTickets: 3`, `maximumAdBonusTickets: 2`,
+  `maximumConnectionsPerUser: 1`.
+- WebSocket probes: both registered Toss origins `101`; untrusted origin
+  `403`.
+- Host state: service active/enabled, `NRestarts=0`, no failed units,
+  warning-or-higher activation logs, transition markers, or active rollback
+  units.
+
+The first candidate `20260730T031944Z-be614e4ab5a1-clean` failed closed before
+policy commit because its GNU `grep` expression did not normalize the CR byte
+in `redis-cli INFO cluster`. Automatic rollback restored
+`20260721T050243Z-ccf00cd9cd14-clean` and reopened traffic without changing
+tickets or policy. The corrected helper strips CR from `INFO` and `ROLE`
+output and has a regression test.
+
 ### 3+2 ticket-policy cutover invariants
 
 The 3+2 rollout is complete only when public `/health/ready` reports
@@ -96,12 +127,16 @@ live main PID. This release attempt must not create the policy file during
 staging. `prepare` must also install the hashed, reviewed Caddy maintenance
 template without changing the active production route.
 
-For first activation, invoke `cutover` so its maintenance gate starts between
-`23:59:00` and `23:59:15` Asia/Seoul. There is no midday bypass. The cutover
-must record its previous target, mode, old KST day, maintenance state, and
-rollback unit before traffic changes. The rollback timer's initial delay must
-be the remaining seconds to midnight plus the full rollback timeout, and its
-systemd timer must report active before traffic changes.
+The standard first-activation path invokes `cutover` so its maintenance gate
+starts between `23:59:00` and `23:59:15` Asia/Seoul. It has no implicit or
+environment-variable-driven midday bypass. A separately reviewed
+`cutover-preserve-day` action may be used only before the first policy file
+exists. It requires the exact current KST day, rejects boundary-adjacent
+execution, preserves every existing ticket key, and must prove from the
+quiesced authoritative Redis primary that all remaining-ticket mirrors match
+and no ad grant key exists. Both paths must record their previous target,
+mode, old KST day, maintenance state, and rollback unit before traffic
+changes, and the rollback timer must report active before traffic changes.
 
 Cutover, finalize, and rollback must hold one kernel mutation lock. The
 watchdog must use a distinct token, retry without taking over while that lock
@@ -121,14 +156,17 @@ PlayTickets__MaximumAdBonusTickets="2"
 WebSocket__MaximumConnectionsPerUser="1"
 ```
 
-Production must stay gated and stopped until the KST day changes. It may reopen
-only after loopback and public readiness prove the release, dependencies, and
-exact `3/2/1` values. Exercise or inspect the rollback path before approval:
-every rollback must gate and stop first, retain a committed policy, and prove
-that the previous process inherited all three environment values. The initial
-1.1.6 rollback target does not expose the new readiness fields, so absence of
-all three fields is a compatibility case only when the process environment
-check passes. A partial response or any mismatched value is a rollback failure.
+The standard `initial` mode must stay gated and stopped until the KST day
+changes. `initial-preserve-day` deliberately skips that wait only after its
+ticket audit succeeds and the confirmed day remains current; existing balances
+remain untouched for that day. Either mode may reopen only after loopback and
+public readiness prove the release, dependencies, and exact `3/2/1` values.
+Exercise or inspect the rollback path before approval: every rollback must
+gate and stop first, retain a committed policy, and prove that the previous
+process inherited all three environment values. The initial 1.1.6 rollback
+target does not expose the new readiness fields, so absence of all three
+fields is a compatibility case only when the process environment check passes.
+A partial response or any mismatched value is a rollback failure.
 
 Before policy commit, recovery is allowed only while the captured old KST day
 is still current. If the day changes first, or if the day changes while Caddy
