@@ -290,6 +290,7 @@ if [ ! -r "$policy_mode_file" ]; then
 fi
 policy_mode="$(cat "$policy_mode_file")"
 if [ "$policy_mode" != initial ] &&
+   [ "$policy_mode" != initial-preserve-day ] &&
    [ "$policy_mode" != binary-only ]; then
   echo "The production policy transition mode is invalid; 503 remains active." >&2
   exit 65
@@ -316,7 +317,8 @@ if [ "$policy_mode" = binary-only ] &&
   exit 65
 fi
 
-if [ "$policy_mode" = initial ]; then
+if [ "$policy_mode" = initial ] ||
+   [ "$policy_mode" = initial-preserve-day ]; then
   if [ ! -r "$old_day_file" ]; then
     echo "The first-activation KST day marker is missing; 503 remains active." >&2
     exit 65
@@ -326,6 +328,9 @@ if [ "$policy_mode" = initial ]; then
     echo "The first-activation KST day marker is invalid; 503 remains active." >&2
     exit 65
   fi
+fi
+
+if [ "$policy_mode" = initial ]; then
   current_day="$(TZ=Asia/Seoul date +%Y%m%d)"
   if [ "$policy_committed" = true ] &&
      [ "$current_day" = "$old_day" ]; then
@@ -347,11 +352,19 @@ if [ "$policy_mode" = initial ]; then
     echo "KST day crossed before policy commit; automatic recovery is unsafe and 503 remains active." >&2
     exit 1
   fi
+elif [ "$policy_mode" = initial-preserve-day ] &&
+     [ "$policy_committed" != true ] &&
+     [ "$(TZ=Asia/Seoul date +%Y%m%d)" != "$old_day" ]; then
+  echo "The preserve-day KST day crossed before policy commit; 503 remains active." >&2
+  exit 1
 fi
 
 # With a committed policy this is a binary-only rollback: 3/2/1 deliberately
-# survives. Before commit on the captured old day, restoring the old binary and
-# old policy is still safe because public traffic was gated before midnight.
+# survives. Before commit, restoring the old binary without the optional policy
+# file is safe. The planned `initial` path additionally enforces its KST boundary
+# invariant above. The explicitly accepted `initial-preserve-day` path restores
+# immediately because its forward transition deliberately preserves that day's
+# existing Redis balances instead of waiting for a fresh day.
 rm -f /opt/timing/.current-prod.update-rollback
 ln -s "$previous_target" /opt/timing/.current-prod.update-rollback
 mv -Tf /opt/timing/.current-prod.update-rollback /opt/timing/current-prod
@@ -485,6 +498,8 @@ fi
 cleanup_transition_markers
 if [ "$policy_committed" = true ]; then
   echo "Production rollback completed on $previous_release_id with persistent 3/2/1."
+elif [ "$policy_mode" = initial-preserve-day ]; then
+  echo "Preserve-day production state restored on $previous_release_id before policy commit."
 else
   echo "Pre-boundary production state restored on $previous_release_id before policy commit."
 fi

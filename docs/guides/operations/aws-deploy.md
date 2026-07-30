@@ -327,11 +327,25 @@ confirmation gate:
 
 The first 3+2 activation is a planned maintenance event. Invoke `cutover` so
 the production host reaches the maintenance gate from `23:59:00` through
-`23:59:15` Asia/Seoul. There is no midday override. The 15-second deadline
-leaves at least 45 seconds for Caddy reload and the service's 30-second stop
-timeout before midnight. The helper checks the KST day and gate window again
+`23:59:15` Asia/Seoul. The standard path has no implicit or
+environment-variable-driven midday override. The 15-second deadline leaves at
+least 45 seconds for Caddy reload and the service's 30-second stop timeout
+before midnight. The helper checks the KST day and gate window again
 immediately before changing traffic, and checks the captured day after the old
 service has stopped.
+
+An explicitly reviewed emergency/low-traffic current-day transition may use
+the `initial-preserve-day` mode instead of the planned boundary path. This is a
+separate, deliberate operator action, not a relaxation of the standard
+`initial` mode. Its forward helper must still install and prove the Caddy `503`
+gate, stop the old backend, capture and validate the KST day, and complete its
+reviewed authoritative ticket-state preflight before committing the policy.
+It does not reset, reduce, or rewrite existing Redis ticket balances: users
+whose balance was created under the five-ticket policy retain that balance for
+the rest of the captured day. The operator therefore consciously accepts both
+that carry-over and the risk that a cached old client can follow its former ad
+flow during the mixed-client window. Use this path only when the observed
+traffic and persisted ticket state make those consequences acceptable.
 
 Before mutating Caddy, the helper records the exact old release, transition
 mode, captured KST day, and rollback unit. It arms the watchdog for the seconds
@@ -399,6 +413,14 @@ recovery is unsafe: production remains on `503` with the backend stopped, and
 the state markers and watchdog remain for manual diagnosis. A KST-day change
 detected during maintenance gating or service stop follows the same
 fail-closed path and is logged as a possible boundary race.
+
+For `initial-preserve-day`, rollback still requires a syntactically valid
+captured KST-day marker but deliberately skips the boundary wait. Before policy
+commit it immediately restores the previous binary with no persistent policy;
+after policy commit it immediately restores the previous binary with the
+persistent `3/2/1` policy. Existing Redis balances remain untouched in either
+case. The standard `initial` boundary checks and `binary-only` behavior are not
+changed by this emergency mode.
 
 Rollback also requires a readable, regular timer-unit marker with the reviewed
 unit-name format. A missing or unreadable marker could leave an unknown

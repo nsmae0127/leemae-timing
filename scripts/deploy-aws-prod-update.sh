@@ -18,12 +18,14 @@ expected_ad_reward_enabled="${TIMING_EXPECT_AD_REWARD_ENABLED:-true}"
 expected_daily_base_tickets="${TIMING_EXPECT_DAILY_BASE_TICKETS:-3}"
 expected_maximum_ad_bonus_tickets="${TIMING_EXPECT_MAXIMUM_AD_BONUS_TICKETS:-2}"
 expected_maximum_connections_per_user="${TIMING_EXPECT_MAXIMUM_CONNECTIONS_PER_USER:-1}"
+expected_ticket_key_prefix="timing:prod:tickets:v2"
 
 usage() {
   cat <<'USAGE'
 Usage:
   deploy-aws-prod-update.sh prepare
   deploy-aws-prod-update.sh cutover <release-id> --confirm-release <release-id>
+  deploy-aws-prod-update.sh cutover-preserve-day <release-id> --confirm-release <release-id> --confirm-kst-day YYYYMMDD
   deploy-aws-prod-update.sh discard <release-id> --confirm-release <release-id>
   deploy-aws-prod-update.sh rollback <release-id> --confirm-release <release-id>
 
@@ -42,6 +44,14 @@ closed and the old backend stopped, it commits the release-independent policy
 on the captured old day, waits for the Korean day to change, then starts the
 new binary. Later binary-only updates skip the boundary wait but use the same
 short 503 maintenance gate.
+
+`cutover-preserve-day` is an explicit one-time alternative for the first 3+2
+activation only. It requires the current KST day as a third confirmation,
+rejects a boundary-adjacent invocation, gates traffic, stops the old backend,
+and proves from authoritative Redis keys that no rewarded-ad ticket was
+granted and every remaining/ranked-remaining mirror matches. It does not
+rewrite or expire any ticket key. Existing balances are preserved for the
+rest of the confirmed day, while users without a key use the new base value.
 
 `discard` removes only a prepared release whose exact staged marker matches.
 It verifies the active service and health, and refuses to remove current-prod,
@@ -63,9 +73,27 @@ if [ "$#" -eq 0 ]; then
 fi
 action="$1"
 release_id=""
+confirmed_kst_day=""
+cutover_policy_request=automatic
 case "$action" in
   prepare)
     [ "$#" -eq 1 ] || { usage >&2; exit 64; }
+    ;;
+  cutover-preserve-day)
+    [ "$#" -eq 6 ] || { usage >&2; exit 64; }
+    release_id="$2"
+    [ "$3" = --confirm-release ] || { usage >&2; exit 64; }
+    [ "$4" = "$release_id" ] || {
+      echo "The confirmation release ID does not match." >&2
+      exit 64
+    }
+    [ "$5" = --confirm-kst-day ] || { usage >&2; exit 64; }
+    confirmed_kst_day="$6"
+    [[ "$confirmed_kst_day" =~ ^[0-9]{8}$ ]] || {
+      echo "The confirmed KST day must use YYYYMMDD." >&2
+      exit 64
+    }
+    cutover_policy_request=preserve-day
     ;;
   cutover | discard | rollback)
     [ "$#" -eq 4 ] || { usage >&2; exit 64; }
@@ -335,7 +363,7 @@ verify_public_release() {
 run_prepare() {
   local command_name source_commit server_sha dll_sha stages_sha titles_sha
   local prod_env_sha candidate_env_sha snapshot_sha prod_service_sha
-  local candidate_service_sha maintenance_caddy_sha rollback_sha
+  local candidate_service_sha maintenance_caddy_sha rollback_sha ticket_audit_sha
   local artifact_sha backup_output backup_id local_backup_directory
   local remote_backup_hashes local_backup_hashes
 
@@ -357,7 +385,8 @@ run_prepare() {
     deploy/aws/timing-server-prod.service \
     deploy/aws/timing-server-prod-candidate.service \
     deploy/aws/timing-update-maintenance.caddy \
-    deploy/aws/timing-prod-update-rollback.sh >/dev/null
+    deploy/aws/timing-prod-update-rollback.sh \
+    deploy/aws/timing-prod-preserve-day-ticket-audit.sh >/dev/null
 
   source_commit="$(git -C "$repo_root" rev-parse HEAD)"
   release_id="${TIMING_RELEASE_ID:-$(date -u +%Y%m%dT%H%M%SZ)-${source_commit:0:12}-clean}"
@@ -411,6 +440,7 @@ run_prepare() {
   install -m 0644 "$repo_root/deploy/aws/timing-server-prod-candidate.service" "$release_root/ops/timing-server-prod-candidate.service"
   install -m 0644 "$repo_root/deploy/aws/timing-update-maintenance.caddy" "$release_root/ops/timing-update-maintenance.caddy"
   install -m 0644 "$repo_root/deploy/aws/timing-prod-update-rollback.sh" "$release_root/ops/timing-prod-update-rollback.sh"
+  install -m 0644 "$repo_root/deploy/aws/timing-prod-preserve-day-ticket-audit.sh" "$release_root/ops/timing-prod-preserve-day-ticket-audit.sh"
 
   git -C "$repo_root" archive --format=tar.gz \
     --output="$release_root/source-snapshot.tar.gz" \
@@ -434,11 +464,13 @@ run_prepare() {
   candidate_service_sha="$(shasum -a 256 "$release_root/ops/timing-server-prod-candidate.service" | awk '{print $1}')"
   maintenance_caddy_sha="$(shasum -a 256 "$release_root/ops/timing-update-maintenance.caddy" | awk '{print $1}')"
   rollback_sha="$(shasum -a 256 "$release_root/ops/timing-prod-update-rollback.sh" | awk '{print $1}')"
-  printf '{\n  "releaseId": "%s",\n  "builtAtUtc": "%s",\n  "sourceCommit": "%s",\n  "sourceDirty": false,\n  "runtime": "linux-x64",\n  "protocolVersion": 2,\n  "sha256": {\n    "Timing.Server": "%s",\n    "Timing.Server.dll": "%s",\n    "data/stages.json": "%s",\n    "data/titles.json": "%s",\n    "prod.env": "%s",\n    "candidate-prod.env": "%s",\n    "source-snapshot.tar.gz": "%s",\n    "ops/timing-server-prod.service": "%s",\n    "ops/timing-server-prod-candidate.service": "%s",\n    "ops/timing-update-maintenance.caddy": "%s",\n    "ops/timing-prod-update-rollback.sh": "%s"\n  }\n}\n' \
+  ticket_audit_sha="$(shasum -a 256 "$release_root/ops/timing-prod-preserve-day-ticket-audit.sh" | awk '{print $1}')"
+  printf '{\n  "releaseId": "%s",\n  "builtAtUtc": "%s",\n  "sourceCommit": "%s",\n  "sourceDirty": false,\n  "runtime": "linux-x64",\n  "protocolVersion": 2,\n  "sha256": {\n    "Timing.Server": "%s",\n    "Timing.Server.dll": "%s",\n    "data/stages.json": "%s",\n    "data/titles.json": "%s",\n    "prod.env": "%s",\n    "candidate-prod.env": "%s",\n    "source-snapshot.tar.gz": "%s",\n    "ops/timing-server-prod.service": "%s",\n    "ops/timing-server-prod-candidate.service": "%s",\n    "ops/timing-update-maintenance.caddy": "%s",\n    "ops/timing-prod-update-rollback.sh": "%s",\n    "ops/timing-prod-preserve-day-ticket-audit.sh": "%s"\n  }\n}\n' \
     "$release_id" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$source_commit" \
     "$server_sha" "$dll_sha" "$stages_sha" "$titles_sha" "$prod_env_sha" \
     "$candidate_env_sha" "$snapshot_sha" "$prod_service_sha" \
     "$candidate_service_sha" "$maintenance_caddy_sha" "$rollback_sha" \
+    "$ticket_audit_sha" \
     > "$release_root/manifest.json"
 
   tar -C "$release_root" -czf "$artifact_archive" .
@@ -489,7 +521,7 @@ run_prepare() {
   }
 
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' EXPECTED_DLL_SHA='$dll_sha' EXPECTED_PROD_ENV_SHA='$prod_env_sha' EXPECTED_CANDIDATE_ENV_SHA='$candidate_env_sha' EXPECTED_PROD_SERVICE_SHA='$prod_service_sha' EXPECTED_CANDIDATE_SERVICE_SHA='$candidate_service_sha' EXPECTED_MAINTENANCE_CADDY_SHA='$maintenance_caddy_sha' EXPECTED_ROLLBACK_SHA='$rollback_sha' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' LOCK_TOKEN='$lock_token' UPLOAD_ROOT='$remote_upload' PUBLIC_ORIGIN='$public_origin' PRIVATE_ORIGIN='$private_origin' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' EXPECTED_DLL_SHA='$dll_sha' EXPECTED_PROD_ENV_SHA='$prod_env_sha' EXPECTED_CANDIDATE_ENV_SHA='$candidate_env_sha' EXPECTED_PROD_SERVICE_SHA='$prod_service_sha' EXPECTED_CANDIDATE_SERVICE_SHA='$candidate_service_sha' EXPECTED_MAINTENANCE_CADDY_SHA='$maintenance_caddy_sha' EXPECTED_ROLLBACK_SHA='$rollback_sha' EXPECTED_TICKET_AUDIT_SHA='$ticket_audit_sha' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' LOCK_TOKEN='$lock_token' UPLOAD_ROOT='$remote_upload' PUBLIC_ORIGIN='$public_origin' PRIVATE_ORIGIN='$private_origin' bash -s" <<'REMOTE'
 set -euo pipefail
 release_root="/opt/timing/releases/$RELEASE_ID"
 lock_path=/run/lock/timing-prod-deploy.lock
@@ -585,6 +617,7 @@ test "$(sha256sum "$release_root/ops/timing-server-prod.service" | awk '{print $
 test "$(sha256sum "$release_root/ops/timing-server-prod-candidate.service" | awk '{print $1}')" = "$EXPECTED_CANDIDATE_SERVICE_SHA"
 test "$(sha256sum "$release_root/ops/timing-update-maintenance.caddy" | awk '{print $1}')" = "$EXPECTED_MAINTENANCE_CADDY_SHA"
 test "$(sha256sum "$release_root/ops/timing-prod-update-rollback.sh" | awk '{print $1}')" = "$EXPECTED_ROLLBACK_SHA"
+test "$(sha256sum "$release_root/ops/timing-prod-preserve-day-ticket-audit.sh" | awk '{print $1}')" = "$EXPECTED_TICKET_AUDIT_SHA"
 
 # Migrate the release-independent production unit without restarting the live
 # process. Only the exact previous unit (the new optional EnvironmentFile line
@@ -787,7 +820,7 @@ REMOTE
 run_cutover() {
   acquire_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' ROLLBACK_SECONDS='$rollback_timeout' BOUNDARY_WAIT_SECONDS='$policy_boundary_wait_seconds' PROD_READY_URL='$prod_ready_url' PROD_READY_HOST='$prod_ready_host' PROD_READY_PORT='$prod_ready_port' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' ROLLBACK_SECONDS='$rollback_timeout' BOUNDARY_WAIT_SECONDS='$policy_boundary_wait_seconds' PROD_READY_URL='$prod_ready_url' PROD_READY_HOST='$prod_ready_host' PROD_READY_PORT='$prod_ready_port' CUTOVER_POLICY_REQUEST='$cutover_policy_request' CONFIRMED_KST_DAY='$confirmed_kst_day' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' EXPECTED_TICKET_KEY_PREFIX='$expected_ticket_key_prefix' bash -s" <<'REMOTE'
 set -euo pipefail
 lock_path=/run/lock/timing-prod-deploy.lock
 mutation_lock_path=/run/lock/timing-prod-mutation.lock
@@ -812,6 +845,24 @@ if [ "$PROD_READY_PORT" -ne 443 ]; then
   expected_ready_authority="$PROD_READY_HOST:$PROD_READY_PORT"
 fi
 test "$ready_authority" = "$expected_ready_authority"
+if [ "$CUTOVER_POLICY_REQUEST" != automatic ] &&
+   [ "$CUTOVER_POLICY_REQUEST" != preserve-day ]; then
+  echo "The production cutover policy request is invalid." >&2
+  exit 64
+fi
+if [ "$CUTOVER_POLICY_REQUEST" = preserve-day ]; then
+  if [[ ! "$CONFIRMED_KST_DAY" =~ ^[0-9]{8}$ ]]; then
+    echo "The preserve-day cutover requires a valid confirmed KST day." >&2
+    exit 64
+  fi
+elif [ -n "$CONFIRMED_KST_DAY" ]; then
+  echo "A confirmed KST day is valid only for preserve-day cutover." >&2
+  exit 64
+fi
+if [[ ! "$EXPECTED_TICKET_KEY_PREFIX" =~ ^[A-Za-z0-9:_-]{1,128}$ ]]; then
+  echo "The expected production ticket key prefix is invalid." >&2
+  exit 64
+fi
 exec 9>"$mutation_lock_path"
 if ! flock -n 9; then
   echo "Another production process owns the mutation lock." >&2
@@ -837,17 +888,27 @@ cmp -s "$maintenance_template" \
   "/opt/timing/$new_target/ops/timing-update-maintenance.caddy"
 rollback_helper=/usr/local/sbin/timing-prod-update-rollback
 staged_rollback_helper="/opt/timing/$new_target/ops/timing-prod-update-rollback.sh"
+ticket_audit_helper="/opt/timing/$new_target/ops/timing-prod-preserve-day-ticket-audit.sh"
 test -f "$rollback_helper"
 test ! -L "$rollback_helper"
 test -x "$rollback_helper"
 test "$(stat -c '%U:%G:%a' "$rollback_helper")" = "root:root:755"
 cmp -s "$rollback_helper" "$staged_rollback_helper"
+if [ "$CUTOVER_POLICY_REQUEST" = preserve-day ]; then
+  test -f "$ticket_audit_helper"
+  test ! -L "$ticket_audit_helper"
+  test "$(stat -c '%U:%G:%a' "$ticket_audit_helper")" = "root:root:644"
+fi
 grep -Fqx "PlayTickets__DailyBaseTickets=\"$EXPECTED_DAILY_BASE_TICKETS\"" \
   "/opt/timing/$new_target/prod.env"
 grep -Fqx "PlayTickets__MaximumAdBonusTickets=\"$EXPECTED_MAXIMUM_AD_BONUS_TICKETS\"" \
   "/opt/timing/$new_target/prod.env"
 grep -Fqx "WebSocket__MaximumConnectionsPerUser=\"$EXPECTED_MAXIMUM_CONNECTIONS_PER_USER\"" \
   "/opt/timing/$new_target/prod.env"
+if [ "$CUTOVER_POLICY_REQUEST" = preserve-day ]; then
+  grep -Fqx "PlayTickets__KeyPrefix=\"$EXPECTED_TICKET_KEY_PREFIX\"" \
+    "/opt/timing/$new_target/prod.env"
+fi
 
 transition_marker=/etc/timing/prod-update-release
 rollback_target_file=/etc/timing/prod-update-rollback-target
@@ -920,6 +981,30 @@ verify_maintenance_gate() {
     probe_maintenance_url "$PROD_READY_URL"
 }
 
+verify_preserve_day_window() {
+  local current_stamp current_day current_hms hour minute second
+  local seconds_since_midnight seconds_until_midnight boundary_margin
+
+  current_stamp="$(TZ=Asia/Seoul date +%Y%m%d-%H%M%S)"
+  current_day="${current_stamp%%-*}"
+  current_hms="${current_stamp#*-}"
+  if [ "$current_day" != "$CONFIRMED_KST_DAY" ]; then
+    echo "The confirmed KST day no longer matches the production host." >&2
+    return 1
+  fi
+  hour="${current_hms:0:2}"
+  minute="${current_hms:2:2}"
+  second="${current_hms:4:2}"
+  seconds_since_midnight=$((10#$hour * 3600 + 10#$minute * 60 + 10#$second))
+  seconds_until_midnight=$((86400 - seconds_since_midnight))
+  boundary_margin=$((ROLLBACK_SECONDS + BOUNDARY_WAIT_SECONDS + 60))
+  if [ "$seconds_since_midnight" -le "$boundary_margin" ] ||
+     [ "$seconds_until_midnight" -le "$boundary_margin" ]; then
+    echo "Preserve-day activation is not allowed near the KST day boundary." >&2
+    return 1
+  fi
+}
+
 policy_activation=initial
 if [ -e "$policy_file" ]; then
   if [ ! -f "$policy_file" ] ||
@@ -932,7 +1017,14 @@ if [ -e "$policy_file" ]; then
     echo "The existing persistent production policy is not the exact reviewed 3/2/1 policy." >&2
     exit 65
   fi
+  if [ "$CUTOVER_POLICY_REQUEST" = preserve-day ]; then
+    echo "Preserve-day activation is valid only before the first persistent 3+2 policy activation." >&2
+    exit 65
+  fi
   policy_activation=binary-only
+elif [ "$CUTOVER_POLICY_REQUEST" = preserve-day ]; then
+  verify_preserve_day_window
+  policy_activation=initial-preserve-day
 fi
 
 captured_old_day=""
@@ -947,10 +1039,16 @@ if [ "$policy_activation" = initial ]; then
   fi
   gate_second="${gate_hms:4:2}"
   seconds_until_midnight=$((60 - 10#$gate_second))
+elif [ "$policy_activation" = initial-preserve-day ]; then
+  captured_old_day="$CONFIRMED_KST_DAY"
 fi
 old_target="$(readlink /opt/timing/current-prod)"
 [[ "$old_target" =~ ^releases/[A-Za-z0-9._-]{1,128}$ ]]
 test "$old_target" != "$new_target"
+if [ "$CUTOVER_POLICY_REQUEST" = preserve-day ]; then
+  grep -Fqx "PlayTickets__KeyPrefix=\"$EXPECTED_TICKET_KEY_PREFIX\"" \
+    "/opt/timing/$old_target/prod.env"
+fi
 old_id="${old_target#releases/}"
 test -r /etc/timing/active-prod-release
 test "$(cat /etc/timing/active-prod-release)" = "$old_id"
@@ -994,7 +1092,8 @@ write_marker "$rollback_target_file" "$old_target"
 write_marker "$transition_marker" "$RELEASE_ID"
 write_marker "$policy_mode_file" "$policy_activation"
 write_marker "$maintenance_state_file" transition-recorded
-if [ "$policy_activation" = initial ]; then
+if [ "$policy_activation" = initial ] ||
+   [ "$policy_activation" = initial-preserve-day ]; then
   write_marker "$old_day_file" "$captured_old_day"
 fi
 
@@ -1037,6 +1136,12 @@ if [ "$policy_activation" = initial ]; then
     fi
     exit 65
   fi
+elif [ "$policy_activation" = initial-preserve-day ]; then
+  if ! verify_preserve_day_window; then
+    write_marker "$maintenance_state_file" preserve-day-window-race
+    echo "The preserve-day window changed after the watchdog was armed; entering rollback." >&2
+    exit 65
+  fi
 fi
 
 if ! activate_caddy_template "$maintenance_template" maintenance ||
@@ -1058,7 +1163,34 @@ if [ "$policy_activation" = initial ] &&
   exit 65
 fi
 
-if [ "$policy_activation" = initial ]; then
+if [ "$policy_activation" = initial-preserve-day ]; then
+  if ! verify_preserve_day_window; then
+    write_marker "$maintenance_state_file" preserve-day-window-before-audit
+    echo "The preserve-day window changed before the authoritative ticket audit." >&2
+    exit 65
+  fi
+  ticket_audit_output=""
+  if ! ticket_audit_output="$(
+    TIMING_ENV_FILE=/etc/timing/prod-secrets.env \
+      TIMING_TICKET_KEY_PREFIX="$EXPECTED_TICKET_KEY_PREFIX" \
+      bash "$ticket_audit_helper" "$captured_old_day"
+  )"; then
+    printf '%s\n' "$ticket_audit_output"
+    write_marker "$maintenance_state_file" preserve-day-ticket-audit-failed
+    echo "The authoritative Redis ticket audit rejected preserve-day activation." >&2
+    exit 65
+  fi
+  printf '%s\n' "$ticket_audit_output"
+  write_marker "$maintenance_state_file" preserve-day-ticket-audit-passed
+  if ! verify_preserve_day_window; then
+    write_marker "$maintenance_state_file" preserve-day-window-after-audit
+    echo "The preserve-day window changed after the authoritative ticket audit." >&2
+    exit 65
+  fi
+fi
+
+if [ "$policy_activation" = initial ] ||
+   [ "$policy_activation" = initial-preserve-day ]; then
   install -m 0644 /dev/null /etc/timing/.prod-ticket-policy.env.new
   printf 'PlayTickets__DailyBaseTickets="%s"\n' \
     "$EXPECTED_DAILY_BASE_TICKETS" > /etc/timing/.prod-ticket-policy.env.new
@@ -1161,7 +1293,7 @@ REMOTE
 
   acquire_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' EXPECTED_CUTOVER_POLICY_REQUEST='$cutover_policy_request' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' bash -s" <<'REMOTE'
 set -euo pipefail
 lock_path=/run/lock/timing-prod-deploy.lock
 mutation_lock_path=/run/lock/timing-prod-mutation.lock
@@ -1181,6 +1313,12 @@ test "$(readlink /opt/timing/current-prod)" = "releases/$RELEASE_ID"
 test "$(systemctl is-active timing-server-prod.service)" = active
 test "$(systemctl is-enabled timing-server-prod.service)" = enabled
 test "$(cat /etc/timing/prod-update-maintenance-state)" = traffic-open
+policy_mode="$(cat /etc/timing/prod-update-policy-mode)"
+if [ "$EXPECTED_CUTOVER_POLICY_REQUEST" = preserve-day ]; then
+  test "$policy_mode" = initial-preserve-day
+else
+  [ "$policy_mode" = initial ] || [ "$policy_mode" = binary-only ]
+fi
 caddy_state_root=/etc/timing/caddy
 active_site="$(cat "$caddy_state_root/active-site-path")"
 [[ "$active_site" =~ ^/etc/caddy/conf\.d/[A-Za-z0-9._-]+\.caddy$ ]]
@@ -1249,7 +1387,7 @@ run_rollback() {
 
 case "$action" in
   prepare) run_prepare ;;
-  cutover) run_cutover ;;
+  cutover | cutover-preserve-day) run_cutover ;;
   discard) run_discard ;;
   rollback) run_rollback ;;
 esac
