@@ -2,10 +2,12 @@
   "version": "1.2.0",
   "channel": "release",
   "releasedBaseline": {
-    "version": "1.1.6",
-    "appsInTossDeploymentId": "019f8763-746f-748d-a2b8-69562fc9d35b",
-    "artifactSha256": "08d4d1833140086a8643773d71f08aa6aa36381e77583b89abd72babab76b91a",
-    "releaseConfirmedByUser": true,
+    "version": "1.2.0",
+    "appsInTossDeploymentId": "019fa740-2229-7ac3-b1b3-bed4afb85ca6",
+    "appsInTossBundleVersion": "20260728-18",
+    "artifactSha256": "97bf4b1df583f9f190ed63269d0691836a6feabc4cf270346b1e53d6fecc4a33",
+    "releasedAt": "2026-07-28T18:22:00+09:00",
+    "status": "releasedPre3Plus2Policy",
     "promotionStatus": "started"
   },
   "productionServerCompatibilityPatch": {
@@ -22,6 +24,12 @@
     "status": "active"
   },
   "previousRelease": {
+    "version": "1.1.6",
+    "appsInTossDeploymentId": "019f8763-746f-748d-a2b8-69562fc9d35b",
+    "artifactSha256": "08d4d1833140086a8643773d71f08aa6aa36381e77583b89abd72babab76b91a",
+    "releaseConfirmedByUser": true
+  },
+  "olderRelease": {
     "version": "1.1.5",
     "appsInTossDeploymentId": "019f84ae-26c3-7239-bb02-1e2d8990c6a1",
     "artifactSha256": "f965183e1c933473c3cbe859eb36c8ace994b3cce2ebf573336c2b99a887c423",
@@ -78,22 +86,46 @@
     "status": "supersededBy1.2.0BeforeRelease",
     "preparedServerDiscarded": true
   },
-  "releaseCandidate": {
+  "releasedArtifact": {
     "version": "1.2.0",
     "sourceCommit": "cb58cf1062f60ba8b7e0de2f3093f26bd5d6d10f",
     "sourceQaVersion": "1.2.0-qa.2",
     "sourceQaCommit": "8f20f6bb86bde1d02b9732e2be1fba38c98ba144",
     "qaServerRelease": "20260728T054743Z-cb58cf1062f6-clean",
     "productionServerCurrent": "20260721T050243Z-ccf00cd9cd14-clean",
-    "productionServerPrepared": "20260728T055553Z-cb58cf1062f6-clean",
+    "discardedProductionServerCandidate": "20260728T055553Z-cb58cf1062f6-clean",
     "serverChangeRequired": true,
     "serverArtifactSha256": "182054bad0fe6f407f9020521da7f251e1a0c836ba6e96f183b45c76a067c2be",
     "serverBackupId": "20260728T055646Z",
     "deploymentId": "019fa740-2229-7ac3-b1b3-bed4afb85ca6",
+    "appsInTossBundleVersion": "20260728-18",
     "artifactSha256": "97bf4b1df583f9f190ed63269d0691836a6feabc4cf270346b1e53d6fecc4a33",
     "generatedAt": "2026-07-28T14:43:52+09:00",
-    "status": "staleAfter3Plus2PolicyChanges",
-    "replacementRequired": true
+    "releasedAt": "2026-07-28T18:22:00+09:00",
+    "releaseStatus": "released",
+    "activeTicketPolicy": "fiveBaseTicketsUnlimitedRewardedAds",
+    "replacementStatus": "supersededBy3Plus2CandidateUnderReview",
+    "preparedServerDiscarded": true
+  },
+  "releaseCandidate": {
+    "version": "1.2.0",
+    "sourceCommit": "8d58be2f4946b318611cda510a336c2505c9de2e",
+    "releaseEngineeringCommit": "568366df8bf03697b1818188c447b2b9d1a0eec2",
+    "productionServerCurrent": "20260721T050243Z-ccf00cd9cd14-clean",
+    "serverChangeRequired": true,
+    "serverPolicyStatus": "unchangedFiveBaseTicketsUnlimitedRewardedAds",
+    "serverPreparationStatus": "deferredUntilClientReleasePlusOneFullKstDay",
+    "initialCutoverWindowKst": "23:59:00-23:59:15",
+    "deploymentId": "019fad1a-46cd-7d95-8f2f-e5f7fba79cb7",
+    "appsInTossBundleVersion": "20260730-19",
+    "artifactSha256": "99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5",
+    "artifactSizeBytes": 4342998,
+    "artifactEntryCount": 22,
+    "generatedAt": "2026-07-29T18:00:13+09:00",
+    "reviewStatus": "underReview",
+    "reviewStatusObservedOn": "2026-07-30",
+    "reviewResultEstimate": "within3BusinessDays",
+    "releaseStatus": "notReleased"
   },
   "previousAppsInTossQa": {
     "version": "1.1.2-qa.2",
@@ -106,7 +138,7 @@
     "completionVisibilityTest": "passed",
     "promotionReview": "approved"
   },
-  "releasedArtifact": {
+  "previousReleasedArtifact": {
     "version": "1.1.6",
     "sourceCommit": "3fe3ef28a08aca0dc8be9e3fcaf0b418ee10a6e1",
     "deploymentId": "019f8763-746f-748d-a2b8-69562fc9d35b",

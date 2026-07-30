@@ -6,27 +6,49 @@
 The same command also runs in Vercel's client-only upload context, where it
 validates the deployable client version without requiring parent directories.
 
-## Baseline
+## Current production
 
-- Service version: `1.1.6`
-- Apps in Toss deployment ID: `019f8763-746f-748d-a2b8-69562fc9d35b`
-- Client artifact SHA-256:
-  `08d4d1833140086a8643773d71f08aa6aa36381e77583b89abd72babab76b91a`
-- Production server release: `20260721T050243Z-ccf00cd9cd14-clean`
-- Released: user-confirmed; exact console timestamp not recorded
-- Ranking promotion: approved and started
-
-## Current release
-
-- Released version: `1.1.6`
-- Previous release: `1.1.5`
+- Service version: `1.2.0`
 - Channel: Apps in Toss live
-- Released source commit: `3fe3ef2`
-- Production review artifact: `src/client/leemae-timing.ait`
-- Production deployment ID: `019f8763-746f-748d-a2b8-69562fc9d35b`
-- Production review artifact SHA-256:
-  `08d4d1833140086a8643773d71f08aa6aa36381e77583b89abd72babab76b91a`
-- Production review artifact generated: 2026-07-22 10:14:35 KST
+- Console bundle: `20260728-18`
+- Released: 2026-07-28 18:22 KST
+- Released source commit: `cb58cf1`
+- Production deployment ID: `019fa740-2229-7ac3-b1b3-bed4afb85ca6`
+- Released client artifact SHA-256:
+  `97bf4b1df583f9f190ed63269d0691836a6feabc4cf270346b1e53d6fecc4a33`
+- Production server release: `20260721T050243Z-ccf00cd9cd14-clean`
+- Live ticket policy: five base tickets with uncapped rewarded-ad tickets
+- Replacement status: the 3+2 client bundle `20260730-19` is under review
+
+The console confirms that bundle `20260728-18` was released. It remains the
+live client until its replacement is approved and explicitly released. The
+production server has not changed and no 3+2 policy file is active.
+
+## Replacement production candidate (under review)
+
+- Candidate version: `1.2.0`
+- Candidate source commit: `8d58be2`
+- Release-engineering follow-up commit: `568366d`
+- Channel: Apps in Toss production review
+- Console bundle: `20260730-19`
+- Review status: under review, observed 2026-07-30
+- Console review estimate: result within three business days
+- Production `.ait`: `src/client/leemae-timing.ait`
+- Production deployment ID: `019fad1a-46cd-7d95-8f2f-e5f7fba79cb7`
+- Production artifact SHA-256:
+  `99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5`
+- Production artifact size: 4,342,998 bytes (22 entries)
+- Generated: 2026-07-29 18:00:13 KST
+- Active production server: `20260721T050243Z-ccf00cd9cd14-clean`
+- Apps in Toss release status: not released
+
+This replacement contains the capped 3+2 ticket policy client, direct
+rewarded-ad CTA after ticket exhaustion, reward-loss guards, and ad-funnel
+telemetry. Review submission does not authorize a server policy cutover. Keep
+the existing production server and ticket policy unchanged until this client
+is actually released, then wait at least one full KST day before preparing the
+matching server. Its first activation is allowed only through the
+23:59:00-23:59:15 KST maintenance gate.
 
 ## QA candidate
 
@@ -182,33 +204,41 @@ status card after bootstrap. Its compiled bundle contains only the QA WebSocket
 endpoint and test promotion code. The Apps in Toss QA artifact uses the test
 promotion profile and is not a production artifact.
 
-## Stale production review artifact (do not submit)
+## Released pre-3+2 artifact (replacement pending)
 
 - Candidate version: `1.2.0`
 - Source QA: `1.2.0-qa.2`
 - Candidate source commit: `cb58cf1`
-- Channel: Apps in Toss production review
+- Channel: Apps in Toss live
+- Console bundle: `20260728-18`
 - Matching QA server: `20260728T054743Z-cb58cf1062f6-clean`
 - Active production server: `20260721T050243Z-ccf00cd9cd14-clean`
-- Prepared production server: `20260728T055553Z-cb58cf1062f6-clean`
+- Discarded production server candidate:
+  `20260728T055553Z-cb58cf1062f6-clean`
 - Prepared server artifact SHA-256:
   `182054bad0fe6f407f9020521da7f251e1a0c836ba6e96f183b45c76a067c2be`
 - Prepared server backup ID: `20260728T055646Z`
 - Server update required: yes
-- Production `.ait`: `src/client/leemae-timing.ait`
+- Production `.ait` path at build time: `src/client/leemae-timing.ait`
 - Production deployment ID: `019fa740-2229-7ac3-b1b3-bed4afb85ca6`
 - Production artifact SHA-256:
   `97bf4b1df583f9f190ed63269d0691836a6feabc4cf270346b1e53d6fecc4a33`
 - Production artifact size: 4,340,510 bytes (22 entries)
 - Generated: 2026-07-28 14:43:52 KST
-- Apps in Toss release status: superseded locally before submission
+- Released: 2026-07-28 18:22 KST
+- Apps in Toss release status: released; replacement bundle `20260730-19`
+  is under review
 
-This artifact and its prepared server predate the 3+2 ticket policy and direct
-rewarded-ad CTA now present in the working source. They must not be submitted,
-released, or activated. Build and verify a replacement client candidate first;
-keep the production server on the existing five-base/unlimited-ad policy during
-the client rollout, then prepare a matching 3+2 server for the later Korean
-day-boundary cutover described in `server-setup.md`.
+The earlier local record incorrectly described this artifact as superseded
+before submission. The Apps in Toss console confirms that it was released as
+bundle `20260728-18`. The packaging output path now contains the replacement,
+so identify this released artifact by its deployment ID and SHA-256 rather
+than by the mutable local filename.
+
+This released client and its discarded server candidate predate the 3+2 ticket
+policy and direct rewarded-ad CTA. The active production server therefore
+remains on the existing five-base/unlimited-ad policy. Do not reactivate the
+discarded candidate or treat the new review submission as a client release.
 
 This candidate promotes the timing path verified as `1.1.7-qa.1` together with
 World 4 `시간의 균열`, stages 131 through 140, four persistent titles, a
@@ -224,13 +254,13 @@ client contains four worlds, 40 sequential stages, 34 titles, and the four
 intended new-title flags. Client tests (204), server tests (240), contract tests
 (7), production build, QA deployment, artifact inspection, and isolated
 production-candidate smoke passed. The new server is installed only as an
-inactive staged candidate; the active production server and live traffic are
-unchanged. These historical checks do not make either stale artifact
-releasable. After Apps in Toss approval, release a newly built compatible
-client while the old server policy remains active, wait at least one full KST
-day, then prepare its matching server. Activate that server through the
-23:59:00-23:59:15 KST maintenance gate, keep production closed until the
-captured day changes, and verify public readiness before reopening.
+inactive staged candidate and was later explicitly discarded; the active
+production server and live traffic are unchanged. After Apps in Toss approval,
+explicitly release bundle `20260730-19` while the old server policy remains
+active, wait at least one full KST day, and only then prepare its matching
+server. Activate that server through the 23:59:00-23:59:15 KST maintenance
+gate, keep production closed until the captured day changes, and verify public
+readiness before reopening.
 
 ### Superseded production candidate (`1.1.7`)
 
