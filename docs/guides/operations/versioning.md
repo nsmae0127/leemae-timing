@@ -10,29 +10,28 @@ validates the deployable client version without requiring parent directories.
 
 - Service version: `1.2.0`
 - Channel: Apps in Toss live
-- Console bundle: `20260728-18`
-- Released: 2026-07-28 18:22 KST
-- Released source commit: `cb58cf1`
-- Production deployment ID: `019fa740-2229-7ac3-b1b3-bed4afb85ca6`
+- Console bundle: `20260730-19`
+- Released: 2026-07-30 11:39 KST
+- Released source commit: `8d58be2`
+- Production deployment ID: `019fad1a-46cd-7d95-8f2f-e5f7fba79cb7`
 - Released client artifact SHA-256:
-  `97bf4b1df583f9f190ed63269d0691836a6feabc4cf270346b1e53d6fecc4a33`
+  `99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5`
 - Production server release: `20260721T050243Z-ccf00cd9cd14-clean`
 - Live ticket policy: five base tickets with uncapped rewarded-ad tickets
-- Replacement status: the 3+2 client bundle `20260730-19` is under review
+- Server rollout status: minimum client soak in progress
 
-The console confirms that bundle `20260728-18` was released. It remains the
-live client until its replacement is approved and explicitly released. The
-production server has not changed and no 3+2 policy file is active.
+The console confirms that bundle `20260730-19` is the current released client.
+The production server has not changed and no 3+2 policy file is active.
 
-## Replacement production candidate (under review)
+## Released 3+2 client (server policy pending)
 
 - Candidate version: `1.2.0`
 - Candidate source commit: `8d58be2`
 - Release-engineering follow-up commit: `568366d`
-- Channel: Apps in Toss production review
+- Channel: Apps in Toss production
 - Console bundle: `20260730-19`
-- Review status: under review, observed 2026-07-30
-- Console review estimate: result within three business days
+- Review status: approved
+- Released: 2026-07-30 11:39 KST
 - Production `.ait`: `src/client/leemae-timing.ait`
 - Production deployment ID: `019fad1a-46cd-7d95-8f2f-e5f7fba79cb7`
 - Production artifact SHA-256:
@@ -40,15 +39,23 @@ production server has not changed and no 3+2 policy file is active.
 - Production artifact size: 4,342,998 bytes (22 entries)
 - Generated: 2026-07-29 18:00:13 KST
 - Active production server: `20260721T050243Z-ccf00cd9cd14-clean`
-- Apps in Toss release status: not released
+- Apps in Toss release status: released
+- Server preparation not before: 2026-07-31 11:39 KST
+- Earliest reviewed cutover window: 2026-07-31 23:59:00-23:59:15 KST
 
-This replacement contains the capped 3+2 ticket policy client, direct
+This release contains the capped 3+2 ticket policy client, direct
 rewarded-ad CTA after ticket exhaustion, reward-loss guards, and ad-funnel
-telemetry. Review submission does not authorize a server policy cutover. Keep
-the existing production server and ticket policy unchanged until this client
-is actually released, then wait at least one full KST day before preparing the
-matching server. Its first activation is allowed only through the
-23:59:00-23:59:15 KST maintenance gate.
+telemetry. Keep the existing production server and ticket policy unchanged for
+at least 24 hours after release so ordinary WebView sessions reload this
+client. Its first activation is allowed only through the
+23:59:00-23:59:15 KST maintenance gate after that soak.
+
+The 2026-07-30 11:41 KST production snapshot reported three daily active
+users, six ranked rounds, and two daily leaderboard participants. Zero
+currently connected sockets therefore does not make that Korean calendar day
+unused. Do not overwrite those users' `remaining` keys: the store does not
+separately retain base-ticket consumption, and a blind reset can duplicate
+base, share, ad, or star-milestone value.
 
 ## QA candidate
 

@@ -3,11 +3,11 @@
   "channel": "release",
   "releasedBaseline": {
     "version": "1.2.0",
-    "appsInTossDeploymentId": "019fa740-2229-7ac3-b1b3-bed4afb85ca6",
-    "appsInTossBundleVersion": "20260728-18",
-    "artifactSha256": "97bf4b1df583f9f190ed63269d0691836a6feabc4cf270346b1e53d6fecc4a33",
-    "releasedAt": "2026-07-28T18:22:00+09:00",
-    "status": "releasedPre3Plus2Policy",
+    "appsInTossDeploymentId": "019fad1a-46cd-7d95-8f2f-e5f7fba79cb7",
+    "appsInTossBundleVersion": "20260730-19",
+    "artifactSha256": "99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5",
+    "releasedAt": "2026-07-30T11:39:00+09:00",
+    "status": "released3Plus2ClientServerPolicyPending",
     "promotionStatus": "started"
   },
   "productionServerCompatibilityPatch": {
@@ -114,18 +114,29 @@
     "productionServerCurrent": "20260721T050243Z-ccf00cd9cd14-clean",
     "serverChangeRequired": true,
     "serverPolicyStatus": "unchangedFiveBaseTicketsUnlimitedRewardedAds",
-    "serverPreparationStatus": "deferredUntilClientReleasePlusOneFullKstDay",
+    "serverPreparationStatus": "deferredUntilMinimumClientSoakComplete",
+    "serverPreparationNotBefore": "2026-07-31T11:39:00+09:00",
     "initialCutoverWindowKst": "23:59:00-23:59:15",
+    "earliestInitialCutoverWindowStart": "2026-07-31T23:59:00+09:00",
     "deploymentId": "019fad1a-46cd-7d95-8f2f-e5f7fba79cb7",
     "appsInTossBundleVersion": "20260730-19",
     "artifactSha256": "99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5",
     "artifactSizeBytes": 4342998,
     "artifactEntryCount": 22,
     "generatedAt": "2026-07-29T18:00:13+09:00",
-    "reviewStatus": "underReview",
+    "reviewStatus": "approved",
     "reviewStatusObservedOn": "2026-07-30",
-    "reviewResultEstimate": "within3BusinessDays",
-    "releaseStatus": "notReleased"
+    "releasedAt": "2026-07-30T11:39:00+09:00",
+    "releaseStatus": "released",
+    "rolloutEvidence": {
+      "observedAt": "2026-07-30T11:41:48+09:00",
+      "productionServerRelease": "20260721T050243Z-ccf00cd9cd14-clean",
+      "dailyActiveUsers": 3,
+      "dailyRoundUsers": 3,
+      "dailyRankedRounds": 6,
+      "dailyLeaderboardParticipants": 2,
+      "middayServerCutoverAllowed": false
+    }
   },
   "previousAppsInTossQa": {
     "version": "1.1.2-qa.2",
