@@ -23,7 +23,7 @@ if [ ! -r "$environment_file" ]; then
   echo "The production secret environment file is not readable." >&2
   exit 66
 fi
-for command_name in awk cat date grep id redis-cli sort systemctl; do
+for command_name in awk cat date grep id redis-cli sort systemctl tr; do
   command -v "$command_name" >/dev/null 2>&1 || {
     echo "A required preserve-day ticket audit command is unavailable: $command_name" >&2
     exit 69
@@ -213,15 +213,19 @@ if [ "$("${redis_cli[@]}" PING 2>/dev/null)" != PONG ]; then
   echo "The production Redis ticket audit could not prove connectivity." >&2
   exit 70
 fi
-cluster_info="$("${redis_cli[@]}" INFO cluster 2>/dev/null)" || {
+cluster_info="$("${redis_cli[@]}" INFO cluster 2>/dev/null | tr -d '\r')" || {
   echo "The production Redis topology could not be verified." >&2
   exit 70
 }
-if ! printf '%s\n' "$cluster_info" | grep -Eq '^cluster_enabled:0\r?$'; then
+if ! printf '%s\n' "$cluster_info" | grep -Eq '^cluster_enabled:0$'; then
   echo "Preserve-day audit requires the reviewed standalone Redis topology." >&2
   exit 65
 fi
-redis_role="$("${redis_cli[@]}" ROLE 2>/dev/null | awk 'NR == 1 { print; exit }')" || {
+redis_role="$(
+  "${redis_cli[@]}" ROLE 2>/dev/null |
+    tr -d '\r' |
+    awk 'NR == 1 { print; exit }'
+)" || {
   echo "The production Redis role could not be verified." >&2
   exit 70
 }
