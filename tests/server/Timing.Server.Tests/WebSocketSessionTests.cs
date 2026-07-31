@@ -1361,10 +1361,12 @@ public sealed class WebSocketSessionTests
 
         var firstBonusRound = await PlayImmediateRoundAsync(socket, 6);
         Assert.Equal(1, firstBonusRound.Started.RemainingTickets);
+        Assert.Equal(1, firstBonusRound.Result.RemainingTickets);
         Assert.True(firstBonusRound.Started.IsRankedAttempt);
         Assert.True(firstBonusRound.Result.LeaderboardRecorded);
         var secondBonusRound = await PlayImmediateRoundAsync(socket, 7);
         Assert.Equal(0, secondBonusRound.Started.RemainingTickets);
+        Assert.Equal(0, secondBonusRound.Result.RemainingTickets);
         Assert.True(secondBonusRound.Started.IsRankedAttempt);
         Assert.True(secondBonusRound.Result.LeaderboardRecorded);
 

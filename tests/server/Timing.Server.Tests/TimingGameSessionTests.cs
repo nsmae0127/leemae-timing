@@ -13,7 +13,7 @@ public sealed class TimingGameSessionTests
     {
         var clock = new ManualTimeProvider(InitialTime);
         var session = CreateSession(clock);
-        var started = session.StartRound("20260622", 4);
+        var started = session.StartRound("20260622", 0);
         clock.Advance(TimeSpan.FromSeconds(10));
 
         var stopped = session.StopRound(started.Payload!.RoundId);
@@ -23,6 +23,7 @@ public sealed class TimingGameSessionTests
         Assert.Equal(0, stopped.Payload?.ScoreMs);
         Assert.True(stopped.Payload?.IsPerfect);
         Assert.Equal(1_710_000_010_000, stopped.Payload?.StoppedAtUnixMs);
+        Assert.Equal(0, stopped.Payload?.RemainingTickets);
     }
 
     [Fact]
