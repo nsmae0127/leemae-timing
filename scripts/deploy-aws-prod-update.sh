@@ -15,6 +15,7 @@ rollback_timeout="${TIMING_PROD_UPDATE_ROLLBACK_SECONDS:-120}"
 policy_boundary_wait_seconds="${TIMING_PROD_POLICY_BOUNDARY_WAIT_SECONDS:-90}"
 expected_share_reward_enabled="${TIMING_EXPECT_SHARE_REWARD_ENABLED:-true}"
 expected_ad_reward_enabled="${TIMING_EXPECT_AD_REWARD_ENABLED:-true}"
+expected_story_interstitial_ad_enabled="${TIMING_EXPECT_STORY_INTERSTITIAL_AD_ENABLED:-true}"
 expected_daily_base_tickets="${TIMING_EXPECT_DAILY_BASE_TICKETS:-3}"
 expected_maximum_ad_bonus_tickets="${TIMING_EXPECT_MAXIMUM_AD_BONUS_TICKETS:-2}"
 expected_maximum_connections_per_user="${TIMING_EXPECT_MAXIMUM_CONNECTIONS_PER_USER:-1}"
@@ -146,6 +147,11 @@ fi
 if [ "$expected_ad_reward_enabled" != true ] &&
    [ "$expected_ad_reward_enabled" != false ]; then
   echo "TIMING_EXPECT_AD_REWARD_ENABLED must be either true or false." >&2
+  exit 64
+fi
+if [ "$expected_story_interstitial_ad_enabled" != true ] &&
+   [ "$expected_story_interstitial_ad_enabled" != false ]; then
+  echo "TIMING_EXPECT_STORY_INTERSTITIAL_AD_ENABLED must be either true or false." >&2
   exit 64
 fi
 if [[ ! "$expected_daily_base_tickets" =~ ^[0-9]+$ ]] ||
@@ -342,12 +348,14 @@ verify_public_release() {
      ! printf '%s' "$ready_body" | grep -Eq \
        "\"adRewardEnabled\"[[:space:]]*:[[:space:]]*$expected_ad_reward_enabled[[:space:]]*[,}]" ||
      ! printf '%s' "$ready_body" | grep -Eq \
+       "\"storyInterstitialAdEnabled\"[[:space:]]*:[[:space:]]*$expected_story_interstitial_ad_enabled[[:space:]]*[,}]" ||
+     ! printf '%s' "$ready_body" | grep -Eq \
        "\"dailyBaseTickets\"[[:space:]]*:[[:space:]]*$expected_daily_base_tickets[[:space:]]*[,}]" ||
      ! printf '%s' "$ready_body" | grep -Eq \
        "\"maximumAdBonusTickets\"[[:space:]]*:[[:space:]]*$expected_maximum_ad_bonus_tickets[[:space:]]*[,}]" ||
      ! printf '%s' "$ready_body" | grep -Eq \
        "\"maximumConnectionsPerUser\"[[:space:]]*:[[:space:]]*$expected_maximum_connections_per_user[[:space:]]*[,}]"; then
-    echo "Production readiness did not match the expected release, dependencies, reward states, or 3+2 admission policy." >&2
+    echo "Production readiness did not match the expected release, dependencies, ad states, or 3+2 admission policy." >&2
     return 1
   fi
   public_status="$(websocket_http_status "$public_origin")"
@@ -521,7 +529,7 @@ run_prepare() {
   }
 
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' EXPECTED_DLL_SHA='$dll_sha' EXPECTED_PROD_ENV_SHA='$prod_env_sha' EXPECTED_CANDIDATE_ENV_SHA='$candidate_env_sha' EXPECTED_PROD_SERVICE_SHA='$prod_service_sha' EXPECTED_CANDIDATE_SERVICE_SHA='$candidate_service_sha' EXPECTED_MAINTENANCE_CADDY_SHA='$maintenance_caddy_sha' EXPECTED_ROLLBACK_SHA='$rollback_sha' EXPECTED_TICKET_AUDIT_SHA='$ticket_audit_sha' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' LOCK_TOKEN='$lock_token' UPLOAD_ROOT='$remote_upload' PUBLIC_ORIGIN='$public_origin' PRIVATE_ORIGIN='$private_origin' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' EXPECTED_DLL_SHA='$dll_sha' EXPECTED_PROD_ENV_SHA='$prod_env_sha' EXPECTED_CANDIDATE_ENV_SHA='$candidate_env_sha' EXPECTED_PROD_SERVICE_SHA='$prod_service_sha' EXPECTED_CANDIDATE_SERVICE_SHA='$candidate_service_sha' EXPECTED_MAINTENANCE_CADDY_SHA='$maintenance_caddy_sha' EXPECTED_ROLLBACK_SHA='$rollback_sha' EXPECTED_TICKET_AUDIT_SHA='$ticket_audit_sha' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_STORY_INTERSTITIAL_AD_ENABLED='$expected_story_interstitial_ad_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' LOCK_TOKEN='$lock_token' UPLOAD_ROOT='$remote_upload' PUBLIC_ORIGIN='$public_origin' PRIVATE_ORIGIN='$private_origin' bash -s" <<'REMOTE'
 set -euo pipefail
 release_root="/opt/timing/releases/$RELEASE_ID"
 lock_path=/run/lock/timing-prod-deploy.lock
@@ -701,6 +709,11 @@ if ! printf '%s' "$candidate_ready" | grep -Eq \
   exit 65
 fi
 if ! printf '%s' "$candidate_ready" | grep -Eq \
+  "\"storyInterstitialAdEnabled\"[[:space:]]*:[[:space:]]*$EXPECTED_STORY_INTERSTITIAL_AD_ENABLED[[:space:]]*[,}]"; then
+  echo "Candidate storyInterstitialAdEnabled did not match the deployment expectation." >&2
+  exit 65
+fi
+if ! printf '%s' "$candidate_ready" | grep -Eq \
   "\"dailyBaseTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_DAILY_BASE_TICKETS[[:space:]]*[,}]" ||
    ! printf '%s' "$candidate_ready" | grep -Eq \
   "\"maximumAdBonusTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_MAXIMUM_AD_BONUS_TICKETS[[:space:]]*[,}]" ||
@@ -734,9 +747,10 @@ REMOTE
   release_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" "rm -rf -- '$remote_upload'"
   remote_upload=""
-  printf 'Production update staged without changing live traffic.\nrelease_id=%s\nbackup_id=%s\nartifact_sha256=%s\nshare_reward_expected=%s\nad_reward_expected=%s\ndaily_base_tickets_expected=%s\nmaximum_ad_bonus_tickets_expected=%s\nmaximum_connections_per_user_expected=%s\n' \
+  printf 'Production update staged without changing live traffic.\nrelease_id=%s\nbackup_id=%s\nartifact_sha256=%s\nshare_reward_expected=%s\nad_reward_expected=%s\nstory_interstitial_ad_expected=%s\ndaily_base_tickets_expected=%s\nmaximum_ad_bonus_tickets_expected=%s\nmaximum_connections_per_user_expected=%s\n' \
     "$release_id" "$backup_id" "$artifact_sha" "$expected_share_reward_enabled" \
-    "$expected_ad_reward_enabled" "$expected_daily_base_tickets" \
+    "$expected_ad_reward_enabled" "$expected_story_interstitial_ad_enabled" \
+    "$expected_daily_base_tickets" \
     "$expected_maximum_ad_bonus_tickets" "$expected_maximum_connections_per_user"
   printf 'Next: %s cutover %s --confirm-release %s\n' "$0" "$release_id" "$release_id"
 }
@@ -820,7 +834,7 @@ REMOTE
 run_cutover() {
   acquire_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' ROLLBACK_SECONDS='$rollback_timeout' BOUNDARY_WAIT_SECONDS='$policy_boundary_wait_seconds' PROD_READY_URL='$prod_ready_url' PROD_READY_HOST='$prod_ready_host' PROD_READY_PORT='$prod_ready_port' CUTOVER_POLICY_REQUEST='$cutover_policy_request' CONFIRMED_KST_DAY='$confirmed_kst_day' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' EXPECTED_TICKET_KEY_PREFIX='$expected_ticket_key_prefix' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' ROLLBACK_SECONDS='$rollback_timeout' BOUNDARY_WAIT_SECONDS='$policy_boundary_wait_seconds' PROD_READY_URL='$prod_ready_url' PROD_READY_HOST='$prod_ready_host' PROD_READY_PORT='$prod_ready_port' CUTOVER_POLICY_REQUEST='$cutover_policy_request' CONFIRMED_KST_DAY='$confirmed_kst_day' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_STORY_INTERSTITIAL_AD_ENABLED='$expected_story_interstitial_ad_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' EXPECTED_TICKET_KEY_PREFIX='$expected_ticket_key_prefix' bash -s" <<'REMOTE'
 set -euo pipefail
 lock_path=/run/lock/timing-prod-deploy.lock
 mutation_lock_path=/run/lock/timing-prod-mutation.lock
@@ -1259,6 +1273,11 @@ if ! printf '%s' "$ready_body" | grep -Eq \
   exit 65
 fi
 if ! printf '%s' "$ready_body" | grep -Eq \
+  "\"storyInterstitialAdEnabled\"[[:space:]]*:[[:space:]]*$EXPECTED_STORY_INTERSTITIAL_AD_ENABLED[[:space:]]*[,}]"; then
+  echo "Cutover storyInterstitialAdEnabled did not match the deployment expectation." >&2
+  exit 65
+fi
+if ! printf '%s' "$ready_body" | grep -Eq \
   "\"dailyBaseTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_DAILY_BASE_TICKETS[[:space:]]*[,}]" ||
    ! printf '%s' "$ready_body" | grep -Eq \
   "\"maximumAdBonusTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_MAXIMUM_AD_BONUS_TICKETS[[:space:]]*[,}]" ||
@@ -1293,7 +1312,7 @@ REMOTE
 
   acquire_remote_lock
   ssh "${ssh_options[@]}" "$ssh_target" \
-    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' EXPECTED_CUTOVER_POLICY_REQUEST='$cutover_policy_request' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' bash -s" <<'REMOTE'
+    "sudo -n env RELEASE_ID='$release_id' LOCK_TOKEN='$lock_token' EXPECTED_CUTOVER_POLICY_REQUEST='$cutover_policy_request' EXPECTED_SHARE_REWARD_ENABLED='$expected_share_reward_enabled' EXPECTED_AD_REWARD_ENABLED='$expected_ad_reward_enabled' EXPECTED_STORY_INTERSTITIAL_AD_ENABLED='$expected_story_interstitial_ad_enabled' EXPECTED_DAILY_BASE_TICKETS='$expected_daily_base_tickets' EXPECTED_MAXIMUM_AD_BONUS_TICKETS='$expected_maximum_ad_bonus_tickets' EXPECTED_MAXIMUM_CONNECTIONS_PER_USER='$expected_maximum_connections_per_user' bash -s" <<'REMOTE'
 set -euo pipefail
 lock_path=/run/lock/timing-prod-deploy.lock
 mutation_lock_path=/run/lock/timing-prod-mutation.lock
@@ -1337,6 +1356,11 @@ if ! printf '%s' "$ready_body" | grep -Eq \
   exit 65
 fi
 if ! printf '%s' "$ready_body" | grep -Eq \
+  "\"storyInterstitialAdEnabled\"[[:space:]]*:[[:space:]]*$EXPECTED_STORY_INTERSTITIAL_AD_ENABLED[[:space:]]*[,}]"; then
+  echo "Final storyInterstitialAdEnabled did not match the deployment expectation." >&2
+  exit 65
+fi
+if ! printf '%s' "$ready_body" | grep -Eq \
   "\"dailyBaseTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_DAILY_BASE_TICKETS[[:space:]]*[,}]" ||
    ! printf '%s' "$ready_body" | grep -Eq \
   "\"maximumAdBonusTickets\"[[:space:]]*:[[:space:]]*$EXPECTED_MAXIMUM_AD_BONUS_TICKETS[[:space:]]*[,}]" ||
@@ -1373,9 +1397,10 @@ rmdir "$lock_path"
 REMOTE
   remote_lock_acquired=false
   cutover_open=false
-  printf 'Production update complete.\nrelease_id=%s\nshare_reward_expected=%s\nad_reward_expected=%s\ndaily_base_tickets_expected=%s\nmaximum_ad_bonus_tickets_expected=%s\nmaximum_connections_per_user_expected=%s\n' \
+  printf 'Production update complete.\nrelease_id=%s\nshare_reward_expected=%s\nad_reward_expected=%s\nstory_interstitial_ad_expected=%s\ndaily_base_tickets_expected=%s\nmaximum_ad_bonus_tickets_expected=%s\nmaximum_connections_per_user_expected=%s\n' \
     "$release_id" "$expected_share_reward_enabled" "$expected_ad_reward_enabled" \
-    "$expected_daily_base_tickets" "$expected_maximum_ad_bonus_tickets" \
+    "$expected_story_interstitial_ad_enabled" "$expected_daily_base_tickets" \
+    "$expected_maximum_ad_bonus_tickets" \
     "$expected_maximum_connections_per_user"
 }
 

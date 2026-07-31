@@ -262,10 +262,12 @@ production process must remain active and its Caddy configuration and
 `redis+postgres+mtls` readiness must remain unchanged throughout staging.
 
 The helper also requires the candidate and, after cutover, the public
-`/health/ready` response to expose the expected `shareRewardEnabled` and
-`adRewardEnabled` booleans. It also requires the effective policy values
-`dailyBaseTickets: 3`, `maximumAdBonusTickets: 2`, and
-`maximumConnectionsPerUser: 1`. Their assertion variables are
+`/health/ready` response to expose the expected `shareRewardEnabled`,
+`adRewardEnabled`, and `storyInterstitialAdEnabled` booleans. It also requires
+the effective policy values `dailyBaseTickets: 3`,
+`maximumAdBonusTickets: 2`, and `maximumConnectionsPerUser: 1`. Their assertion
+variables are
+`TIMING_EXPECT_STORY_INTERSTITIAL_AD_ENABLED`,
 `TIMING_EXPECT_DAILY_BASE_TICKETS`,
 `TIMING_EXPECT_MAXIMUM_AD_BONUS_TICKETS`, and
 `TIMING_EXPECT_MAXIMUM_CONNECTIONS_PER_USER`; the defaults are `3`, `2`, and
@@ -273,17 +275,19 @@ The helper also requires the candidate and, after cutover, the public
 any other triple. A future policy must update the reviewed release
 configuration, deployment helper, rollback helper, and runbook together.
 
-The share/ad enablement expectations both default to `true`. Set the same
-explicit values on both commands when intentionally staging either server-side
-kill switch:
+The share, rewarded-ad, and story-interstitial enablement expectations all
+default to `true`. Set the same explicit values on both commands when
+intentionally staging any server-side kill switch:
 
 ```bash
 TIMING_EXPECT_SHARE_REWARD_ENABLED=false \
 TIMING_EXPECT_AD_REWARD_ENABLED=false \
+TIMING_EXPECT_STORY_INTERSTITIAL_AD_ENABLED=false \
   ./scripts/deploy-aws-prod-update.sh prepare
 
 TIMING_EXPECT_SHARE_REWARD_ENABLED=false \
 TIMING_EXPECT_AD_REWARD_ENABLED=false \
+TIMING_EXPECT_STORY_INTERSTITIAL_AD_ENABLED=false \
   ./scripts/deploy-aws-prod-update.sh cutover <release-id> \
     --confirm-release <release-id>
 ```
