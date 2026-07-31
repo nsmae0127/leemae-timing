@@ -1,6 +1,6 @@
 {
-  "version": "1.2.1-qa.1",
-  "channel": "qa",
+  "version": "1.2.1",
+  "channel": "release",
   "releasedBaseline": {
     "version": "1.2.0",
     "appsInTossDeploymentId": "019fad1a-46cd-7d95-8f2f-e5f7fba79cb7",

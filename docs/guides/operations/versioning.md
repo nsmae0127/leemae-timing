@@ -8,8 +8,9 @@ validates the deployable client version without requiring parent directories.
 
 ## Current development candidate
 
-- Candidate version: `1.2.1-qa.1`
-- Channel: QA
+- Candidate version: `1.2.1`
+- Source QA: `1.2.1-qa.1`
+- Channel: Apps in Toss production review
 - Feature: frequency-capped story transition interstitial ads
 - Initial policy: fourth successful clear, then every four clears, at most two
   impressions per Korean day, five-minute cooldown, and ten-minute quiet
