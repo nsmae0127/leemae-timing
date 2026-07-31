@@ -81,6 +81,23 @@
     "generatedAt": "2026-07-31T12:51:29+09:00",
     "status": "qaReadyAwaitingLiveInterstitialGroup"
   },
+  "storyInterstitialReleaseCandidate": {
+    "version": "1.2.1",
+    "sourceCommit": "78cf0648dc236499ac23904b78950694742aebf9",
+    "sourceQaVersion": "1.2.1-qa.1",
+    "sourceQaCommit": "ec1c75d87fec5237ff6b39aa77f30c5077753991",
+    "qaServerRelease": "20260731T033134Z-71127c1f1035-clean",
+    "productionServerCurrent": "20260730T032915Z-fb7120025978-clean",
+    "serverChangeRequired": true,
+    "deploymentId": "019fb65e-5662-799f-9a29-1b27fc2edffc",
+    "artifactSha256": "3854329cd98f4580d8d52bc0f20beec89516bd02b919b2f8857846c82444cec8",
+    "artifactSizeBytes": 4346093,
+    "artifactEntryCount": 22,
+    "generatedAt": "2026-07-31T13:11:09+09:00",
+    "reviewStatus": "awaitingUpload",
+    "releaseStatus": "notReleased",
+    "activationStatus": "blockedUntilLiveInterstitialAdGroupId"
+  },
   "qaArtifactCandidate": {
     "version": "1.1.4-qa.1",
     "sourceCommit": "b95409ac8459f88af18b17e03d8e79536a3c728c",

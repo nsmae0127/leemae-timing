@@ -46,6 +46,29 @@ QA evidence:
 - Client validation: 33 test files / 268 tests, typecheck, production build,
   and Apps in Toss artifact build passed
 
+Production review artifact:
+
+- Production `.ait`: `src/client/leemae-timing.ait`
+- Production deployment ID: `019fb65e-5662-799f-9a29-1b27fc2edffc`
+- Production artifact SHA-256:
+  `3854329cd98f4580d8d52bc0f20beec89516bd02b919b2f8857846c82444cec8`
+- Production artifact size: 4,346,093 bytes (22 entries)
+- Generated: 2026-07-31 13:11:09 KST
+- Production source commit: `78cf064`
+- Active compatible production server:
+  `20260730T032915Z-fb7120025978-clean`
+- Apps in Toss review status: awaiting upload
+
+The production artifact uses Toss authentication, the live
+`wss://prod.13.124.169.109.sslip.io/ws` endpoint, the registered production
+share origin and contacts module, and a non-test ranking-promotion profile.
+Static inspection found no QA WebSocket endpoint, QA version, test
+interstitial group ID, test promotion code, development token, or client
+fallback marker. The released `1.2.0` server remains compatible and simply
+omits the optional story-interstitial policy. Story interstitials therefore
+remain disabled until a dedicated live group ID is installed and the matching
+server is activated; this does not block uploading the client for review.
+
 ## Current production
 
 - Service version: `1.2.0`
