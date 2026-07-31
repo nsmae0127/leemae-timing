@@ -56,7 +56,7 @@ Production release artifact:
 - Generated: 2026-07-31 13:11:09 KST
 - Production source commit: `78cf064`
 - Active compatible production server:
-  `20260731T063942Z-11bfdee79cca-clean`
+  `20260731T074141Z-16dd4e34ed42-clean`
 - Apps in Toss release status: released (operator-confirmed 2026-07-31
   16:27 KST)
 
@@ -78,7 +78,7 @@ while released `1.2.1` clients use it.
 - Production deployment ID: `019fb65e-5662-799f-9a29-1b27fc2edffc`
 - Released client artifact SHA-256:
   `3854329cd98f4580d8d52bc0f20beec89516bd02b919b2f8857846c82444cec8`
-- Production server release: `20260731T063942Z-11bfdee79cca-clean`
+- Production server release: `20260731T074141Z-16dd4e34ed42-clean`
 - Live ticket policy: three base tickets plus at most two rewarded-ad tickets
 - Story interstitial policy: enabled with the dedicated live group
 - Per-account authenticated WebSockets: one
@@ -94,12 +94,15 @@ origins return WebSocket `101`, the untrusted origin returns `403`, the active
 service has zero restarts, and no failed unit or warning-or-higher activation
 log remains.
 
-The binary-only server update was activated at 2026-07-31 15:41 KST from
-commit `11bfdee`. Release `20260731T063942Z-11bfdee79cca-clean` uses server
-artifact SHA-256
-`342a8a9a42e2df691bc6d63c28a167aecd1742138d67f2bf8f2e8caba924c845`;
-backup `20260731T064035Z` is the rollback snapshot. Existing ticket and
-database state were not reset or migrated.
+The latest binary-only server update was activated at 2026-07-31 16:43 KST
+from commit `16dd4e3`. Ranking results now repeat the server-authoritative
+remaining-ticket count so the released client immediately replaces any stale
+result-screen retry action after the final ticket is consumed. Release
+`20260731T074141Z-16dd4e34ed42-clean` uses server artifact SHA-256
+`b8663bed32a880663247dc870f54c56f3e2f69c42a8b19ce36010fb54dd4c8d3`;
+backup `20260731T074235Z` is the rollback snapshot. The cutover began with
+zero active connections. Existing ticket and database state were not reset or
+migrated.
 
 ## Released 3+2 client and active server policy
 
