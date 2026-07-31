@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Timing.Contracts;
+using Timing.Server.Ads;
 using Timing.Server.Authentication;
 
 namespace Timing.Server.Tests;
@@ -44,6 +45,7 @@ public sealed class HealthEndpointTests
         Assert.Equal("test-release", payload?.ReleaseId);
         Assert.False(payload?.ShareRewardEnabled);
         Assert.False(payload?.AdRewardEnabled);
+        Assert.False(payload?.StoryInterstitialAdEnabled);
     }
 
     [Fact]
@@ -56,6 +58,18 @@ public sealed class HealthEndpointTests
         var payload = await client.GetFromJsonAsync<HealthStatusResponse>("/health/ready");
 
         Assert.True(payload?.AdRewardEnabled);
+    }
+
+    [Fact]
+    public async Task ReadyReportsWhetherStoryInterstitialConfigurationIsEnabled()
+    {
+        await using var factory = new TestApplicationFactory(
+            storyInterstitialAdGroupId: StoryInterstitialAdOptions.TestAdGroupId);
+        using var client = factory.CreateClient();
+
+        var payload = await client.GetFromJsonAsync<HealthStatusResponse>("/health/ready");
+
+        Assert.True(payload?.StoryInterstitialAdEnabled);
     }
 
     [Fact]

@@ -252,6 +252,42 @@ limited to two low-value, non-transferable ranked tickets per authenticated
 account/day. Do not raise this limit without a Toss-signed verification
 mechanism.
 
+## Story interstitial ad
+
+Story interstitials use a separate Apps in Toss ad group because the ad type is
+determined by `adGroupId`. Missing or whitespace-only
+`StoryInterstitialAd__AdGroupId` disables the placement. Non-production
+environments accept only the official interstitial test group:
+
+```bash
+export StoryInterstitialAd__AdGroupId=ait-ad-test-interstitial-id
+```
+
+Production rejects every `ait-ad-test-*` ID. Store the console-issued live
+interstitial ID only in root-owned `/etc/timing/prod-secrets.env`:
+
+```bash
+StoryInterstitialAd__AdGroupId="<console-live-interstitial-ad-group-id>"
+```
+
+The server includes the effective placement and frequency policy in
+`playerState.storyInterstitialAd`. Initial policy values are transition `4` as
+the first eligible transition, every `4` transitions thereafter, at most `2`
+impressions per day, at least `300` seconds between interstitial impressions,
+and `600` seconds of suppression after a rewarded-ad impression:
+
+```bash
+StoryInterstitialAd__FirstEligibleTransition="4"
+StoryInterstitialAd__TransitionInterval="4"
+StoryInterstitialAd__MaximumImpressionsPerDay="2"
+StoryInterstitialAd__MinimumIntervalSeconds="300"
+StoryInterstitialAd__RewardedAdSuppressionSeconds="600"
+```
+
+The group ID is an operational kill switch; clearing it and restarting the
+service makes `enabled` false and omits the ID while retaining the policy
+values for diagnostics.
+
 ### 3+2 policy production cutover
 
 `maximumAdBonusTickets` is additive, so older clients continue to parse

@@ -721,7 +721,7 @@ export function TimingGame() {
                   selectedStageDetails={currentStage || undefined}
                   onRetry={game.retry}
                   onNextStage={nextStageId
-                    ? () => game.selectMode("story", nextStageId)
+                    ? () => void game.advanceToNextStoryStage(nextStageId)
                     : undefined}
                   rankingTicketRewardActions={
                     game.gameMode === "ranking" ? rankingTicketRewardActions : undefined

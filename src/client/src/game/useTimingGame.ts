@@ -15,6 +15,7 @@ import {
   type RewardedAdRecoveryContext,
   type RewardedAdStatus,
 } from "../bridge/rewardedAd";
+import { StoryInterstitialAdController } from "../bridge/storyInterstitialAd";
 import {
   isEligibleRankingPromotionRound,
   RankingPromotionRewardController,
@@ -91,6 +92,14 @@ import {
   shouldRetryUnavailableAdAtRewardGate,
 } from "./ticketRules";
 import { isRankingTicketRewardWindowOpen } from "./rankingTicketRewardActions";
+import {
+  isStoryInterstitialContentEligible,
+  recordRewardedAdImpression,
+  recordStoryInterstitialImpression,
+  recordStorySuccessfulClear,
+  resolveStoryInterstitialOpportunity,
+  type StoryInterstitialContext,
+} from "./storyInterstitialPolicy";
 import { useRoundTimer } from "./useRoundTimer";
 import { useStageCatalog } from "./useStageCatalog";
 import { useTitleCatalog } from "./useTitleCatalog";
@@ -149,6 +158,7 @@ export interface TimingGameModel {
   goHome: () => void;
   goStorySelect: () => void;
   selectMode: (mode: "ranking" | "story", stage?: number) => void;
+  advanceToNextStoryStage: (stage: number) => Promise<void>;
   loadLeaderboard: (leaderboardId?: string, overrideTitle?: string) => void;
   
   equippedTitle: string;
@@ -208,6 +218,9 @@ export function useTimingGame(): TimingGameModel {
   const shareInteractionBlockedUntilRef = useRef(0);
   const shareInteractionGuardTimeoutRef = useRef<number | undefined>(undefined);
   const rewardedAdControllerRef = useRef<RankingTicketRewardedAdController | undefined>(undefined);
+  const storyInterstitialAdControllerRef =
+    useRef<StoryInterstitialAdController | undefined>(undefined);
+  const storyInterstitialTransitionInFlightRef = useRef(false);
   const pendingAdRewardClaimRef = useRef<ClaimAdRewardPayload | undefined>(undefined);
   const pendingAdRewardOpportunityIndexRef = useRef<number | undefined>(undefined);
   const adClaimInFlightRef = useRef(false);
@@ -374,7 +387,9 @@ export function useTimingGame(): TimingGameModel {
       isShareInteractionBlocked() ||
       Boolean(rewardActionInFlightRef.current) ||
       adClaimInFlightRef.current ||
-      rewardedAdControllerRef.current?.currentStatus === "showing"
+      rewardedAdControllerRef.current?.currentStatus === "showing" ||
+      storyInterstitialTransitionInFlightRef.current ||
+      storyInterstitialAdControllerRef.current?.currentStatus === "showing"
     );
   }, [isShareInteractionBlocked]);
 
@@ -422,6 +437,17 @@ export function useTimingGame(): TimingGameModel {
     serverBootstrap?.playerState.adRewardEnabled,
     serverBootstrap?.playerState.dayId,
   ]);
+  const storyInterstitialContext =
+    useMemo<StoryInterstitialContext | undefined>(() => {
+      const playerState = serverBootstrap?.playerState;
+      if (!authenticatedUserId || !playerState?.dayId) return undefined;
+      return {
+        userId: authenticatedUserId,
+        dayId: playerState.dayId,
+      };
+    }, [authenticatedUserId, serverBootstrap?.playerState.dayId]);
+  const storyInterstitialPolicy =
+    serverBootstrap?.playerState.storyInterstitialAd;
   const dailyChallenge = bootstrap.dailyChallenge ?? createFallbackDailyChallenge();
   const roundGimmickType =
     activeRound?.gimmickType ??
@@ -1060,6 +1086,9 @@ export function useTimingGame(): TimingGameModel {
         });
       },
       onLifecycleEvent: lifecycle => {
+        if (lifecycle === "impression") {
+          recordRewardedAdImpression(adRewardContext);
+        }
         const adBonusTicketsGrantedToday =
           serverBootstrap?.playerState.adBonusTicketsGrantedToday ?? 0;
         const maximumAdBonusTickets =
@@ -1093,6 +1122,68 @@ export function useTimingGame(): TimingGameModel {
     adRewardContext,
     serverBootstrap?.playerState.adBonusTicketsGrantedToday,
     serverBootstrap?.playerState.maximumAdBonusTickets,
+  ]);
+
+  useEffect(() => {
+    storyInterstitialAdControllerRef.current?.dispose();
+    storyInterstitialAdControllerRef.current = undefined;
+
+    const adGroupId = storyInterstitialPolicy?.enabled === true
+      ? storyInterstitialPolicy.adGroupId?.trim()
+      : undefined;
+    if (!storyInterstitialContext || !adGroupId) return;
+
+    const controller = new StoryInterstitialAdController({
+      adGroupId,
+      onDiagnostic: (phase, diagnosticError) => {
+        recordClientTelemetry("client_error", {
+          code: `storyInterstitialAd.${phase}`,
+          message: diagnosticError instanceof Error
+            ? diagnosticError.message
+            : "unknown story interstitial ad error",
+        });
+      },
+      onLifecycleEvent: lifecycle => {
+        if (lifecycle === "impression") {
+          recordStoryInterstitialImpression(storyInterstitialContext);
+        }
+        recordClientTelemetry("interstitial_ad_funnel", {
+          step: lifecycle,
+          state: gameStateRef.current,
+        });
+      },
+    });
+    storyInterstitialAdControllerRef.current = controller;
+    controller.preload();
+
+    return () => {
+      controller.dispose();
+      if (storyInterstitialAdControllerRef.current === controller) {
+        storyInterstitialAdControllerRef.current = undefined;
+      }
+    };
+  }, [
+    storyInterstitialContext,
+    storyInterstitialPolicy?.adGroupId,
+    storyInterstitialPolicy?.enabled,
+  ]);
+
+  useEffect(() => {
+    if (
+      !storyInterstitialContext ||
+      storyInterstitialPolicy?.enabled !== true ||
+      !result ||
+      result.gameMode !== "story" ||
+      (result.stageStars ?? 0) < 1
+    ) {
+      return;
+    }
+
+    recordStorySuccessfulClear(storyInterstitialContext, result.roundId);
+  }, [
+    result,
+    storyInterstitialContext,
+    storyInterstitialPolicy?.enabled,
   ]);
 
   const loadLeaderboard = useCallback((leaderboardId?: string, overrideTitle?: string) => {
@@ -1617,6 +1708,7 @@ export function useTimingGame(): TimingGameModel {
   ]);
 
   const goHome = useCallback(() => {
+    if (storyInterstitialTransitionInFlightRef.current) return;
     gameStateRef.current = "HOME";
     dispatch("GO_HOME");
   }, []);
@@ -1689,6 +1781,7 @@ export function useTimingGame(): TimingGameModel {
   }, []);
 
   const openRanking = useCallback(() => {
+    if (storyInterstitialTransitionInFlightRef.current) return;
     if (!(["HOME", "STORY_SELECT", "READY", "RESULT"] as GameState[]).includes(gameState)) return;
     rankingReturnStateRef.current = gameState as RankingReturnState;
     gameStateRef.current = "RANKING";
@@ -1732,6 +1825,106 @@ export function useTimingGame(): TimingGameModel {
       loadLeaderboard("daily");
     }
   }, [loadLeaderboard, serverHighestUnlockedStageId, stars, worlds]);
+
+  const advanceToNextStoryStage = useCallback(async (stage: number) => {
+    if (
+      storyInterstitialTransitionInFlightRef.current ||
+      gameStateRef.current !== "RESULT" ||
+      gameModeRef.current !== "story" ||
+      !result ||
+      result.gameMode !== "story" ||
+      (result.stageStars ?? 0) < 1 ||
+      isGameplayInteractionBlocked()
+    ) {
+      return;
+    }
+
+    storyInterstitialTransitionInFlightRef.current = true;
+    const completedStageId = result.stageId ?? selectedStageRef.current;
+    const contentEligible = isStoryInterstitialContentEligible({
+      stageId: completedStageId,
+      newAchievements: result.newAchievements,
+      starMilestoneTicketGranted: result.starMilestoneTicketGranted,
+    });
+
+    try {
+      const opportunity = storyInterstitialContext
+        ? resolveStoryInterstitialOpportunity(
+          storyInterstitialContext,
+          storyInterstitialPolicy,
+          { contentEligible },
+        )
+        : undefined;
+      recordClientTelemetry("interstitial_ad_funnel", {
+        step: "opportunity",
+        stageId: completedStageId,
+        eligible: opportunity?.eligible ?? false,
+        reason: opportunity?.reason ?? "disabled",
+        successfulClearCount: opportunity?.successfulClearCount ?? 0,
+        clearsSinceImpression: opportunity?.clearsSinceImpression ?? 0,
+        impressionsToday: opportunity?.impressionsToday ?? 0,
+      });
+
+      const controller = storyInterstitialAdControllerRef.current;
+      if (opportunity?.eligible && controller) {
+        if (controller.currentStatus === "idle") {
+          controller.preload();
+        } else if (controller.currentStatus === "unavailable") {
+          controller.retryUnavailableOnce();
+        }
+
+        if (controller.currentStatus === "ready") {
+          try {
+            await suspendAudioForBackground();
+          } catch {
+            // Audio lifecycle failures must not block a stage transition.
+          }
+
+          const showResult = await controller.showIfReady();
+          await controller.waitForNativeLifecycle();
+          if (document.visibilityState === "visible") {
+            try {
+              await resumeAudioAfterForeground(readSoundEnabled());
+            } catch {
+              // The next gesture can unlock audio if the WebView denied resume.
+            }
+          }
+          recordClientTelemetry("interstitial_ad_funnel", {
+            step: "show_result",
+            stageId: completedStageId,
+            result: showResult,
+          });
+          controller.preload();
+        } else {
+          recordClientTelemetry("interstitial_ad_funnel", {
+            step: "skipped_not_ready",
+            stageId: completedStageId,
+            adStatus: controller.currentStatus,
+          });
+        }
+      }
+    } catch (interstitialError) {
+      recordClientTelemetry("client_error", {
+        code: "storyInterstitialAd.transition",
+        message: interstitialError instanceof Error
+          ? interstitialError.message
+          : "unknown story interstitial transition error",
+      });
+    } finally {
+      storyInterstitialTransitionInFlightRef.current = false;
+      selectMode("story", stage);
+      recordClientTelemetry("interstitial_ad_funnel", {
+        step: "transition_continued",
+        stageId: completedStageId,
+      });
+    }
+  }, [
+    isGameplayInteractionBlocked,
+    result,
+    selectMode,
+    storyInterstitialContext,
+    storyInterstitialPolicy,
+  ]);
 
   const isDailyRound = activeRound?.gameMode === "daily" || gameMode === "ranking";
   const isGimmickActive = gameState === "PLAYING" &&
@@ -1946,6 +2139,7 @@ export function useTimingGame(): TimingGameModel {
     goHome,
     goStorySelect,
     selectMode,
+    advanceToNextStoryStage,
     loadLeaderboard,
     
     // Dynamic binding fields

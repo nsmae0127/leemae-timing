@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Timing.Contracts;
 using Timing.Server.Achievements;
+using Timing.Server.Ads;
 using Timing.Server.Authentication;
 using Timing.Server.Content;
 using Timing.Server.Game;
@@ -275,6 +276,14 @@ builder.Services.AddSingleton<
     AdRewardOptionsValidator>();
 
 builder.Services
+    .AddOptions<StoryInterstitialAdOptions>()
+    .BindConfiguration(StoryInterstitialAdOptions.SectionName)
+    .ValidateOnStart();
+builder.Services.AddSingleton<
+    IValidateOptions<StoryInterstitialAdOptions>,
+    StoryInterstitialAdOptionsValidator>();
+
+builder.Services
     .AddOptions<TimingTierOptions>()
     .BindConfiguration(TimingTierOptions.SectionName)
     .Validate(options => options.TimeMasterMaxScoreMs >= 0 &&
@@ -497,6 +506,7 @@ app.MapGet("/health/ready", async (
     IOptions<StorageOptions> storage,
     IOptions<ContactsViralRewardOptions> contactsViralReward,
     IOptions<AdRewardOptions> adReward,
+    IOptions<StoryInterstitialAdOptions> storyInterstitialAd,
     IOptions<PlayTicketOptions> playTickets,
     IOptions<WebSocketSessionOptions> webSocket,
     AppsInTossMtlsCertificate mtlsCertificate,
@@ -516,6 +526,7 @@ app.MapGet("/health/ready", async (
         ReleaseId = releaseId,
         ShareRewardEnabled = contactsViralReward.Value.Enabled,
         AdRewardEnabled = adReward.Value.IsEnabled,
+        StoryInterstitialAdEnabled = storyInterstitialAd.Value.IsEnabled,
         DailyBaseTickets = playTickets.Value.DailyBaseTickets,
         MaximumAdBonusTickets = playTickets.Value.MaximumAdBonusTickets,
         MaximumConnectionsPerUser = webSocket.Value.MaximumConnectionsPerUser,

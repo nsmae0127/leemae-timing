@@ -47,6 +47,7 @@ public sealed class TestApplicationFactory(
     string? mtlsPrivateKeyPath = null,
     bool contactsViralRewardEnabled = false,
     string? adRewardAdGroupId = null,
+    string? storyInterstitialAdGroupId = null,
     IGameAnalyticsRecorder? gameAnalyticsRecorder = null,
     string environmentName = "Development",
     IReadOnlyDictionary<string, string?>? configurationOverrides = null) : WebApplicationFactory<Program>
@@ -70,6 +71,13 @@ public sealed class TestApplicationFactory(
                 ["AdReward:AdGroupId"] = adRewardAdGroupId ?? string.Empty,
                 ["AdReward:RewardAmount"] = "1",
                 ["AdReward:RewardUnit"] = "랭킹전 티켓",
+                ["StoryInterstitialAd:AdGroupId"] =
+                    storyInterstitialAdGroupId ?? string.Empty,
+                ["StoryInterstitialAd:FirstEligibleTransition"] = "4",
+                ["StoryInterstitialAd:TransitionInterval"] = "4",
+                ["StoryInterstitialAd:MaximumImpressionsPerDay"] = "2",
+                ["StoryInterstitialAd:MinimumIntervalSeconds"] = "300",
+                ["StoryInterstitialAd:RewardedAdSuppressionSeconds"] = "600",
                 ["GameAnalytics:Enabled"] = "false",
                 ["WebSocket:AuthenticationTimeoutMs"] = authenticationTimeoutMs.ToString(),
                 ["WebSocket:MaximumMessageBytes"] = maximumMessageBytes.ToString(),

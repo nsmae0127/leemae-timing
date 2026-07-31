@@ -6,6 +6,19 @@
 The same command also runs in Vercel's client-only upload context, where it
 validates the deployable client version without requiring parent directories.
 
+## Current development candidate
+
+- Candidate version: `1.2.1-qa.1`
+- Channel: QA
+- Feature: frequency-capped story transition interstitial ads
+- Initial policy: fourth successful clear, then every four clears, at most two
+  impressions per Korean day, five-minute cooldown, and ten-minute quiet
+  period after a rewarded-ad impression
+- Safety exclusions: tutorial stages 101–103, boss stages, title unlocks, star
+  milestone rewards, failed rounds, retries, and active gameplay
+- Activation: disabled until a dedicated live interstitial ad group ID is
+  supplied through the server-side kill switch
+
 ## Current production
 
 - Service version: `1.2.0`

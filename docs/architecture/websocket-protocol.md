@@ -145,7 +145,14 @@ Request the authenticated player's main-screen state:
 }
 ```
 
-`playerState` contains the Korean business-day ID, total remaining tickets, `rankedAttemptsRemaining`, base tickets, today's independent share/ad bonus counts, `maximumAdBonusTickets`, the server-owned `shareRewardEnabled` and `adRewardEnabled` feature flags, the configured `adRewardAdGroupId` when enabled, current season end, personal best, daily rank/tier, equipped title, and weekly/monthly/all-time point totals with ranks. The current policy supplies three base tickets per Korean day and an ad maximum of two. `rankedAttemptsRemaining` is retained for protocol compatibility and always equals `remainingTickets`: every base, star, share, and ad ticket starts a ranked daily round that can update the daily leaderboard, daily point settlement, and `rankingAce` progress. A client must hide each reward action unless its corresponding server flag is enabled. The client loads both the rewarded-ad group ID and daily ad maximum from this server payload rather than duplicating them in the client build.
+`playerState` contains the Korean business-day ID, total remaining tickets, `rankedAttemptsRemaining`, base tickets, today's independent share/ad bonus counts, `maximumAdBonusTickets`, the server-owned `shareRewardEnabled` and `adRewardEnabled` feature flags, the configured `adRewardAdGroupId` when enabled, the nested `storyInterstitialAd` placement and frequency policy, current season end, personal best, daily rank/tier, equipped title, and weekly/monthly/all-time point totals with ranks. The current policy supplies three base tickets per Korean day and an ad maximum of two. `rankedAttemptsRemaining` is retained for protocol compatibility and always equals `remainingTickets`: every base, star, share, and ad ticket starts a ranked daily round that can update the daily leaderboard, daily point settlement, and `rankingAce` progress. A client must hide each reward action unless its corresponding server flag is enabled. The client loads ad group IDs and frequency limits from this server payload rather than duplicating them in the client build.
+
+`playerState.storyInterstitialAd` contains `enabled`, nullable `adGroupId`,
+`firstEligibleTransition`, `transitionInterval`,
+`maximumImpressionsPerDay`, `minimumIntervalSeconds`, and
+`rewardedAdSuppressionSeconds`. The group ID is `null` whenever the placement
+is disabled, while policy values remain present so clients can validate and
+diagnose the effective remote configuration.
 
 For initial screen loading, request all required data with one message:
 

@@ -167,6 +167,7 @@ export interface PlayerStatePayload {
   maximumAdBonusTickets?: number;
   adRewardEnabled?: boolean;
   adRewardAdGroupId?: string | null;
+  storyInterstitialAd?: StoryInterstitialAdPolicyPayload | null;
   seasonId: string;
   seasonEndsAtUnixMs: number;
   personalBestScoreMs?: number | null;
@@ -181,6 +182,16 @@ export interface PlayerStatePayload {
   equippedTitle?: string | null;
   displayName: string;
   rankedAttemptsRemaining: number;
+}
+
+export interface StoryInterstitialAdPolicyPayload {
+  enabled: boolean;
+  adGroupId?: string | null;
+  firstEligibleTransition: number;
+  transitionInterval: number;
+  maximumImpressionsPerDay: number;
+  minimumIntervalSeconds: number;
+  rewardedAdSuppressionSeconds: number;
 }
 
 export interface AchievementProfilePayload {
@@ -525,6 +536,10 @@ function isPlayerStatePayload(payload: unknown): payload is PlayerStatePayload {
     isOptional(payload.maximumAdBonusTickets, isNonNegativeInteger) &&
     isOptional(payload.adRewardEnabled, isBoolean) &&
     isOptionalNullable(payload.adRewardAdGroupId, isCanonicalAdGroupId) &&
+    isOptionalNullable(
+      payload.storyInterstitialAd,
+      isStoryInterstitialAdPolicyPayload,
+    ) &&
     isNonEmptyString(payload.seasonId) &&
     isFiniteInteger(payload.seasonEndsAtUnixMs) &&
     isOptionalNullable(payload.personalBestScoreMs, isFiniteNumber) &&
@@ -539,6 +554,27 @@ function isPlayerStatePayload(payload: unknown): payload is PlayerStatePayload {
     isOptionalNullable(payload.equippedTitle, isString) &&
     isString(payload.displayName) &&
     isFiniteInteger(payload.rankedAttemptsRemaining);
+}
+
+function isStoryInterstitialAdPolicyPayload(
+  payload: unknown,
+): payload is StoryInterstitialAdPolicyPayload {
+  if (
+    !isObject(payload) ||
+    !isBoolean(payload.enabled) ||
+    !isOptionalNullable(payload.adGroupId, isCanonicalAdGroupId) ||
+    !isPositiveInteger(payload.firstEligibleTransition) ||
+    !isPositiveInteger(payload.transitionInterval) ||
+    !isPositiveInteger(payload.maximumImpressionsPerDay) ||
+    !isNonNegativeInteger(payload.minimumIntervalSeconds) ||
+    !isNonNegativeInteger(payload.rewardedAdSuppressionSeconds)
+  ) {
+    return false;
+  }
+
+  return payload.enabled
+    ? isCanonicalAdGroupId(payload.adGroupId)
+    : payload.adGroupId === undefined || payload.adGroupId === null;
 }
 
 function isAchievementProfilePayload(payload: unknown): payload is AchievementProfilePayload {
@@ -610,6 +646,10 @@ function isFiniteInteger(value: unknown): value is number {
 
 function isNonNegativeInteger(value: unknown): value is number {
   return isFiniteInteger(value) && value >= 0;
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return isFiniteInteger(value) && value > 0;
 }
 
 function isCanonicalAdGroupId(value: unknown): value is string {

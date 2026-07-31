@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Timing.Contracts;
+using Timing.Server.Ads;
 using Timing.Server.Authentication;
 using Timing.Server.Leaderboard;
 using Timing.Server.Observability;
@@ -638,6 +639,49 @@ public sealed class WebSocketSessionTests
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
     }
 
+    [Fact]
+    public async Task StoryInterstitialPolicyIsIncludedInBootstrapAndPlayerState()
+    {
+        await using var factory = new TestApplicationFactory(
+            storyInterstitialAdGroupId: StoryInterstitialAdOptions.TestAdGroupId,
+            configurationOverrides: new Dictionary<string, string?>
+            {
+                ["StoryInterstitialAd:FirstEligibleTransition"] = "5",
+                ["StoryInterstitialAd:TransitionInterval"] = "6",
+                ["StoryInterstitialAd:MaximumImpressionsPerDay"] = "3",
+                ["StoryInterstitialAd:MinimumIntervalSeconds"] = "420",
+                ["StoryInterstitialAd:RewardedAdSuppressionSeconds"] = "720",
+            });
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:interstitial-policy-player", "auth-1");
+
+        await SendAsync(socket, new ProtocolEnvelope<GetBootstrapPayload>
+        {
+            Type = MessageTypes.GetBootstrap,
+            RequestId = "interstitial-bootstrap",
+            SentAtUnixMs = 0,
+            Payload = new GetBootstrapPayload { LeaderboardLimit = 10 },
+        });
+        var bootstrap = await ReceiveAsync<BootstrapPayload>(socket);
+        AssertStoryInterstitialPolicy(bootstrap.Payload?.PlayerState.StoryInterstitialAd);
+
+        await SendAsync(socket, new ProtocolEnvelope<GetPlayerStatePayload>
+        {
+            Type = MessageTypes.GetPlayerState,
+            RequestId = "interstitial-player-state",
+            SentAtUnixMs = 0,
+            Payload = new GetPlayerStatePayload(),
+        });
+        var playerState = await ReceiveAsync<PlayerStatePayload>(socket);
+        AssertStoryInterstitialPolicy(playerState.Payload?.StoryInterstitialAd);
+
+        await socket.CloseAsync(
+            WebSocketCloseStatus.NormalClosure,
+            "Test complete",
+            CancellationToken.None);
+    }
+
     private static void AssertRankingPointBand(
         DailyRankingPointBandPayload band,
         int rankFrom,
@@ -647,6 +691,19 @@ public sealed class WebSocketSessionTests
         Assert.Equal(rankFrom, band.RankFrom);
         Assert.Equal(rankTo, band.RankTo);
         Assert.Equal(points, band.Points);
+    }
+
+    private static void AssertStoryInterstitialPolicy(
+        StoryInterstitialAdPolicyPayload? policy)
+    {
+        Assert.NotNull(policy);
+        Assert.True(policy.Enabled);
+        Assert.Equal(StoryInterstitialAdOptions.TestAdGroupId, policy.AdGroupId);
+        Assert.Equal(5, policy.FirstEligibleTransition);
+        Assert.Equal(6, policy.TransitionInterval);
+        Assert.Equal(3, policy.MaximumImpressionsPerDay);
+        Assert.Equal(420, policy.MinimumIntervalSeconds);
+        Assert.Equal(720, policy.RewardedAdSuppressionSeconds);
     }
 
     [Fact]

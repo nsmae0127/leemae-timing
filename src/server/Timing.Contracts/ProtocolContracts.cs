@@ -377,6 +377,8 @@ namespace Timing.Contracts
 
         public string? AdRewardAdGroupId { get; set; }
 
+        public StoryInterstitialAdPolicyPayload StoryInterstitialAd { get; set; } = new();
+
         public int RankedAttemptsRemaining { get; set; }
 
         public string SeasonId { get; set; } = string.Empty;
@@ -404,6 +406,23 @@ namespace Timing.Contracts
         public string? EquippedTitle { get; set; }
 
         public string DisplayName { get; set; } = string.Empty;
+    }
+
+    public sealed class StoryInterstitialAdPolicyPayload
+    {
+        public bool Enabled { get; set; }
+
+        public string? AdGroupId { get; set; }
+
+        public int FirstEligibleTransition { get; set; }
+
+        public int TransitionInterval { get; set; }
+
+        public int MaximumImpressionsPerDay { get; set; }
+
+        public int MinimumIntervalSeconds { get; set; }
+
+        public int RewardedAdSuppressionSeconds { get; set; }
     }
 
     public sealed class StageProgressPayload
@@ -532,6 +551,8 @@ namespace Timing.Contracts
         public bool ShareRewardEnabled { get; set; }
 
         public bool AdRewardEnabled { get; set; }
+
+        public bool StoryInterstitialAdEnabled { get; set; }
 
         public int? DailyBaseTickets { get; set; }
 

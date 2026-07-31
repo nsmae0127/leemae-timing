@@ -125,6 +125,40 @@ public sealed class ProtocolSerializationTests
     }
 
     [Fact]
+    public void PlayerStateSerializesTheNestedStoryInterstitialPolicyInCamelCase()
+    {
+        var payload = new PlayerStatePayload
+        {
+            StoryInterstitialAd = new StoryInterstitialAdPolicyPayload
+            {
+                Enabled = true,
+                AdGroupId = "ait-ad-test-interstitial-id",
+                FirstEligibleTransition = 4,
+                TransitionInterval = 4,
+                MaximumImpressionsPerDay = 2,
+                MinimumIntervalSeconds = 300,
+                RewardedAdSuppressionSeconds = 600,
+            },
+        };
+
+        var json = JsonSerializer.Serialize(payload, JsonOptions);
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        var policy = root.GetProperty("storyInterstitialAd");
+
+        Assert.True(policy.GetProperty("enabled").GetBoolean());
+        Assert.Equal(
+            "ait-ad-test-interstitial-id",
+            policy.GetProperty("adGroupId").GetString());
+        Assert.Equal(4, policy.GetProperty("firstEligibleTransition").GetInt32());
+        Assert.Equal(4, policy.GetProperty("transitionInterval").GetInt32());
+        Assert.Equal(2, policy.GetProperty("maximumImpressionsPerDay").GetInt32());
+        Assert.Equal(300, policy.GetProperty("minimumIntervalSeconds").GetInt32());
+        Assert.Equal(600, policy.GetProperty("rewardedAdSuppressionSeconds").GetInt32());
+        Assert.False(root.TryGetProperty("StoryInterstitialAd", out _));
+    }
+
+    [Fact]
     public void ContactsViralClaimSerializesWithAnIdempotencyReceipt()
     {
         var payload = new ClaimShareRewardPayload

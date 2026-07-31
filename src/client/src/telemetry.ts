@@ -11,6 +11,7 @@ export type ClientTelemetryEvent =
   | "round_stop_requested"
   | "round_result"
   | "rewarded_ad_funnel"
+  | "interstitial_ad_funnel"
   | "promotion_reward_result"
   | "client_error";
 

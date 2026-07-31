@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Timing.Contracts;
 using Timing.Server.Achievements;
+using Timing.Server.Ads;
 using Timing.Server.Authentication;
 using Timing.Server.Game;
 using Timing.Server.Leaderboard;
@@ -28,6 +29,7 @@ public sealed class WebSocketSessionEndpoint(
     IOptions<PlayTicketOptions> ticketOptions,
     IOptions<ContactsViralRewardOptions> contactsViralRewardOptions,
     IOptions<AdRewardOptions> adRewardOptions,
+    IOptions<StoryInterstitialAdOptions> storyInterstitialAdOptions,
     GameCalendar gameCalendar,
     TimingTierEvaluator tierEvaluator,
     IActivePlayerRoundLeaseStore activeRoundLeaseStore,
@@ -978,6 +980,8 @@ public sealed class WebSocketSessionEndpoint(
                             AdRewardAdGroupId = adRewardOptions.Value.IsEnabled
                                 ? adRewardOptions.Value.AdGroupId
                                 : null,
+                            StoryInterstitialAd =
+                                CreateStoryInterstitialAdPolicy(storyInterstitialAdOptions.Value),
                             RankedAttemptsRemaining = ticketState.RankedAttemptsRemaining,
                             SeasonId = calendar.SeasonId,
                             SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
@@ -1202,6 +1206,8 @@ public sealed class WebSocketSessionEndpoint(
                         AdRewardAdGroupId = adRewardOptions.Value.IsEnabled
                             ? adRewardOptions.Value.AdGroupId
                             : null,
+                        StoryInterstitialAd =
+                            CreateStoryInterstitialAdPolicy(storyInterstitialAdOptions.Value),
                         RankedAttemptsRemaining = ticketState.RankedAttemptsRemaining,
                         SeasonId = calendar.SeasonId,
                         SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
@@ -1680,6 +1686,19 @@ public sealed class WebSocketSessionEndpoint(
             GimmickType = challenge.GimmickType,
             Title = challenge.Title,
             Description = challenge.Description,
+        };
+
+    private static StoryInterstitialAdPolicyPayload CreateStoryInterstitialAdPolicy(
+        StoryInterstitialAdOptions options) =>
+        new()
+        {
+            Enabled = options.IsEnabled,
+            AdGroupId = options.IsEnabled ? options.AdGroupId : null,
+            FirstEligibleTransition = options.FirstEligibleTransition,
+            TransitionInterval = options.TransitionInterval,
+            MaximumImpressionsPerDay = options.MaximumImpressionsPerDay,
+            MinimumIntervalSeconds = options.MinimumIntervalSeconds,
+            RewardedAdSuppressionSeconds = options.RewardedAdSuppressionSeconds,
         };
 
     private async Task<PooledInboundMessage?> ReceiveAuthenticatedTextMessageAsync(

@@ -185,6 +185,99 @@ describe("server message runtime validation", () => {
     })).toBeUndefined();
   });
 
+  it("accepts server-owned story interstitial policy and remains compatible with old servers", () => {
+    const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
+    const payload = createFallbackBootstrap({
+      tickets: 5,
+      leaderboard,
+      equippedTitle: "첫 발걸음",
+      points: 0,
+    });
+    payload.playerState.storyInterstitialAd = {
+      enabled: true,
+      adGroupId: "ait-ad-test-interstitial-id",
+      firstEligibleTransition: 4,
+      transitionInterval: 4,
+      maximumImpressionsPerDay: 2,
+      minimumIntervalSeconds: 300,
+      rewardedAdSuppressionSeconds: 600,
+    };
+
+    expect(parseServerMessageEnvelope({
+      type: "bootstrap",
+      requestId: "bootstrap-story-interstitial-enabled",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload,
+    })?.type).toBe("bootstrap");
+
+    payload.playerState.storyInterstitialAd = {
+      enabled: false,
+      adGroupId: null,
+      firstEligibleTransition: 4,
+      transitionInterval: 4,
+      maximumImpressionsPerDay: 2,
+      minimumIntervalSeconds: 300,
+      rewardedAdSuppressionSeconds: 600,
+    };
+    expect(parseServerMessageEnvelope({
+      type: "bootstrap",
+      requestId: "bootstrap-story-interstitial-disabled",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload,
+    })?.type).toBe("bootstrap");
+
+    delete payload.playerState.storyInterstitialAd;
+    expect(parseServerMessageEnvelope({
+      type: "bootstrap",
+      requestId: "bootstrap-story-interstitial-legacy",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload,
+    })?.type).toBe("bootstrap");
+  });
+
+  it.each([
+    ["non-boolean enabled", { enabled: "true" }],
+    ["missing enabled ad group", { adGroupId: null }],
+    ["disabled policy retaining an ad group", {
+      enabled: false,
+      adGroupId: "ait-ad-test-interstitial-id",
+    }],
+    ["blank ad group", { adGroupId: "" }],
+    ["non-canonical ad group", { adGroupId: "invalid ad group" }],
+    ["zero first transition", { firstEligibleTransition: 0 }],
+    ["fractional transition interval", { transitionInterval: 1.5 }],
+    ["zero daily maximum", { maximumImpressionsPerDay: 0 }],
+    ["negative cooldown", { minimumIntervalSeconds: -1 }],
+    ["negative rewarded quiet period", { rewardedAdSuppressionSeconds: -1 }],
+  ])("rejects malformed story interstitial policy: %s", (_name, override) => {
+    const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
+    const payload = createFallbackBootstrap({
+      tickets: 5,
+      leaderboard,
+      equippedTitle: "첫 발걸음",
+      points: 0,
+    });
+    Object.assign(payload.playerState, {
+      storyInterstitialAd: {
+        enabled: true,
+        adGroupId: "ait-ad-test-interstitial-id",
+        firstEligibleTransition: 4,
+        transitionInterval: 4,
+        maximumImpressionsPerDay: 2,
+        minimumIntervalSeconds: 300,
+        rewardedAdSuppressionSeconds: 600,
+        ...override,
+      },
+    });
+
+    expect(parseServerMessageEnvelope({
+      type: "bootstrap",
+      requestId: "bootstrap-story-interstitial-invalid",
+      sentAtUnixMs: 1_710_000_000_000,
+      payload,
+    })).toBeUndefined();
+  });
+
   it("validates the additive ad reward grant response", () => {
     expect(parseServerMessageEnvelope({
       type: "adRewardGranted",
