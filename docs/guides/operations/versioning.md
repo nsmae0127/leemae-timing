@@ -6,11 +6,11 @@
 The same command also runs in Vercel's client-only upload context, where it
 validates the deployable client version without requiring parent directories.
 
-## Current development candidate
+## Current release
 
-- Candidate version: `1.2.1`
+- Released version: `1.2.1`
 - Source QA: `1.2.1-qa.1`
-- Channel: Apps in Toss production review
+- Channel: Apps in Toss live
 - Feature: frequency-capped story transition interstitial ads
 - Initial policy: fourth successful clear, then every four clears, at most two
   impressions per Korean day, five-minute cooldown, and ten-minute quiet
@@ -21,8 +21,8 @@ validates the deployable client version without requiring parent directories.
   Android 5.255.0's missing `dismissed` event falls back to a confirmed
   presentation plus WebView foreground return; an unconfirmed presentation
   fails open after ten seconds
-- Activation: the dedicated live interstitial group and compatible production
-  server are active; the reviewed `1.2.1` client is awaiting release
+- Activation: the dedicated live interstitial group, compatible production
+  server, and released `1.2.1` client are active
 
 The initial frequency state is stored per authenticated user and server KST
 day in that device's WebView storage. This is intentionally conservative for
@@ -46,7 +46,7 @@ QA evidence:
 - Client validation: 33 test files / 268 tests, typecheck, production build,
   and Apps in Toss artifact build passed
 
-Production review artifact:
+Production release artifact:
 
 - Production `.ait`: `src/client/leemae-timing.ait`
 - Production deployment ID: `019fb65e-5662-799f-9a29-1b27fc2edffc`
@@ -57,7 +57,8 @@ Production review artifact:
 - Production source commit: `78cf064`
 - Active compatible production server:
   `20260731T063942Z-11bfdee79cca-clean`
-- Apps in Toss review status: under review
+- Apps in Toss release status: released (operator-confirmed 2026-07-31
+  16:27 KST)
 
 The production artifact uses Toss authentication, the live
 `wss://prod.13.124.169.109.sslip.io/ws` endpoint, the registered production
@@ -66,29 +67,32 @@ Static inspection found no QA WebSocket endpoint, QA version, test
 interstitial group ID, test promotion code, development token, or client
 fallback marker. The compatible story-interstitial server is active with the
 dedicated live group; released `1.2.0` clients ignore the optional policy,
-while the reviewed `1.2.1` client will use it after release.
+while released `1.2.1` clients use it.
 
 ## Current production
 
-- Service version: `1.2.0`
+- Service version: `1.2.1`
 - Channel: Apps in Toss live
-- Console bundle: `20260730-19`
-- Released: 2026-07-30 11:39 KST
-- Released source commit: `8d58be2`
-- Production deployment ID: `019fad1a-46cd-7d95-8f2f-e5f7fba79cb7`
+- Release confirmed by operator: 2026-07-31 16:27 KST
+- Released source commit: `78cf064`
+- Production deployment ID: `019fb65e-5662-799f-9a29-1b27fc2edffc`
 - Released client artifact SHA-256:
-  `99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5`
+  `3854329cd98f4580d8d52bc0f20beec89516bd02b919b2f8857846c82444cec8`
 - Production server release: `20260731T063942Z-11bfdee79cca-clean`
 - Live ticket policy: three base tickets plus at most two rewarded-ad tickets
 - Story interstitial policy: enabled with the dedicated live group
 - Per-account authenticated WebSockets: one
 - Server rollout status: active and verified
 
-The console confirms that bundle `20260730-19` is the current released client.
-Public readiness reports `redis+postgres+mtls`, the exact `3/2/1` policy, and
-`storyInterstitialAdEnabled: true`. Both registered Toss origins return
-WebSocket `101`, the untrusted origin returns `403`, the active service has
-zero restarts, and no failed unit or warning-or-higher activation log remains.
+The operator confirmed release of the production deployment above. The exact
+console-generated bundle label was not independently observed in the
+automation session. The Apps in Toss deployment selector returned `200`, and
+the served HTML, JavaScript, and CSS hashes exactly matched the official
+`1.2.1` `.ait`. Public readiness reports `redis+postgres+mtls`, the exact
+`3/2/1` policy, and `storyInterstitialAdEnabled: true`. Both registered Toss
+origins return WebSocket `101`, the untrusted origin returns `403`, the active
+service has zero restarts, and no failed unit or warning-or-higher activation
+log remains.
 
 The binary-only server update was activated at 2026-07-31 15:41 KST from
 commit `11bfdee`. Release `20260731T063942Z-11bfdee79cca-clean` uses server

@@ -2,6 +2,15 @@
   "version": "1.2.1",
   "channel": "release",
   "releasedBaseline": {
+    "version": "1.2.1",
+    "appsInTossDeploymentId": "019fb65e-5662-799f-9a29-1b27fc2edffc",
+    "artifactSha256": "3854329cd98f4580d8d52bc0f20beec89516bd02b919b2f8857846c82444cec8",
+    "releasedAt": "2026-07-31T16:27:54+09:00",
+    "status": "releasedStoryInterstitialClientAndServerActive",
+    "releaseConfirmedByUser": true,
+    "promotionStatus": "started"
+  },
+  "previousReleasedBaseline": {
     "version": "1.2.0",
     "appsInTossDeploymentId": "019fad1a-46cd-7d95-8f2f-e5f7fba79cb7",
     "appsInTossBundleVersion": "20260730-19",
@@ -101,9 +110,24 @@
     "artifactSizeBytes": 4346093,
     "artifactEntryCount": 22,
     "generatedAt": "2026-07-31T13:11:09+09:00",
-    "reviewStatus": "underReview",
-    "releaseStatus": "notReleased",
-    "activationStatus": "serverActiveAwaitingClientRelease"
+    "reviewStatus": "approved",
+    "reviewStatusObservedOn": "2026-07-31",
+    "releasedAt": "2026-07-31T16:27:54+09:00",
+    "releaseStatus": "released",
+    "activationStatus": "clientAndServerActive",
+    "releaseConfirmedByUser": true,
+    "rolloutEvidence": {
+      "observedAt": "2026-07-31T16:30:01+09:00",
+      "appsInTossDeploymentSelectorStatus": 200,
+      "servedArtifactFilesMatch": true,
+      "productionServerRelease": "20260731T063942Z-11bfdee79cca-clean",
+      "readinessDependency": "redis+postgres+mtls",
+      "storyInterstitialAdEnabled": true,
+      "publicWebSocketStatus": 101,
+      "privateWebSocketStatus": 101,
+      "untrustedWebSocketStatus": 403,
+      "serviceRestartCount": 0
+    }
   },
   "qaArtifactCandidate": {
     "version": "1.1.4-qa.1",
