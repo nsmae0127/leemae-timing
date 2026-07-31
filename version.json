@@ -69,6 +69,18 @@
     "verifiedAt": "2026-07-28T14:57:49+09:00",
     "status": "matchingQaServerReady"
   },
+  "storyInterstitialQaCandidate": {
+    "version": "1.2.1-qa.1",
+    "sourceCommit": "ec1c75d87fec5237ff6b39aa77f30c5077753991",
+    "qaServerRelease": "20260731T033134Z-71127c1f1035-clean",
+    "qaServerArtifactSha256": "48bb06f3238d1b6b2208ca76987bcc455baab24b539afd5a12c1a89d81a17332",
+    "deploymentId": "019fb64c-5810-7dbc-a049-d47d9daba6be",
+    "artifactSha256": "6f94ccaf27fb7aff50de1fd976d18456b0604b6ad5e0332f2757b96536cd00b1",
+    "artifactSizeBytes": 4344332,
+    "artifactEntryCount": 22,
+    "generatedAt": "2026-07-31T12:51:29+09:00",
+    "status": "qaReadyAwaitingLiveInterstitialGroup"
+  },
   "qaArtifactCandidate": {
     "version": "1.1.4-qa.1",
     "sourceCommit": "b95409ac8459f88af18b17e03d8e79536a3c728c",

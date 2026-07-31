@@ -31,6 +31,20 @@ campaign, replace it with an idempotent server-side reservation made
 immediately before showing the ad; a failed reservation must skip the ad and
 continue the stage transition.
 
+QA evidence:
+
+- QA server release: `20260731T033134Z-71127c1f1035-clean`
+- QA server artifact SHA-256:
+  `48bb06f3238d1b6b2208ca76987bcc455baab24b539afd5a12c1a89d81a17332`
+- QA `.ait`: `src/client/leemae-timing.qa.ait`
+- QA deployment ID: `019fb64c-5810-7dbc-a049-d47d9daba6be`
+- QA artifact SHA-256:
+  `6f94ccaf27fb7aff50de1fd976d18456b0604b6ad5e0332f2757b96536cd00b1`
+- QA source commit: `ec1c75d`
+- QA server readiness and public WebSocket smoke: passed
+- Client validation: 33 test files / 268 tests, typecheck, production build,
+  and Apps in Toss artifact build passed
+
 ## Current production
 
 - Service version: `1.2.0`
