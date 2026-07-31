@@ -15,6 +15,9 @@ import {
   type RewardedAdRecoveryContext,
   type RewardedAdStatus,
 } from "../bridge/rewardedAd";
+import {
+  createSerializedFullScreenAdLoadBridge,
+} from "../bridge/fullScreenAdLoadCoordinator";
 import { StoryInterstitialAdController } from "../bridge/storyInterstitialAd";
 import {
   isEligibleRankingPromotionRound,
@@ -220,6 +223,10 @@ export function useTimingGame(): TimingGameModel {
   const rewardedAdControllerRef = useRef<RankingTicketRewardedAdController | undefined>(undefined);
   const storyInterstitialAdControllerRef =
     useRef<StoryInterstitialAdController | undefined>(undefined);
+  const serializedFullScreenAdLoadBridge = useMemo(
+    () => createSerializedFullScreenAdLoadBridge(),
+    [],
+  );
   const storyInterstitialTransitionInFlightRef = useRef(false);
   const pendingAdRewardClaimRef = useRef<ClaimAdRewardPayload | undefined>(undefined);
   const pendingAdRewardOpportunityIndexRef = useRef<number | undefined>(undefined);
@@ -1063,6 +1070,7 @@ export function useTimingGame(): TimingGameModel {
 
     const controller = new RankingTicketRewardedAdController({
       adGroupId: adRewardContext.adGroupId,
+      loadAd: serializedFullScreenAdLoadBridge,
       onVerifiedReward: reward => {
         const adOpportunityIndex = resolveAdOpportunityIndex(
           adBonusTicketsGrantedToday,
@@ -1122,6 +1130,7 @@ export function useTimingGame(): TimingGameModel {
     adRewardContext,
     serverBootstrap?.playerState.adBonusTicketsGrantedToday,
     serverBootstrap?.playerState.maximumAdBonusTickets,
+    serializedFullScreenAdLoadBridge,
   ]);
 
   useEffect(() => {
@@ -1135,6 +1144,7 @@ export function useTimingGame(): TimingGameModel {
 
     const controller = new StoryInterstitialAdController({
       adGroupId,
+      loadAd: serializedFullScreenAdLoadBridge,
       onDiagnostic: (phase, diagnosticError) => {
         recordClientTelemetry("client_error", {
           code: `storyInterstitialAd.${phase}`,
@@ -1166,6 +1176,7 @@ export function useTimingGame(): TimingGameModel {
     storyInterstitialContext,
     storyInterstitialPolicy?.adGroupId,
     storyInterstitialPolicy?.enabled,
+    serializedFullScreenAdLoadBridge,
   ]);
 
   useEffect(() => {

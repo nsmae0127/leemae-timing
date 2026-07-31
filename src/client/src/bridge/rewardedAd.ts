@@ -3,6 +3,7 @@ import {
   showFullScreenAd,
 } from "@apps-in-toss/web-framework";
 import type { ClaimAdRewardPayload } from "../protocol";
+import type { FullScreenAdLoadBridge } from "./fullScreenAdLoadCoordinator";
 
 export const AIT_TEST_REWARDED_AD_GROUP_ID = "ait-ad-test-rewarded-id";
 export const RANKING_TICKET_AD_REWARD_UNIT = "랭킹전 티켓";
@@ -57,7 +58,6 @@ export interface PendingRankingTicketAdRewardRecord {
   adOpportunityIndex?: number;
 }
 
-type LoadAdEvent = { type: "loaded" };
 type ShowAdEvent =
   | { type: "requested" }
   | { type: "show" }
@@ -66,15 +66,6 @@ type ShowAdEvent =
   | { type: "dismissed" }
   | { type: "failedToShow" }
   | { type: "userEarnedReward"; data: { unitType: string; unitAmount: number } };
-
-type LoadAdBridge = {
-  (params: {
-    options: { adGroupId: string };
-    onEvent: (event: LoadAdEvent) => void;
-    onError: (error: Error) => void;
-  }): () => void;
-  isSupported: () => boolean;
-};
 
 type ShowAdBridge = {
   (params: {
@@ -87,7 +78,7 @@ type ShowAdBridge = {
 
 export interface RankingTicketRewardedAdControllerOptions {
   adGroupId?: string;
-  loadAd?: LoadAdBridge;
+  loadAd?: FullScreenAdLoadBridge;
   showAd?: ShowAdBridge;
   loadTimeoutMs?: number;
   showTimeoutMs?: number;
@@ -195,7 +186,7 @@ export function clearPendingRankingTicketAdRewardClaim(
 
 export class RankingTicketRewardedAdController {
   private readonly adGroupId?: string;
-  private readonly loadAd: LoadAdBridge;
+  private readonly loadAd: FullScreenAdLoadBridge;
   private readonly showAd: ShowAdBridge;
   private readonly loadTimeoutMs: number;
   private readonly showTimeoutMs: number;
@@ -221,7 +212,8 @@ export class RankingTicketRewardedAdController {
 
   constructor(options: RankingTicketRewardedAdControllerOptions = {}) {
     this.adGroupId = normalizeAdGroupId(options.adGroupId);
-    this.loadAd = options.loadAd ?? (loadFullScreenAd as LoadAdBridge);
+    this.loadAd =
+      options.loadAd ?? (loadFullScreenAd as FullScreenAdLoadBridge);
     this.showAd = options.showAd ?? (showFullScreenAd as ShowAdBridge);
     this.loadTimeoutMs = normalizePositiveInteger(options.loadTimeoutMs, defaultLoadTimeoutMs);
     this.showTimeoutMs = normalizePositiveInteger(options.showTimeoutMs, defaultShowTimeoutMs);
@@ -280,20 +272,37 @@ export class RankingTicketRewardedAdController {
 
     this.status = "loading";
     this.notify();
-    this.reportLifecycle("load_started");
-
-    this.loadTimeout = setTimeout(() => {
-      if (this.disposed || this.status !== "loading") return;
-      this.cleanupLoad();
-      this.status = "unavailable";
-      this.reportLifecycle("load_failed");
-      this.onDiagnostic?.("load", new Error("Rewarded ad load timed out."));
-      this.notify();
-    }, this.loadTimeoutMs);
+    let loadRequestStarted = false;
+    const startLoadTimeout = () => {
+      if (
+        loadRequestStarted ||
+        this.disposed ||
+        this.status !== "loading"
+      ) {
+        return;
+      }
+      loadRequestStarted = true;
+      this.reportLifecycle("load_started");
+      this.loadTimeout = setTimeout(() => {
+        if (this.disposed || this.status !== "loading") return;
+        this.cleanupLoad();
+        this.status = "unavailable";
+        this.reportLifecycle("load_failed");
+        this.onDiagnostic?.("load", new Error("Rewarded ad load timed out."));
+        this.notify();
+      }, this.loadTimeoutMs);
+    };
+    const serializesRequests = this.loadAd.serializesRequests === true;
+    if (!serializesRequests) {
+      startLoadTimeout();
+    }
 
     try {
       const unregister = this.loadAd({
         options: { adGroupId: this.adGroupId },
+        ...(serializesRequests
+          ? { onRequestStarted: startLoadTimeout }
+          : {}),
         onEvent: event => {
           if (this.disposed || this.status !== "loading" || event.type !== "loaded") return;
           this.clearLoadTimeout();

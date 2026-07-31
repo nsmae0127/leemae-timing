@@ -16,8 +16,20 @@ validates the deployable client version without requiring parent directories.
   period after a rewarded-ad impression
 - Safety exclusions: tutorial stages 101–103, boss stages, title unlocks, star
   milestone rewards, failed rounds, retries, and active gameplay
+- Compatibility: full-screen ad loads are serialized for Android Toss 5.266.0;
+  Android 5.255.0's missing `dismissed` event falls back to a confirmed
+  presentation plus WebView foreground return; an unconfirmed presentation
+  fails open after ten seconds
 - Activation: disabled until a dedicated live interstitial ad group ID is
   supplied through the server-side kill switch
+
+The initial frequency state is stored per authenticated user and server KST
+day in that device's WebView storage. This is intentionally conservative for
+the current low-traffic rollout, but it is not an authoritative account-wide
+cap across reinstalls or multiple devices. Before a larger acquisition
+campaign, replace it with an idempotent server-side reservation made
+immediately before showing the ad; a failed reservation must skip the ad and
+continue the stage transition.
 
 ## Current production
 

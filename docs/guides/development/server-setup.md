@@ -284,6 +284,12 @@ StoryInterstitialAd__MinimumIntervalSeconds="300"
 StoryInterstitialAd__RewardedAdSuppressionSeconds="600"
 ```
 
+For the initial low-traffic release these frequency values are enforced by the
+official client using per-user, per-server-day WebView storage. They are not
+an authoritative cross-device account cap. Keep the server-side group-ID kill
+switch available, and add an idempotent pre-show Redis reservation before
+scaling acquisition traffic.
+
 The group ID is an operational kill switch; clearing it and restarting the
 service makes `enabled` false and omits the ID while retaining the policy
 values for diagnostics.

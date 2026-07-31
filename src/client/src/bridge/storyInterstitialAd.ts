@@ -2,11 +2,13 @@ import {
   loadFullScreenAd,
   showFullScreenAd,
 } from "@apps-in-toss/web-framework";
+import type { FullScreenAdLoadBridge } from "./fullScreenAdLoadCoordinator";
 
 export const AIT_TEST_INTERSTITIAL_AD_GROUP_ID =
   "ait-ad-test-interstitial-id";
 
 const defaultLoadTimeoutMs = 30_000;
+const defaultPresentationTimeoutMs = 10_000;
 const defaultShowTimeoutMs = 120_000;
 const defaultUnavailableReloadDelayMs = 1_500;
 
@@ -32,7 +34,6 @@ export type StoryInterstitialAdLifecycleEvent =
   | "dismissed"
   | "show_failed";
 
-type LoadAdEvent = { type: "loaded" };
 type ShowAdEvent =
   | { type: "requested" }
   | { type: "show" }
@@ -45,15 +46,6 @@ type ShowAdEvent =
       data: { unitType: string; unitAmount: number };
     };
 
-type LoadAdBridge = {
-  (params: {
-    options: { adGroupId: string };
-    onEvent: (event: LoadAdEvent) => void;
-    onError: (error: Error) => void;
-  }): () => void;
-  isSupported: () => boolean;
-};
-
 type ShowAdBridge = {
   (params: {
     options: { adGroupId: string };
@@ -63,11 +55,18 @@ type ShowAdBridge = {
   isSupported: () => boolean;
 };
 
+export type StoryInterstitialAdVisibilityTarget = Pick<
+  Document,
+  "visibilityState" | "addEventListener" | "removeEventListener"
+>;
+
 export interface StoryInterstitialAdControllerOptions {
   adGroupId?: string;
-  loadAd?: LoadAdBridge;
+  loadAd?: FullScreenAdLoadBridge;
   showAd?: ShowAdBridge;
+  visibilityTarget?: StoryInterstitialAdVisibilityTarget | null;
   loadTimeoutMs?: number;
+  presentationTimeoutMs?: number;
   showTimeoutMs?: number;
   unavailableReloadDelayMs?: number;
   onDiagnostic?: (phase: StoryInterstitialAdPhase, error: unknown) => void;
@@ -76,9 +75,11 @@ export interface StoryInterstitialAdControllerOptions {
 
 export class StoryInterstitialAdController {
   private readonly adGroupId?: string;
-  private readonly loadAd: LoadAdBridge;
+  private readonly loadAd: FullScreenAdLoadBridge;
   private readonly showAd: ShowAdBridge;
+  private readonly visibilityTarget?: StoryInterstitialAdVisibilityTarget;
   private readonly loadTimeoutMs: number;
+  private readonly presentationTimeoutMs: number;
   private readonly showTimeoutMs: number;
   private readonly unavailableReloadDelayMs: number;
   private readonly onDiagnostic?: (
@@ -93,7 +94,9 @@ export class StoryInterstitialAdController {
   private status: StoryInterstitialAdStatus;
   private loadCleanup?: () => void;
   private showCleanup?: () => void;
+  private showVisibilityCleanup?: () => void;
   private loadTimeout?: ReturnType<typeof setTimeout>;
+  private presentationTimeout?: ReturnType<typeof setTimeout>;
   private showTimeout?: ReturnType<typeof setTimeout>;
   private unavailableReloadTimeout?: ReturnType<typeof setTimeout>;
   private settleActiveShow?: (result: StoryInterstitialAdShowResult) => void;
@@ -104,11 +107,20 @@ export class StoryInterstitialAdController {
 
   constructor(options: StoryInterstitialAdControllerOptions = {}) {
     this.adGroupId = normalizeAdGroupId(options.adGroupId);
-    this.loadAd = options.loadAd ?? (loadFullScreenAd as LoadAdBridge);
+    this.loadAd =
+      options.loadAd ?? (loadFullScreenAd as FullScreenAdLoadBridge);
     this.showAd = options.showAd ?? (showFullScreenAd as ShowAdBridge);
+    this.visibilityTarget =
+      options.visibilityTarget === undefined
+        ? resolveDefaultVisibilityTarget()
+        : options.visibilityTarget ?? undefined;
     this.loadTimeoutMs = normalizePositiveInteger(
       options.loadTimeoutMs,
       defaultLoadTimeoutMs,
+    );
+    this.presentationTimeoutMs = normalizePositiveInteger(
+      options.presentationTimeoutMs,
+      defaultPresentationTimeoutMs,
     );
     this.showTimeoutMs = normalizePositiveInteger(
       options.showTimeoutMs,
@@ -140,22 +152,40 @@ export class StoryInterstitialAdController {
 
     this.status = "loading";
     this.notify();
-    this.reportLifecycle("load_started");
-    this.loadTimeout = setTimeout(() => {
-      if (this.disposed || this.status !== "loading") return;
-      this.cleanupLoad();
-      this.status = "unavailable";
-      this.reportLifecycle("load_failed");
-      this.onDiagnostic?.(
-        "load",
-        new Error("Story interstitial ad load timed out."),
-      );
-      this.notify();
-    }, this.loadTimeoutMs);
+    let loadRequestStarted = false;
+    const startLoadTimeout = () => {
+      if (
+        loadRequestStarted ||
+        this.disposed ||
+        this.status !== "loading"
+      ) {
+        return;
+      }
+      loadRequestStarted = true;
+      this.reportLifecycle("load_started");
+      this.loadTimeout = setTimeout(() => {
+        if (this.disposed || this.status !== "loading") return;
+        this.cleanupLoad();
+        this.status = "unavailable";
+        this.reportLifecycle("load_failed");
+        this.onDiagnostic?.(
+          "load",
+          new Error("Story interstitial ad load timed out."),
+        );
+        this.notify();
+      }, this.loadTimeoutMs);
+    };
+    const serializesRequests = this.loadAd.serializesRequests === true;
+    if (!serializesRequests) {
+      startLoadTimeout();
+    }
 
     try {
       const unregister = this.loadAd({
         options: { adGroupId: this.adGroupId },
+        ...(serializesRequests
+          ? { onRequestStarted: startLoadTimeout }
+          : {}),
         onEvent: event => {
           if (
             this.disposed ||
@@ -237,6 +267,8 @@ export class StoryInterstitialAdController {
     return new Promise(resolve => {
       let settled = false;
       let impressionReported = false;
+      let presentationReported = false;
+      let hiddenSinceShowRequest = false;
 
       const settle = (
         result: StoryInterstitialAdShowResult,
@@ -257,9 +289,58 @@ export class StoryInterstitialAdController {
         resolve(result);
       };
 
+      const handleVisibilityChange = () => {
+        if (this.disposed || settled || !this.visibilityTarget) return;
+
+        if (this.visibilityTarget.visibilityState === "hidden") {
+          hiddenSinceShowRequest = true;
+          return;
+        }
+        if (
+          this.visibilityTarget.visibilityState !== "visible" ||
+          !hiddenSinceShowRequest
+        ) {
+          return;
+        }
+
+        // Consume every completed visibility cycle. A cycle that finishes
+        // before the native bridge confirms presentation could be caused by
+        // an unrelated app/background transition and must not close the ad.
+        hiddenSinceShowRequest = false;
+        if (!presentationReported) return;
+
+        // Toss Android 5.255.0 can omit `dismissed`. Once the bridge has
+        // confirmed presentation, returning from a hidden WebView is the
+        // bounded close fallback so the next stage does not wait 120 seconds.
+        this.reportLifecycle("dismissed");
+        settle(impressionReported ? "shown" : "dismissed", "idle");
+      };
+
+      if (this.visibilityTarget) {
+        this.visibilityTarget.addEventListener(
+          "visibilitychange",
+          handleVisibilityChange,
+        );
+        this.showVisibilityCleanup = () => {
+          this.visibilityTarget?.removeEventListener(
+            "visibilitychange",
+            handleVisibilityChange,
+          );
+        };
+      }
+
       this.settleActiveShow = result => {
         settle(result, "unavailable");
       };
+      this.presentationTimeout = setTimeout(() => {
+        if (presentationReported || settled) return;
+        this.reportLifecycle("show_failed");
+        settle(
+          "failed",
+          "unavailable",
+          new Error("Story interstitial ad presentation timed out."),
+        );
+      }, this.presentationTimeoutMs);
       this.showTimeout = setTimeout(() => {
         this.reportLifecycle("show_failed");
         settle(
@@ -275,7 +356,15 @@ export class StoryInterstitialAdController {
           onEvent: event => {
             if (this.disposed || settled) return;
 
+            if (event.type === "show") {
+              presentationReported = true;
+              this.clearPresentationTimeout();
+              return;
+            }
+
             if (event.type === "impression" && !impressionReported) {
+              presentationReported = true;
+              this.clearPresentationTimeout();
               impressionReported = true;
               this.reportLifecycle("impression");
               return;
@@ -360,6 +449,7 @@ export class StoryInterstitialAdController {
   }
 
   private cleanupShow(): void {
+    this.clearPresentationTimeout();
     if (this.showTimeout) {
       clearTimeout(this.showTimeout);
       this.showTimeout = undefined;
@@ -367,9 +457,18 @@ export class StoryInterstitialAdController {
     const cleanup = this.showCleanup;
     this.showCleanup = undefined;
     safelyCleanup(cleanup);
+    const visibilityCleanup = this.showVisibilityCleanup;
+    this.showVisibilityCleanup = undefined;
+    safelyCleanup(visibilityCleanup);
     const resolveNativeLifecycle = this.resolveNativeLifecycle;
     this.resolveNativeLifecycle = undefined;
     resolveNativeLifecycle?.();
+  }
+
+  private clearPresentationTimeout(): void {
+    if (!this.presentationTimeout) return;
+    clearTimeout(this.presentationTimeout);
+    this.presentationTimeout = undefined;
   }
 
   private clearLoadTimeout(): void {
@@ -409,6 +508,12 @@ function normalizeAdGroupId(value: string | undefined): string | undefined {
     return undefined;
   }
   return normalized;
+}
+
+function resolveDefaultVisibilityTarget():
+  | StoryInterstitialAdVisibilityTarget
+  | undefined {
+  return typeof document === "undefined" ? undefined : document;
 }
 
 function normalizePositiveInteger(
