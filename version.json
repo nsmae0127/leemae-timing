@@ -17,25 +17,28 @@
     "releasedClientCompatibility": "1.1.2"
   },
   "productionServerRelease": {
-    "releaseId": "20260730T032915Z-fb7120025978-clean",
-    "sourceCommit": "fb7120025978dda7b30cd66131e1400428aa9386",
-    "deployedAt": "2026-07-30T12:30:23+09:00",
-    "verifiedAt": "2026-07-30T12:30:59+09:00",
-    "releasedClientCompatibility": "1.2.0",
-    "artifactSha256": "34a80dcca0654298d2f89d6e9c23449b609309be23d4eca44d66db4e50f25643",
-    "backupId": "20260730T033000Z",
+    "releaseId": "20260731T063942Z-11bfdee79cca-clean",
+    "sourceCommit": "11bfdee79cca662c10a7363195d1b37c22368764",
+    "deployedAt": "2026-07-31T15:41:06+09:00",
+    "verifiedAt": "2026-07-31T15:42:22+09:00",
+    "releasedClientCompatibility": "1.2.0 and 1.2.1",
+    "artifactSha256": "342a8a9a42e2df691bc6d63c28a167aecd1742138d67f2bf8f2e8caba924c845",
+    "backupId": "20260731T064035Z",
     "ticketPolicy": {
       "dailyBaseTickets": 3,
       "maximumAdBonusTickets": 2,
       "maximumConnectionsPerUser": 1
     },
+    "storyInterstitialAdEnabled": true,
     "status": "active"
   },
   "previousProductionServerRelease": {
-    "releaseId": "20260721T050243Z-ccf00cd9cd14-clean",
-    "sourceCommit": "ccf00cd9cd140119038c52e1fe74ce196c84343f",
-    "deployedAt": "2026-07-21T14:07:30+09:00",
-    "releasedClientCompatibility": "1.1.6",
+    "releaseId": "20260730T032915Z-fb7120025978-clean",
+    "sourceCommit": "fb7120025978dda7b30cd66131e1400428aa9386",
+    "deployedAt": "2026-07-30T12:30:23+09:00",
+    "releasedClientCompatibility": "1.2.0",
+    "artifactSha256": "34a80dcca0654298d2f89d6e9c23449b609309be23d4eca44d66db4e50f25643",
+    "backupId": "20260730T033000Z",
     "status": "rollbackTarget"
   },
   "previousRelease": {
@@ -87,16 +90,20 @@
     "sourceQaVersion": "1.2.1-qa.1",
     "sourceQaCommit": "ec1c75d87fec5237ff6b39aa77f30c5077753991",
     "qaServerRelease": "20260731T033134Z-71127c1f1035-clean",
-    "productionServerCurrent": "20260730T032915Z-fb7120025978-clean",
-    "serverChangeRequired": true,
+    "productionServerCurrent": "20260731T063942Z-11bfdee79cca-clean",
+    "serverChangeRequired": false,
+    "serverArtifactSha256": "342a8a9a42e2df691bc6d63c28a167aecd1742138d67f2bf8f2e8caba924c845",
+    "serverBackupId": "20260731T064035Z",
+    "serverDeployedAt": "2026-07-31T15:41:06+09:00",
+    "serverVerifiedAt": "2026-07-31T15:42:22+09:00",
     "deploymentId": "019fb65e-5662-799f-9a29-1b27fc2edffc",
     "artifactSha256": "3854329cd98f4580d8d52bc0f20beec89516bd02b919b2f8857846c82444cec8",
     "artifactSizeBytes": 4346093,
     "artifactEntryCount": 22,
     "generatedAt": "2026-07-31T13:11:09+09:00",
-    "reviewStatus": "awaitingUpload",
+    "reviewStatus": "underReview",
     "releaseStatus": "notReleased",
-    "activationStatus": "blockedUntilLiveInterstitialAdGroupId"
+    "activationStatus": "serverActiveAwaitingClientRelease"
   },
   "qaArtifactCandidate": {
     "version": "1.1.4-qa.1",

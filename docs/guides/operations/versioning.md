@@ -21,8 +21,8 @@ validates the deployable client version without requiring parent directories.
   Android 5.255.0's missing `dismissed` event falls back to a confirmed
   presentation plus WebView foreground return; an unconfirmed presentation
   fails open after ten seconds
-- Activation: disabled until a dedicated live interstitial ad group ID is
-  supplied through the server-side kill switch
+- Activation: the dedicated live interstitial group and compatible production
+  server are active; the reviewed `1.2.1` client is awaiting release
 
 The initial frequency state is stored per authenticated user and server KST
 day in that device's WebView storage. This is intentionally conservative for
@@ -56,18 +56,17 @@ Production review artifact:
 - Generated: 2026-07-31 13:11:09 KST
 - Production source commit: `78cf064`
 - Active compatible production server:
-  `20260730T032915Z-fb7120025978-clean`
-- Apps in Toss review status: awaiting upload
+  `20260731T063942Z-11bfdee79cca-clean`
+- Apps in Toss review status: under review
 
 The production artifact uses Toss authentication, the live
 `wss://prod.13.124.169.109.sslip.io/ws` endpoint, the registered production
 share origin and contacts module, and a non-test ranking-promotion profile.
 Static inspection found no QA WebSocket endpoint, QA version, test
 interstitial group ID, test promotion code, development token, or client
-fallback marker. The released `1.2.0` server remains compatible and simply
-omits the optional story-interstitial policy. Story interstitials therefore
-remain disabled until a dedicated live group ID is installed and the matching
-server is activated; this does not block uploading the client for review.
+fallback marker. The compatible story-interstitial server is active with the
+dedicated live group; released `1.2.0` clients ignore the optional policy,
+while the reviewed `1.2.1` client will use it after release.
 
 ## Current production
 
@@ -79,13 +78,24 @@ server is activated; this does not block uploading the client for review.
 - Production deployment ID: `019fad1a-46cd-7d95-8f2f-e5f7fba79cb7`
 - Released client artifact SHA-256:
   `99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5`
-- Production server release: `20260730T032915Z-fb7120025978-clean`
+- Production server release: `20260731T063942Z-11bfdee79cca-clean`
 - Live ticket policy: three base tickets plus at most two rewarded-ad tickets
+- Story interstitial policy: enabled with the dedicated live group
 - Per-account authenticated WebSockets: one
 - Server rollout status: active and verified
 
 The console confirms that bundle `20260730-19` is the current released client.
-Public readiness reports `redis+postgres+mtls` and the exact `3/2/1` policy.
+Public readiness reports `redis+postgres+mtls`, the exact `3/2/1` policy, and
+`storyInterstitialAdEnabled: true`. Both registered Toss origins return
+WebSocket `101`, the untrusted origin returns `403`, the active service has
+zero restarts, and no failed unit or warning-or-higher activation log remains.
+
+The binary-only server update was activated at 2026-07-31 15:41 KST from
+commit `11bfdee`. Release `20260731T063942Z-11bfdee79cca-clean` uses server
+artifact SHA-256
+`342a8a9a42e2df691bc6d63c28a167aecd1742138d67f2bf8f2e8caba924c845`;
+backup `20260731T064035Z` is the rollback snapshot. Existing ticket and
+database state were not reset or migrated.
 
 ## Released 3+2 client and active server policy
 
