@@ -18,6 +18,8 @@
   일별 게임 통계 안내  docs/guides/operations/ios-game-metrics.md
   출시한 iPhone 앱 원본 Local/iOS/Releases/버전번호/
   스토어 사진·홍보물   Local/Assets/
+  다운로드한 홍보 묶음 Local/Assets/Marketing/20261028/Exports/
+  Apple 관리용 인증키  secrets/apple/app-store-connect/
   심의·저작권 원본     Local/Records/
 
 2. 전체 구조
@@ -107,7 +109,11 @@ timing/
 │   │   └── QA/                  과거 시험용 .ait 파일
 │   ├── Assets/
 │   │   ├── AppStore/            바탕화면에 있던 스토어 이미지 원본
-│   │   └── Marketing/           홍보 영상·커버·캡션·제출 자료
+│   │   └── Marketing/           날짜별 홍보 영상·커버·캡션·제출 자료
+│   │       └── 20261028/
+│   │           ├── instagram/   홍보 영상·커버·캡션 원본
+│   │           ├── store/       기기 크기별 스토어 이미지
+│   │           └── Exports/     다운로드 폴더에서 옮긴 홍보 묶음·ZIP
 │   ├── Records/                 심의·저작권 등 보존할 원본
 │   ├── Worktrees/               별도 Git 브랜치의 이전 작업본
 │   │   ├── alltime-ranking/     통산 랭킹 작업
@@ -117,6 +123,11 @@ timing/
 │       └── Maintenance/         용량 정리·폴더 이동 내역
 │
 ├── secrets/                      인증 관련 비공개 자료, Git 제외
+│   ├── apple/
+│   │   ├── AuthKey_*.p8         Apple 로그인에 사용하는 기존 키
+│   │   └── app-store-connect/   App Store 관리용 키, 다운로드에서 이동
+│   ├── apps-in-toss/            앱인토스 서버 통신 인증서
+│   └── infrastructure/         서버 접속 인증 자료
 ├── scripts/                      운영 도구와 과거 AWS 배포 도구
 ├── deploy/aws/                   이전 AWS 설정·복구 참고 자료
 ├── Timing.sln                    .NET 프로젝트를 함께 여는 파일
@@ -141,7 +152,9 @@ timing/
 
 src/client의 leemae-timing.ait와 leemae-timing.qa.ait는 현재 빌드·배포 명령이
 찾는 고정 경로라 그대로 두었습니다. 날짜·버전이 붙은 과거 파일만 Local로 옮겼습니다.
-개발 도구가 사용하는 설정 파일과 인증 설정도 기존 위치를 유지했습니다.
+개발 도구가 사용하는 설정 파일과 실제 환경설정은 기존 위치를 유지했습니다.
+다운로드 폴더의 App Store Connect 인증키는 secrets/apple/app-store-connect/로
+옮기고, 이를 사용하는 로컬 asc.py도 새 위치를 읽도록 수정했습니다.
 
 4. Git과 보관 원칙
 
@@ -153,8 +166,8 @@ src/client의 leemae-timing.ait와 leemae-timing.qa.ait는 현재 빌드·배포
   이 Mac에 보관: Local 자료, 인증키, 실제 환경설정, 출시 파일.
   Git clone만으로 Local/와 secrets/가 복구되지는 않으므로 별도 보관이 필요합니다.
 
-  Local의 과거 작업 스크립트·로그·검증 JSON은 당시 원본을 보존합니다.
-  이 원본에는 정리 전 경로가 남아 있을 수 있습니다. 현재 실행 명령은
+  Local의 과거 로그·검증 JSON은 당시 원본을 보존합니다.
+  과거 작업 스크립트에도 정리 전 경로가 남아 있을 수 있습니다. 현재 실행 명령은
   README.md와 src/client/scripts/, src/server/deploy/의 운영 가이드를 따릅니다.
   옛 경로를 찾을 때는 Local/README.txt의 이동 안내를 참고하세요.
 
