@@ -59,5 +59,5 @@ sudo python3 /var/backups/timing-ios/app-updates/20261026-perf1/deploy.py rollba
 
 - [구조화된 iOS 성능 결과](../development/ios-server-performance-results-20261026.json)
 - [운영 배포·공개 접속·데이터 보존 결과](ios-server-performance-deployment-20261026.json)
-- 로컬 비공개 증거: `Local/iOS/ServerPerformance-20261026/` — 원본 로그, 실패 시험, 소스·패치·PDB 대조, App Store 조회, 권한 제한 백업 포함. 저장소에 추가하지 않습니다.
+- 로컬 비공개 증거: `Local/iOS/Operations/2026-10-26-performance/` — 원본 로그, 실패 시험, 소스·패치·PDB 대조, App Store 조회, 권한 제한 백업 포함. 저장소에 추가하지 않습니다.
 - 시험 컨테이너·볼륨·전용 Colima VM을 삭제했습니다. 기존 `oci-migration` VM은 중지 상태를 유지했습니다. 운영 임시 서버와 전송용 임시 디렉터리도 제거했습니다.

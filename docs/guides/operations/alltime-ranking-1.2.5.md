@@ -20,7 +20,7 @@ Daily, weekly, monthly, reward policy and visual layout are unchanged.
 
 ## Artifact
 
-- `src/client/leemae-timing-v1.2.5-alltime-full-list.ait`
+- `Local/AppsInToss/Releases/leemae-timing-v1.2.5-alltime-full-list.ait`
 - App version 1.2.5; SDK 3.4.0; production profile
 - SHA-256 `4bdcbb348122877b45e5521167e2d4af881d69d19bd63c87352361f26d347459`
 - 621287 bytes, 17 entries

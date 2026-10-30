@@ -27,4 +27,4 @@
 
 출시할 앱이 사용하는 iOS 운영 서버의 readiness는 정상이며 release ID는 `ios-ranking-20261026-1`이다. 이번 릴리스는 클라이언트 수정이며 서버 배포가 필요하지 않았다. 기존 공개 버전 1.0.3의 `READY_FOR_SALE` 상태도 유지됐다.
 
-API 응답·검증 결과·제출 기록은 `Local/iOS/Release-20261028-1.0.4/AppStoreConnect/`에 보관한다. IPA와 아카이브는 `Local/iOS/TestFlight-20261028/`의 검증된 산출물을 사용한다.
+API 응답·검증 결과·제출 기록은 `Local/iOS/Releases/1.0.4/StoreSubmission/AppStoreConnect/`에 보관한다. IPA와 아카이브는 `Local/iOS/Releases/1.0.4/Build/`의 검증된 산출물을 사용한다.

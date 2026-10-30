@@ -33,13 +33,13 @@
 - 2026-10-26 확인 상태: 버전 `READY_FOR_SALE`·`READY_FOR_DISTRIBUTION`, 심사 `COMPLETE`
 - 출시 설정: `AFTER_APPROVAL`
 - App Store Connect: https://appstoreconnect.apple.com/apps/6825631821/distribution/ios/version/inflight
-- 현재 공개 버전: 1.0.2 (8). 최신 조회 증거는 `Local/iOS/ServerPerformance-20261026/AppStoreConnect/{version,review}.json`에 보관했습니다.
-- 배포 산출물: `Local/iOS/Release-20261024-1.0.2/`
+- 현재 공개 버전: 1.0.2 (8). 최신 조회 증거는 `Local/iOS/Operations/2026-10-26-performance/AppStoreConnect/{version,review}.json`에 보관했습니다.
+- 배포 산출물: `Local/iOS/Releases/1.0.2/`
 - Archive: `Timing-1.0.2-8.xcarchive`
 - 배포 IPA: `AppStore-8/App.ipa`, 5,126,949 bytes
 - IPA SHA-256: `91f9fcf5b578065d805e26d983a74c13d74d1bbb1da63d6ce3ddb05698162229`
 - API 응답·업데이트 내용·심사 참고사항: 위 산출물 디렉터리의 `AppStoreConnect/`
-- 시뮬레이터 검증 기록: `Local/iOS/AdsNavigationQA-20261024/`
+- 시뮬레이터 검증 기록: `Local/iOS/QA/AdsNavigation-20261024/`
 
 API 키를 사용한 최초 export는 cloud-managed distribution certificate 권한 오류를 반환했습니다. 기존 로그인된 Xcode 계정으로 export를 수행해 성공했으며 계정 권한 변경이나 인증서 임의 재생성은 하지 않았습니다. 검증한 IPA를 Apple `altool --upload-package --wait`로 업로드해 23:44:34 KST 업로드 성공, 이후 `VALID`·`APP_STORE_ELIGIBLE` 처리를 확인했습니다. 심사에 정확한 build 8을 연결하고 한국어 업데이트 내용·심사 참고사항·이미지 10개 및 자동 출시 설정을 재조회한 뒤 제출했습니다.
 

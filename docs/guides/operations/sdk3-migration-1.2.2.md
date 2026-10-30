@@ -13,7 +13,7 @@
 
 ## 출시된 원본 파일
 
-- 운영용: `src/client/leemae-timing-v1.2.2-sdk3.4.0.ait`
+- 운영용: `Local/AppsInToss/Releases/leemae-timing-v1.2.2-sdk3.4.0.ait`
 - 당시 기본 출력: `src/client/leemae-timing.ait` (이 경로는 이후 빌드로 갱신됨)
 - 앱 버전: `1.2.2`
 - Apps in Toss Web Framework/CLI: `3.4.0`

@@ -15,7 +15,7 @@
 
 App Store Connect에 리더보드 1개·도전 과제 5개, 한국어 문구·아이콘을 저장하고 다시 읽어 검증했다. 이미지 6개가 모두 `COMPLETE`, 처리 오류 없음이었다. 앱과 구성 요소를 함께 심사에 제출했으며 제출 당시 모두 `WAITING_FOR_REVIEW`였다. TestFlight 한국어 안내에 사용 순서와 첫 회차 시작 시각을 저장했다.
 
-제출 전 빌드 11의 처리 완료·암호화 설정·Game Center 활성화, 앱 스크린샷 10개와 구성 요소 이미지 6개의 처리 완료, 운영 서버 정상 응답을 재확인했다. 기존 심사 연락처와 스토어 문구를 유지하고 심사 메모만 1.0.5 기능·연결 동의·계정 삭제 구분·최초 일일 회차 시작 시각으로 갱신했다. 제출 ID는 `70c448fb-3f7a-4574-9a1b-059e4bc1eb49`이며 요청·응답·검증 자료는 `Local/iOS/GameCenter-20261029/ReviewSubmission/`에 보관한다.
+제출 전 빌드 11의 처리 완료·암호화 설정·Game Center 활성화, 앱 스크린샷 10개와 구성 요소 이미지 6개의 처리 완료, 운영 서버 정상 응답을 재확인했다. 기존 심사 연락처와 스토어 문구를 유지하고 심사 메모만 1.0.5 기능·연결 동의·계정 삭제 구분·최초 일일 회차 시작 시각으로 갱신했다. 제출 ID는 `70c448fb-3f7a-4574-9a1b-059e4bc1eb49`이며 요청·응답·검증 자료는 `Local/iOS/Releases/1.0.5/ReviewSubmission/`에 보관한다.
 
 ## 검증
 
@@ -23,9 +23,9 @@ App Store Connect에 리더보드 1개·도전 과제 5개, 한국어 문구·�
 
 최종 IPA의 Apple 로그인·Game Center entitlement, 배포 프로비저닝, `get-task-allow=false`, 운영 HTTPS/WSS·광고 설정, 개인정보 API 사유, 네이티브에 포함된 Game Center 정의를 검증했다. 웹 파일 30개가 최종 iOS 빌드와 일치하고 업로드 전후 IPA 해시도 동일하다. 새 Game Center 코드의 Swift actor 경고는 수정했고, 기존 광고 SDK 폐기 예정 API 등의 경고는 비차단이다.
 
-- IPA: `Local/iOS/GameCenter-20261029/AppStore-11/App.ipa`, 5,239,281 bytes.
+- IPA: `Local/iOS/Releases/1.0.5/AppStore-11/App.ipa`, 5,239,281 bytes.
 - SHA-256: `8dabc10b18b7fa2f5a84bd5a640af0a6c3f5591f1021d92cd3792e73fe156266`.
-- Archive: `Local/iOS/GameCenter-20261029/Timing-1.0.5-11.xcarchive`.
+- Archive: `Local/iOS/Releases/1.0.5/Timing-1.0.5-11.xcarchive`.
 - API 응답·소스 해시·빌드 로그·화면·배포 검증은 같은 로컬 디렉터리에 보관한다.
 
 실제 기기의 Game Center 로그인·업적 수신·친구 간 기록 표시 확인은 남아 있다. TestFlight 앱에서 **프로필 → 내 계정 → Game Center · 도전 과제**로 연결한 뒤, 첫 회차 시작 이후 데일리 기록과 친구 랭킹을 확인한다.

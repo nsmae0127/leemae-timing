@@ -56,7 +56,7 @@ The App Store screenshots show the shipped WebView interface with sample progres
 
 Google 공식 [데이터 공개 안내](https://developers.google.com/admob/ios/privacy/data-disclosure)와 Archive에 포함된 SDK 개인정보 매니페스트에 따라 대략적 위치, 기기 ID, 광고 데이터, 제품 상호작용, 충돌·성능·기타 진단 데이터 및 제3자 광고·분석 목적을 실제 구성과 대조해 갱신해야 합니다. 비개인화 광고와 ATT 미요청만으로 데이터 수집이 없다고 표시하지 않습니다. 선택형 고객 문의는 외부 메일 앱으로 전달합니다.
 
-build 7 Archive의 모든 개인정보 매니페스트를 추출한 원본 보고서는 `Local/iOS/Release-20261024/privacy-report-7.json`입니다. 다음은 매니페스트 선언을 합친 검토표이며 App Store에 이미 게시된 답변이 아닙니다.
+build 7 Archive의 모든 개인정보 매니페스트를 추출한 원본 보고서는 `Local/iOS/Releases/1.0.1/privacy-report-7.json`입니다. 다음은 매니페스트 선언을 합친 검토표이며 App Store에 이미 게시된 답변이 아닙니다.
 
 | 데이터 항목 | 선언상 사용자 연결 | 선언상 목적 |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ AdMob 보상형 광고의 운영 SSV는 `https://ios.168.107.10.139.sslip.io/api
 
 ### 2026-10-24 사용자 게시 후 공개 개인정보 대조
 
-[공개 App Store 페이지](https://apps.apple.com/kr/app/id6825631821)의 실제 응답을 `Local/iOS/Release-20261024/AppStoreConnect-7/public-store-after-privacy.html` 및 같은 이름의 `.txt`로 보존했습니다. 사용자 입력이 반영됐으나 다음 정정이 필요합니다.
+[공개 App Store 페이지](https://apps.apple.com/kr/app/id6825631821)의 실제 응답을 `Local/iOS/Releases/1.0.1/AppStoreConnect-7/public-store-after-privacy.html` 및 같은 이름의 `.txt`로 보존했습니다. 사용자 입력이 반영됐으나 다음 정정이 필요합니다.
 
 | 공개 페이지와 입력안의 차이 | 필요한 정정 |
 | --- | --- |
@@ -131,12 +131,12 @@ AdMob 보상형 광고의 운영 SSV는 `https://ios.168.107.10.139.sslip.io/api
 - Chromium·WebKit의 320×568, 375×812, 393×852, 430×932 화면에서 긴 칭호를 포함해 프로필·칭호 유지, 계정 시트와 사운드 토글, 공동순위 표시, 앱 복귀 재연결, 가로 넘침과 JavaScript 오류 부재를 확인했습니다. 네이티브 인증·서버·광고는 이 화면 검사에서 모의 응답을 사용했습니다.
 - Swift 네이티브를 포함한 build 7 Release Archive·App Store 배포용 export·업로드 성공. IPA의 버전·번들 ID·배포 서명·팀 ID와 `get-task-allow=false`를 검증했습니다. 운영 Apple 인증·HTTPS/WSS·실제 광고 ID를 포함하고 Google 테스트 광고 ID는 포함하지 않습니다. 운영 프로필 시뮬레이터에서도 기존 Apple 세션으로 build 7의 홈·프로필·칭호 표시 및 서버 연결을 확인했습니다. 시뮬레이터 시스템 계정 확인 창 때문에 대화형 전체 플레이 검증은 제한됐습니다.
 - 공개 지원·정책·CSS·app-ads.txt 모두 두 iOS 도메인에서 HTTPS 200 및 원본 바이트 일치 확인. 기존 1.0.0 계정 메뉴 안내를 유지했습니다.
-- 새 스토어 스크린샷은 build 7 웹 자산과 샘플 게임 데이터를 WebKit으로 렌더링해 캡처했습니다. 홈·스테이지·데일리 준비·스테이지 랭킹·계정 화면을 1206×2622·1320×2868 규격별 5장씩 등록했고, RGB JPEG·실제 UI 표시·잘림 여부 및 Apple 처리 `COMPLETE`·오류 0개를 확인했습니다. 이미지와 생성·업로드 기록은 `Local/iOS/Release-20261024/StoreScreenshots-7/`에 있습니다.
-- Archive와 배포 파일은 `Local/iOS/Release-20261024/`, 화면 검증 이미지는 `Local/iOS/ReleaseQA-20261024/`에 저장합니다. 빌드 3·4·5·6은 이번 최종 제출 대상으로 사용하지 않습니다. 최종 build 7을 App Store 처리 완료 후 선택합니다. `AppStore-7/App.ipa`의 SHA-256은 `57abe781a2b4f2eca6784ca6cff5cc23260a1f506c1fba4c19f4f87004eb1d5b`입니다.
+- 새 스토어 스크린샷은 build 7 웹 자산과 샘플 게임 데이터를 WebKit으로 렌더링해 캡처했습니다. 홈·스테이지·데일리 준비·스테이지 랭킹·계정 화면을 1206×2622·1320×2868 규격별 5장씩 등록했고, RGB JPEG·실제 UI 표시·잘림 여부 및 Apple 처리 `COMPLETE`·오류 0개를 확인했습니다. 이미지와 생성·업로드 기록은 `Local/iOS/Releases/1.0.1/StoreScreenshots-7/`에 있습니다.
+- Archive와 배포 파일은 `Local/iOS/Releases/1.0.1/`, 화면 검증 이미지는 `Local/iOS/QA/Release-20261024/`에 저장합니다. 빌드 3·4·5·6은 이번 최종 제출 대상으로 사용하지 않습니다. 최종 build 7을 App Store 처리 완료 후 선택합니다. `AppStore-7/App.ipa`의 SHA-256은 `57abe781a2b4f2eca6784ca6cff5cc23260a1f506c1fba4c19f4f87004eb1d5b`입니다.
 
 실제 업로드·운영 서버 반영·심사 상태는 [iOS 운영 기록](ios-production.md)에 증거와 함께 기록합니다.
 
-입력 자료의 JSON 사본은 `Local/iOS/Release-20261024/appstore-metadata-7.json`, 내보내기·업로드 증거 로그는 같은 디렉터리의 `build7-export.log`, `build7-upload.log`에 보존했습니다. Apple 공식 OpenAPI 4.5.1에서 이름·부제·버전 정보·연령 설정·심사 제출 API를 확인했지만 앱 개인정보 수집 답변을 변경하는 공개 엔드포인트는 확인되지 않았습니다. 개인정보 답변은 App Store Connect 화면에서 별도로 갱신해야 합니다.
+입력 자료의 JSON 사본은 `Local/iOS/Releases/1.0.1/appstore-metadata-7.json`, 내보내기·업로드 증거 로그는 같은 디렉터리의 `build7-export.log`, `build7-upload.log`에 보존했습니다. Apple 공식 OpenAPI 4.5.1에서 이름·부제·버전 정보·연령 설정·심사 제출 API를 확인했지만 앱 개인정보 수집 답변을 변경하는 공개 엔드포인트는 확인되지 않았습니다. 개인정보 답변은 App Store Connect 화면에서 별도로 갱신해야 합니다.
 
 2026-10-24 10:15 KST 재개 확인: build 7 export를 다시 시도했으나 `No Accounts` 및 배포용 서명 인증서 오류가 동일했습니다. 브라우저 제어는 native pipe 시작 실패이고 in-app browser도 사용할 수 없었습니다. App Store Connect API 키도 기본 경로와 Downloads에 없었습니다. 운영 server6는 ready이며 운영 서버 로그에서 AdMob 콘솔의 서명된 설정 검사 기록은 아직 확인되지 않았습니다. 검증 성공·설정 저장을 추정하지 않고 사용자에게 Xcode 재로그인을 요청했습니다.
 

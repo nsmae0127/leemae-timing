@@ -10,7 +10,7 @@ validates the deployable client version without requiring parent directories.
 
 - Client remains released at `1.2.3`; `1.2.4` / `20260917-24` was uploaded for
   manual testing but not released. It is superseded by `1.2.5`.
-- Artifact: `src/client/leemae-timing-v1.2.5-alltime-full-list.ait`, SDK `3.4.0`.
+- Artifact: `Local/AppsInToss/Releases/leemae-timing-v1.2.5-alltime-full-list.ait`, SDK `3.4.0`.
 - Production server: `20260917T012725Z-c95c1162895e-clean`; no additional server
   update is needed for 1.2.5.
 - The all-time tab fetches every page before displaying the complete list.

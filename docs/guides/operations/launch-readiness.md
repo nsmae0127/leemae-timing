@@ -327,7 +327,7 @@ local artifact archive. Do not upload it. The replacement evidence is:
 
 - Source commit: `77e57d72f205d0fec28663155f52619c2ef9dafb`
   (`feat(release): integrate official share ticket reward`).
-- File: `src/client/leemae-timing.prod-20260719-02.ait`.
+- File: `Local/AppsInToss/Releases/leemae-timing.prod-20260719-02.ait`.
 - Deployment ID: `019f793a-11d9-7827-b503-3486bbffefd6`.
 - SHA-256: `3d8d649cbafb121aa6118a808cdab7cc83a028a06127137689eaf7cc27d5f839`.
 - Compressed size: `4,312,522` bytes.

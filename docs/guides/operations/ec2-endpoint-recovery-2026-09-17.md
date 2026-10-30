@@ -41,7 +41,7 @@ The local release note was stale. The Apps in Toss console explicitly showed:
 - App version `1.2.2`, SDK `3.4.0`.
 - Console version `20260910-22`, currently released, 2026-09-10 10:05 KST.
 - Deployment ID `01a088c8-874c-7a5b-b53f-99ba3149c816` (current release test link).
-- Local matching original: `src/client/leemae-timing-v1.2.2-sdk3.4.0.ait`.
+- Local matching original: `Local/AppsInToss/Releases/leemae-timing-v1.2.2-sdk3.4.0.ait`.
 - Original SHA-256: `e9325987f0e1de5f1fb5e76cb460abaaec319e21fbe61a398eaa385c53f21a71`.
 
 An initial SDK 2 recovery build was made in an isolated worktree based on the
@@ -51,7 +51,7 @@ the confirmed SDK 3 baseline below.
 ## Recovery artifact
 
 - App version `1.2.3`, SDK `3.4.0` unchanged.
-- File: `src/client/leemae-timing-v1.2.3-endpoint-recovery.ait`.
+- File: `Local/AppsInToss/Releases/leemae-timing-v1.2.3-endpoint-recovery.ait`.
 - Deployment ID: `01a0ace3-c7db-7d60-8ae9-e76621564bd0`.
 - SHA-256: `ad44660e3ef0d6cf07158ea62fafaaf8cfc05034c5c9e0d882d5fbbb11dac93a`.
 - Size: 620,703 bytes, 17 entries.

@@ -99,7 +99,7 @@ operation ID와 원장 기록을 확인해 부분 정산 중 중복 합산을 �
 30초 ping을 추가한 동일 조건으로 두 버전을 다시 비교했으며, 최초 실행은 성공 결과에서 제외하고 별도 보관했다.
 
 재현 코드·로그·스크린샷·전후 파일 해시·웹 빌드:
-`Local/iOS/LiveRanking-20261026/` (git 제외, 로컬 전용).
+`Local/iOS/Operations/2026-10-26-ranking/` (git 제외, 로컬 전용).
 공유 가능한 수치 요약: [ios-live-ranking-results-20261026.json](ios-live-ranking-results-20261026.json).
 프로토콜: [websocket-protocol.md](../../architecture/websocket-protocol.md).
 

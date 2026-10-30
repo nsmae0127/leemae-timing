@@ -20,11 +20,11 @@
 
 ## 자료 위치
 
-- 모아보기: `Local/Marketing/20261028/index.html`
-- 영상·커버·캡션: `Local/Marketing/20261028/instagram/`
-- App Store 이미지: `Local/Marketing/20261028/store/`
-- 파일 무결성 목록: `Local/Marketing/20261028/asset-manifest.json`
-- 제출 결과: `Local/Marketing/20261028/AppStoreConnect/`
+- 모아보기: `Local/Assets/Marketing/20261028/index.html`
+- 영상·커버·캡션: `Local/Assets/Marketing/20261028/instagram/`
+- App Store 이미지: `Local/Assets/Marketing/20261028/store/`
+- 파일 무결성 목록: `Local/Assets/Marketing/20261028/asset-manifest.json`
+- 제출 결과: `Local/Assets/Marketing/20261028/AppStoreConnect/`
 - 업로드 편의 복사본: `~/Downloads/Timing-Marketing-20261028/`
 
 영상은 1080×1920, 30fps, 14.4초, H.264/AAC 형식이다. 실제 게임 컴포넌트를 사용한 예시 기록이며 영상과 캡션에 예시임을 표시했다. 친구 영상은 같은 기기로 번갈아 하는 도전을 안내한다. 온라인 친구 대전 기능을 홍보하지 않는다.
@@ -43,7 +43,7 @@ App Store 대시보드에서 10월 26일까지 표시된 기준선은 최초 다
 
 [Apple 프로모션 약관](https://ads.apple.com/kr/promo-terms)은 유효한 결제 수단을 요구하며 크레딧이 세금·수수료를 충당하지 않는다고 명시한다. 따라서 크레딧 금액 이내 예산만으로 사용자 조건인 추가 결제 0원을 보장할 수 없다. 결제 수단과 세금 처리가 확인되지 않은 현재는 집행하지 않는다. 100달러 크레딧을 지급받았다고 간주하지 않는다.
 
-후속 광고의 지역·키워드 제안은 `Local/Marketing/20261028/apple-ads-plan.json`에 보관했다. 이는 로컬 준비안이며 Apple Ads에 생성된 캠페인이 아니다. 예산이나 카드 등록을 자동 실행하는 코드는 없다.
+후속 광고의 지역·키워드 제안은 `Local/Assets/Marketing/20261028/apple-ads-plan.json`에 보관했다. 이는 로컬 준비안이며 Apple Ads에 생성된 캠페인이 아니다. 예산이나 카드 등록을 자동 실행하는 코드는 없다.
 
 ## 초기 후속 확인 — 2026-10-28
 
@@ -76,4 +76,4 @@ App Store 대시보드에서 10월 26일까지 표시된 기준선은 최초 다
 
 [Apple의 예산 정책](https://ads.apple.com/kr/app-store/help/bids-and-budget/0016-manage-budgets)에 따르면 일일 예산은 평균이고, 종료일을 지정한 캠페인의 광고 지출은 캠페인 날짜 수에 일일 예산을 곱한 금액을 넘지 않는다. 이번 기간은 최대 두 날짜이므로 광고비를 **USD 2 이하**로 제한한다. 세금·수수료는 별도다. 총 5,000원은 사용자가 허용한 운영 한도이며 카드에 원화 결제 자동 차단 한도를 설정한 것은 아니다.
 
-캠페인을 자동 연장하거나 예산을 늘리는 작업은 설정하지 않았다. 종료일 전에 심사가 끝나지 않으면 광고 노출 없이 종료될 수 있다. 다음 집행 전에는 실제 청구 내역과 크레딧 차감을 확인하고 누적 추가 청구 허용액을 반영해야 한다. 최신 설정은 `Local/Marketing/20261028/apple-ads-plan.json`에도 기록했다.
+캠페인을 자동 연장하거나 예산을 늘리는 작업은 설정하지 않았다. 종료일 전에 심사가 끝나지 않으면 광고 노출 없이 종료될 수 있다. 다음 집행 전에는 실제 청구 내역과 크레딧 차감을 확인하고 누적 추가 청구 허용액을 반영해야 한다. 최신 설정은 `Local/Assets/Marketing/20261028/apple-ads-plan.json`에도 기록했다.

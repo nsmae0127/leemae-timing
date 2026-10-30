@@ -34,7 +34,7 @@ AdMob 앱 인증 상태는 이번 배포 범위에 포함하지 않았습니다.
 - 뒤로가기 버튼은 `TimingGame.tsx`의 `isIosApp ? 프로필 : onBack ? 뒤로가기` 조건에 가려져 있었습니다. 뒤로가기와 프로필을 독립적으로 표시하고, 둘 다 있는 화면에서는 칭호를 포함한 세 열로 배치했습니다. 홈에서는 기존 프로필·칭호를 유지합니다.
 - OpenDesign MCP의 `timing-ios-app-store/brand-spec.md`를 확인했습니다. 실제 수정한 iOS 번들을 Safari에서 샘플 인증·WebSocket으로 검증했으며 320·375·430px 모두 스테이지 대기 → 목록 → 홈, 데일리 대기 → 랭킹 → 대기 → 홈 이동이 동작했습니다. 뒤로가기·프로필 버튼은 44×44px이고 가로 넘침이 없습니다. 운영 사용자 데이터는 사용하지 않았습니다.
 - 광고 회귀 사례 5개를 추가해 수정 전 실패를 확인한 뒤 `iosAds.test.ts` 13개를 모두 통과했습니다. 관련 광고 설정·릴리스·인증·보상형·전면·로드 조정기 테스트 67개와 기존 화면·상태·프로토콜 검사도 통과했습니다. 타입 검사, `npm run build:ios`, Xcode iOS Simulator Debug 빌드가 성공했습니다.
-- 실제 수정된 네이티브 앱의 복사본으로 별도 시뮬레이터에서 `requestConsentInfo` 오류 → `TimingNative.adConsentStatus`의 `true` → 초기화 → Google 공식 iOS 테스트 보상형 단위 `ca-app-pub-3940256099942544/1712485313` 로드 성공을 확인했습니다. 테스트 복사본은 게임 인증·운영 서버·티켓 지급을 호출하지 않았으며 원본 번들의 웹 자산은 교체하지 않았습니다. 진단 결과는 로컬 `Local/iOS/AdsNavigationQA-20261024/`에 보관합니다.
+- 실제 수정된 네이티브 앱의 복사본으로 별도 시뮬레이터에서 `requestConsentInfo` 오류 → `TimingNative.adConsentStatus`의 `true` → 초기화 → Google 공식 iOS 테스트 보상형 단위 `ca-app-pub-3940256099942544/1712485313` 로드 성공을 확인했습니다. 테스트 복사본은 게임 인증·운영 서버·티켓 지급을 호출하지 않았으며 원본 번들의 웹 자산은 교체하지 않았습니다. 진단 결과는 로컬 `Local/iOS/QA/AdsNavigation-20261024/`에 보관합니다.
 - 후속 시뮬레이터 화면 검증에서는 실제 게임 번들 복사본에 테스트 인증·WebSocket 데이터만 연결하고, 네이티브 광고 SDK는 그대로 사용하되 Google 테스트 광고 단위로 교체했습니다. 화면 제어 도구의 `cgWindowNotFound` 오류로 중단됐다가 2026-10-24 23:17 KST부터 접근이 복구되어 검증을 재개했습니다.
 - iOS 27 시뮬레이터의 실제 앱 화면에서 뒤로가기 버튼을 눌러 **스테이지 대기 → 스테이지 목록 → 홈**, **데일리 대기 → 랭킹 → 데일리 대기 → 홈** 전환을 모두 확인했습니다. 광고 검증 전에는 이전 실행에서 시간이 오래 지난 캐시를 사용하지 않도록 테스트 앱을 재실행했습니다.
 - 같은 시뮬레이터에서 **광고 시청 버튼 → Google 테스트 보상형 동영상 재생 → SDK 보상 이벤트 → 광고 닫기 → 게임 복귀**를 확인했습니다. `onRewardedVideoAdShowed`, `onRewardedVideoAdImpression`, `onRewardedVideoAdReward` 이벤트와 앱의 `claimAdReward` 요청이 기록됐고, 테스트 WebSocket의 응답 뒤 티켓 표시가 **0 → 1**, 하단 버튼이 **광고 보고 한 번 더 도전 → 게임 시작하기**로 변경됐습니다. 보상 응답은 로컬 테스트 데이터이므로 운영 서버의 SSV 검증·실제 티켓 지급 성공을 뜻하지 않습니다. 실제 운영 광고 게재·SSV 보상 검증은 별도로 남아 있습니다.
@@ -110,7 +110,7 @@ curl --fail https://ios.168.107.10.139.sslip.io/health/ready
 - 진단 로그: `/var/log/nginx/timing_ios_preview_ssv.log`. 광고 단위·수량·리워드명·시간·키 ID 및 설정용 마커 일치 여부만 기록합니다. 전체 쿼리, 사용자 ID, 서명, IP는 기록하지 않습니다.
 - 실제 Google 콘솔 요청에서 `ad_unit=1234567890` 시험값을 확인했습니다. `timing-admob-setup`이 사용자 ID와 맞춤 데이터에 모두 있고 Google 서명이 유효한 연결 검사에만 이 값을 허용하며 보상 데이터를 만들지 않습니다. 실제 게임 보상에는 정확한 광고 단위·계정·일회용 영수증을 요구합니다.
 
-당시 산출물은 `Local/iOS/Release-20261024/Timing-1.0.1-4.xcarchive` 및 `Local/iOS/Release-20261024/AppStore-4/App.ipa`입니다. build 3은 호환성 수정 전 파일이므로 `Rejected-*`로 분리했으며 업로드하지 않습니다. build 4 IPA SHA-256은 `4feb140404fd5c31d79d67c6e8d99f4ad331f8bebbf8440b5afabb1792fe875c`입니다.
+당시 산출물은 `Local/iOS/Releases/1.0.1/Timing-1.0.1-4.xcarchive` 및 `Local/iOS/Releases/1.0.1/AppStore-4/App.ipa`입니다. build 3은 호환성 수정 전 파일이므로 `Rejected-*`로 분리했으며 업로드하지 않습니다. build 4 IPA SHA-256은 `4feb140404fd5c31d79d67c6e8d99f4ad331f8bebbf8440b5afabb1792fe875c`입니다.
 
 수정 후 클라이언트 356개·서버 293개·계약 9개, 총 658개 테스트를 통과했습니다. 사용자와 함께 검증 서버의 AdMob 콘솔 URL 확인을 성공시켰습니다. Nginx의 HTTP 200, 서버의 실제 Google 서명 검증 성공, 검증으로 생성된 광고 보상 레코드 0개를 확인했습니다. 운영 readiness는 여전히 `ios-1.0.0-server2`이며 공유·광고 비활성 상태입니다.
 
@@ -132,7 +132,7 @@ curl --fail https://ios.168.107.10.139.sslip.io/health/ready
 - build 6은 2026-10-24 05:03 KST에 `Upload succeeded / Uploaded App`을 확인했습니다. IPA SHA-256은 `9ca7a28bd1c4627361e485aa76e25127565f08e985996858c60c1fef99807977`입니다. GoogleMobileAds·UserMessagingPlatform의 공급사 dSYM 누락 경고가 있었지만 업로드는 성공했습니다. 처리 완료·심사 제출은 확인하지 않았습니다.
 - 추가 수정한 build 7은 네이티브 네트워크 오류·HTTP 408/429/5xx만 자동 재시도하고 Apple 로그인 취소·인증 실패는 자동 팝업을 반복하지 않습니다. Swift Release Archive·운영 프로필의 시뮬레이터 빌드 및 클라이언트 인증 테스트 6개를 확인했습니다. 실제 저장된 Apple 세션으로 build 7을 실행해 새 프로필·칭호 헤더와 운영 서버 연결도 확인했습니다. 긴 칭호를 포함해 Chromium·WebKit 각각 320·375·393·430px 화면에서 계정 시트·스테이지 순위·복귀 재연결을 확인했습니다. 배포용 export에서 `Invalid credentials in keychain ... missing Xcode-Username`, `No Accounts`, `No signing certificate iOS Distribution`이 반복되어 사용자에게 Xcode 재로그인을 요청했습니다. 계정 데이터를 삭제하거나 새 키를 임의로 생성하지 않았습니다.
 - App Store Connect 브라우저 연결도 `Sky Computer Use native pipe startup failed`로 사용할 수 없고, 기존 App Store Connect API 키를 찾지 못했습니다. 메타데이터·앱 개인정보·최종 심사 제출을 위해 계정 연결이 필요합니다. 사용자에게 운영 AdMob SSV URL 확인·저장도 요청한 상태입니다.
-- 2026-10-24 10:36 KST, 사용자 Xcode 재로그인 후 최종 build 7의 export와 업로드에 성공했습니다. Archive는 `Local/iOS/Release-20261024/Timing-1.0.1-7.xcarchive`, 배포 IPA는 `Local/iOS/Release-20261024/AppStore-7/App.ipa`, IPA SHA-256은 `57abe781a2b4f2eca6784ca6cff5cc23260a1f506c1fba4c19f4f87004eb1d5b`입니다. IPA에서 1.0.1 (7), 번들 `com.leemae.timing`, 팀 `UH7S85QNZ8`, 배포 서명, 운영 인증·광고 설정, 추적 권한 문구 부재를 확인했습니다. 업로드 로그 `/tmp/timing-ios-build7-upload.log`에 `Uploaded package is processing`, `Upload succeeded`, `Uploaded App`, `EXPORT SUCCEEDED`가 기록됐습니다. GoogleMobileAds·UserMessagingPlatform 공급사 dSYM 누락 경고는 비차단 경고였습니다. 최종 심사에는 build 6이 아닌 build 7을 사용합니다. 브라우저 제어는 계속 사용할 수 없어 App Store Connect API 연결을 확인 중이며, 처리 완료·메타데이터 저장·심사 제출은 확인하지 않았습니다.
+- 2026-10-24 10:36 KST, 사용자 Xcode 재로그인 후 최종 build 7의 export와 업로드에 성공했습니다. Archive는 `Local/iOS/Releases/1.0.1/Timing-1.0.1-7.xcarchive`, 배포 IPA는 `Local/iOS/Releases/1.0.1/AppStore-7/App.ipa`, IPA SHA-256은 `57abe781a2b4f2eca6784ca6cff5cc23260a1f506c1fba4c19f4f87004eb1d5b`입니다. IPA에서 1.0.1 (7), 번들 `com.leemae.timing`, 팀 `UH7S85QNZ8`, 배포 서명, 운영 인증·광고 설정, 추적 권한 문구 부재를 확인했습니다. 업로드 로그 `/tmp/timing-ios-build7-upload.log`에 `Uploaded package is processing`, `Upload succeeded`, `Uploaded App`, `EXPORT SUCCEEDED`가 기록됐습니다. GoogleMobileAds·UserMessagingPlatform 공급사 dSYM 누락 경고는 비차단 경고였습니다. 최종 심사에는 build 6이 아닌 build 7을 사용합니다. 브라우저 제어는 계속 사용할 수 없어 App Store Connect API 연결을 확인 중이며, 처리 완료·메타데이터 저장·심사 제출은 확인하지 않았습니다.
 
 ### 이후 서버 교체 시 주의
 
@@ -142,12 +142,12 @@ curl --fail https://ios.168.107.10.139.sslip.io/health/ready
 
 ## 2026-10-24 App Store 초안과 운영 SSV 확인
 
-- 사용자가 제공한 App Store Connect API 키를 로컬 파일에서 읽어 연결했습니다. 키 내용·인증 토큰은 출력하거나 Git에 넣지 않았고 기존 로그인용 Apple 키와 분리했습니다. API 응답·요청 증거는 `Local/iOS/Release-20261024/AppStoreConnect-7/`에 보존합니다.
+- 사용자가 제공한 App Store Connect API 키를 로컬 파일에서 읽어 연결했습니다. 키 내용·인증 토큰은 출력하거나 Git에 넣지 않았고 기존 로그인용 Apple 키와 분리했습니다. API 응답·요청 증거는 `Local/iOS/Releases/1.0.1/AppStoreConnect-7/`에 보존합니다.
 - build 7 ID는 `c9919c6c-3112-46e1-a481-ffa2a02e3fdb`, 사전 출시 버전은 iOS 1.0.1, 처리 상태는 `VALID`, 비면제 암호화 사용은 `false`입니다. 새 스토어 버전 ID는 `ffd8b334-2969-4abd-a586-21d79132a622`입니다.
 - ‘타이밍’ 이름은 다른 계정에서 사용 중이어서 Apple이 409 중복 오류를 반환했습니다. 사용자가 ‘타이밍: 인간 초시계’를 선택했고 해당 이름과 ‘인간 초시계 도전기’ 부제를 한국어 초안에 저장했습니다. 출시 중인 1.0.0의 메타데이터는 수정하지 않았습니다.
 - 1.0.1의 설명·새로운 기능·마케팅 URL·지원 URL·개인정보 URL·심사 참고사항, `advertising=true`, `releaseType=AFTER_APPROVAL` 및 build 7 연결을 다시 조회해 확인했습니다. 기존 심사 연락처는 유지했습니다.
 - 빌드 7에 포함된 웹 자산을 WebKit으로 실행하고 샘플 진행도·랭킹 응답을 제공해 홈·스테이지·데일리 준비·스테이지 랭킹·계정 화면을 캡처했습니다. 실제 이용자 정보나 생산 서버 테스트 데이터를 사용하지 않았습니다. 두 화면 규격 1206×2622·1320×2868의 RGB JPEG 각 5장을 올렸고 모두 `COMPLETE`, 오류 0개를 확인했습니다. 샘플 데이터 사용은 심사 참고사항에 명시했습니다.
-- 이미지 원본과 체크섬은 `Local/iOS/Release-20261024/StoreScreenshots-7/`에 있습니다. 새 초안에 복사된 기존 이미지는 `AppStoreConnect-7/OldScreenshots-draft/`에 백업한 후 교체했습니다. 기존 출시 버전과 새 버전의 이미지 세트 ID가 서로 다름을 확인했습니다.
+- 이미지 원본과 체크섬은 `Local/iOS/Releases/1.0.1/StoreScreenshots-7/`에 있습니다. 새 초안에 복사된 기존 이미지는 `AppStoreConnect-7/OldScreenshots-draft/`에 백업한 후 교체했습니다. 기존 출시 버전과 새 버전의 이미지 세트 ID가 서로 다름을 확인했습니다.
 - 심사 초안 ID는 `42240d41-6a12-4efc-afd8-d66427eaa12d`, 상태는 `READY_FOR_REVIEW`, 제출 시각은 `null`입니다. 버전 1.0.1을 초안에 추가했으나 최종 제출 요청은 아직 하지 않았습니다. [심사 초안](https://appstoreconnect.apple.com/apps/6825631821/distribution/reviewsubmissions/details/42240d41-6a12-4efc-afd8-d66427eaa12d).
 - 10:59 KST 운영 서버에서 Google 콘솔의 `ad_unit=1234567890`, 보상 1, 리워드명 ‘랭킹전 티켓’ 요청의 서명 검증 성공 및 테스트 보상 미지급 로그를 확인했습니다. 사용자가 운영 SSV 주소의 확인·저장 완료를 알렸습니다. 실제 앱의 광고 시청·보상 지급 검증이나 AdMob 앱 인증 완료를 뜻하지는 않습니다.
 - 개인정보 수집 항목은 공개 API 4.5.1에서 수정할 수 없고 브라우저 연결도 복구되지 않았습니다. 사용자에게 **앱이 수집하는 개인정보 → 데이터 유형 옆 편집**에서 [입력표](ios-1.0.1-release.md#app-store-개인정보-화면-입력)를 반영하고 게시하도록 안내했습니다. 완료 여부를 확인한 뒤 최종 심사를 제출합니다.
@@ -187,4 +187,4 @@ sudo systemctl show timing-ios-backup.service -p Result -p ExecMainStatus
 - 한국어 스토어 소개·지원 URL·심사 안내, 무료 가격, 대한민국 출시, 승인 후 자동 출시를 저장했습니다. Mac·Vision Pro 공개는 꺼 두었습니다. 중형 iPhone 스크린샷 5장과 대형 iPhone 스크린샷 4장 등록을 확인했습니다. TestFlight 테스트 정보는 저장했으며 테스터 초대는 보내지 않았습니다.
 - 개인정보 표시는 사용자 ID·게임 플레이 콘텐츠·기타 진단 데이터, 앱 기능 목적, 사용자 연결, 추적 없음입니다. 사용자의 게시 승인 후 2026-10-22 14:30 KST에 게시했고 App Store Connect의 게시 완료 표시를 확인했습니다. 남은 외부 절차는 Apple 심사·승인·공개입니다. 거절 또는 추가 자료 요청이 오면 위 심사 제출 페이지에서 대응합니다.
 
-스크린샷 등 최종 스토어 산출물은 저장소 밖 `timing-app-store-assets/1.0.0/`에 보관합니다. 배포 중 만든 로컬 Archive·이미지·비공개 설정은 Git에서 제외된 `Local/iOS/Release-20261022/`에 있습니다.
+스크린샷 등 최종 스토어 산출물은 Git에서 제외한 `Local/Assets/AppStore/1.0.0/`에 보관합니다. 배포 중 만든 로컬 Archive·이미지·비공개 설정은 `Local/iOS/Releases/1.0.0/`에 있습니다.

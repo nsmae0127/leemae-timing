@@ -65,9 +65,9 @@ IPA의 배포 서명·버전·번들 ID·Apple 로그인 entitlement·`get-task-
 1.0.2의 공개 상태와 다운로드 가능 여부도 재확인했다.
 AdMob 콘솔 인증 상태나 실제 운영 광고 시청·보상 검증은 이번 랭킹 배포 범위가 아니다.
 
-IPA: `Local/iOS/Release-20261026-1.0.3/AppStore-9/App.ipa`, 5,129,258 bytes.
+IPA: `Local/iOS/Releases/1.0.3/AppStore-9/App.ipa`, 5,129,258 bytes.
 SHA-256: `4c2326ce3aac4b1a08990b6ed0c1a31604d66886781a328b5e6cee128cab9df8`.
-Archive: `Local/iOS/Release-20261026-1.0.3/Timing-1.0.3-9.xcarchive`.
+Archive: `Local/iOS/Releases/1.0.3/Timing-1.0.3-9.xcarchive`.
 
 ## 복구와 증거
 
@@ -85,5 +85,5 @@ sudo python3 /var/backups/timing-ios/app-updates/20261026-ranking1/deploy-remote
 로컬 배포 작업용 VM·컨테이너를 정리하고 기존 Docker context와 중지된 `oci-migration` 환경은 유지했다.
 
 API 응답·서명 검사·해시·원본 로그·백업 사본은 git 제외 경로
-`Local/iOS/Release-20261026-1.0.3/`에 보관한다.
+`Local/iOS/Releases/1.0.3/`에 보관한다.
 공유 가능한 요약은 [배포 증거 JSON](ios-live-ranking-deployment-20261026.json)이다.

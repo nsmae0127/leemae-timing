@@ -33,7 +33,7 @@ artifact was unavailable to the local daemon.
 ## Artifact
 
 - Version: 1.2.4; Apps in Toss SDK: 3.4.0
-- File: `src/client/leemae-timing-v1.2.4-alltime-ranking.ait`
+- File: `Local/AppsInToss/Releases/leemae-timing-v1.2.4-alltime-ranking.ait`
 - SHA-256: `a422b96ad8a2763b0f1cf1713640c0e02c8f4a2bffd6e8915b3755df40cf3524`
 - Size: 621305 bytes; 17 entries
 - Embedded deployment ID: `01a0acf9-f23c-7564-9a98-9484f5bb6ed3`
@@ -48,7 +48,7 @@ Release note:
 
 - Active release: `20260917T012725Z-c95c1162895e-clean`
 - Server source commit: `c95c1162895e` on `codex/alltime-ranking-server-20260917`
-- Separate worktree: `/Users/leemae/Desktop/timing-alltime-server`
+- Separate worktree: `Local/Worktrees/alltime-ranking`
 - Server artifact SHA-256: `6b79c6c0b70c4f5303f2d67f425004c6de9f08bc7a5c423db7f67b3cf46931f6`
 - Backup ID: `20260917T012821Z` (PostgreSQL/Redis and verified off-host copy)
 - Previous server: `20260731T074141Z-16dd4e34ed42-clean`

@@ -20,6 +20,7 @@ src/client/ios/App/App/capacitor.config.json
 src/client/ios/App/App/config.xml
 src/client/ios/App/CapApp-SPM/.build/
 **/xcuserdata/
+# Local releases, assets, records, verification, and linked worktrees.
 Local/
 .env
 **/.env
@@ -71,7 +72,8 @@ mTLS_*.zip
 *.env
 **/service-account*.json
 
-# Private regulatory/store submissions are archived outside the repository.
+# Private submissions belong under Local/Records or Local/Assets, never Git.
+# Keep exclusions for former locations to prevent accidental reintroduction.
 docs/grac-application/
 docs/copyright-registration/
 docs/apps-in-toss/store-listing/

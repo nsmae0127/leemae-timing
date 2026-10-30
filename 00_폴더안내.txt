@@ -1,0 +1,161 @@
+타이밍 프로젝트 · 폴더와 파일 안내
+정리 기준: 2026-10-30
+
+바탕화면에서는 timing 폴더 하나를 열면 됩니다.
+현재 개발하는 코드는 이 폴더의 src/에 있고, Git 기준 브랜치는 main입니다.
+이전 작업본과 출시 자료는 Local/ 아래에 모아 두었습니다.
+
+1. 무엇을 찾고 있나요?
+
+  앱 화면·문구·버튼     src/client/src/components/, App.tsx
+  스테이지 시간·난이도  src/client/public/data/stages.json
+  칭호·Game Center 설정 src/client/public/data/
+  타이밍 판정·게임 규칙 src/server/Timing.Server/Game/
+  로그인·계정 삭제     src/server/Timing.Server/Authentication/
+  순위·티켓·광고 보상  src/server/Timing.Server/Leaderboard/, Tickets/, Ads/
+  앱 실행·빌드 방법    README.md → docs/guides/development/
+  현재 서버 운영 상태  docs/guides/operations/ios-production.md
+  일별 게임 통계 안내  docs/guides/operations/ios-game-metrics.md
+  출시한 iPhone 앱 원본 Local/iOS/Releases/버전번호/
+  스토어 사진·홍보물   Local/Assets/
+  심의·저작권 원본     Local/Records/
+
+2. 전체 구조
+
+timing/
+├── 00_폴더안내.txt               지금 읽고 있는 안내
+├── README.md                     프로젝트 소개·실행·검증 방법
+├── CHANGELOG.md                  버전별 변경 기록
+├── AGENTS.md                     이 프로젝트의 개발 작업 규칙
+│
+├── src/                          실제 앱과 서버 소스
+│   ├── client/                   앱 빌드 환경과 설정
+│   │   ├── src/                  화면과 클라이언트 로직이 있는 곳
+│   │   │   ├── components/       버튼·화면 등 UI 구성 요소
+│   │   │   ├── game/             클라이언트 게임 상태와 규칙
+│   │   │   ├── network/          서버 연결
+│   │   │   ├── platform/         앱인토스·iOS별 기능 연결
+│   │   │   ├── bridge/           플랫폼 연동 보조 코드
+│   │   │   ├── sound/            게임 소리
+│   │   │   ├── App.tsx           앱의 주요 화면 연결
+│   │   │   ├── main.tsx          웹 앱 시작점
+│   │   │   └── styles.css        공통 스타일
+│   │   ├── public/               앱에서 사용하는 정적 파일
+│   │   │   ├── data/             스테이지·칭호·Game Center 정의
+│   │   │   ├── fonts/            글꼴
+│   │   │   ├── ios/              iOS 공개 안내·개인정보 페이지
+│   │   │   └── legal/            법적 고지 파일
+│   │   ├── ios/                  Xcode 프로젝트·Swift 네이티브 연동
+│   │   ├── scripts/              앱 빌드·배포·검증 명령
+│   │   ├── node_modules/         설치된 개발 패키지, 이번 정리에서 보존
+│   │   ├── package.json          실행 명령과 패키지 목록
+│   │   ├── package-lock.json     설치할 패키지 버전 고정
+│   │   ├── capacitor.config.ts   iOS 앱 연결 설정
+│   │   ├── apps-in-toss.config.ts 앱인토스 설정
+│   │   └── vite.config.ts        웹 빌드 설정
+│   └── server/
+│       ├── Timing.Server/        게임 서버
+│       │   ├── Game/             시작·정지·시간 판정
+│       │   ├── Authentication/   로그인·세션·계정 삭제
+│       │   ├── WebSockets/       게임 통신 처리
+│       │   ├── Leaderboard/      순위표
+│       │   ├── Tickets/          플레이 티켓
+│       │   ├── Ads/              광고 보상 검증
+│       │   ├── GameCenter/       iOS Game Center 연동
+│       │   ├── Progression/      스테이지 진행도
+│       │   ├── Achievements/     업적
+│       │   ├── Content/          게임 데이터 읽기
+│       │   ├── Infrastructure/   Redis·저장소·프록시 설정
+│       │   ├── Observability/    게임 통계·운영 로그
+│       │   ├── Health/           서버 상태 확인
+│       │   └── Program.cs        서버 시작과 기능 연결
+│       ├── Timing.Contracts/     앱과 서버가 주고받는 데이터 규격
+│       └── deploy/
+│           ├── oci/              앱인토스 OCI 운영 배포
+│           └── ios/              iOS 서버 배포·통계 조회
+│
+├── tests/                        자동 검증 코드
+│   ├── client/                   앱 기능 검사
+│   ├── server/                   서버·통신 규격 검사
+│   ├── load/                     접속·부하 검사
+│   └── ops/                      운영 도구 검사
+│
+├── docs/                         사람이 읽는 설명과 운영 기록
+│   ├── README.md                 문서 목차
+│   ├── architecture/            시스템 구조·통신 규격
+│   ├── game-design/             게임 규칙·스테이지 설계
+│   ├── guides/development/      개발 방법
+│   ├── guides/operations/       배포·출시·현재 운영 기록
+│   ├── integrations/           외부 서비스 연동
+│   └── assets/brand/            공통 브랜드 원본
+│
+├── Local/                        이 Mac에만 보관하는 자료, Git 제외
+│   ├── README.txt               로컬 자료 안내
+│   ├── iOS/
+│   │   ├── Releases/            버전별 출시 원본과 심사 기록
+│   │   │   ├── 1.0.0/
+│   │   │   ├── 1.0.1/
+│   │   │   ├── 1.0.2/
+│   │   │   ├── 1.0.3/
+│   │   │   ├── 1.0.4/           Build와 StoreSubmission으로 구분
+│   │   │   └── 1.0.5/           Game Center 출시 자료
+│   │   ├── Operations/          서버 배포·랭킹·성능·통계 작업 기록
+│   │   ├── QA/                  광고·화면·복구 검증 자료
+│   │   └── BuildLogs/           정리 후 남겨 둔 빌드 로그
+│   ├── AppsInToss/
+│   │   ├── Releases/            이전 버전 .ait 배포 파일
+│   │   └── QA/                  과거 시험용 .ait 파일
+│   ├── Assets/
+│   │   ├── AppStore/            바탕화면에 있던 스토어 이미지 원본
+│   │   └── Marketing/           홍보 영상·커버·캡션·제출 자료
+│   ├── Records/                 심의·저작권 등 보존할 원본
+│   ├── Worktrees/               별도 Git 브랜치의 이전 작업본
+│   │   ├── alltime-ranking/     통산 랭킹 작업
+│   │   ├── endpoint-recovery/   접속 주소 복구 작업, 미커밋 수정 보존
+│   │   └── ios-app-store/       초기 iOS 앱 작업
+│   └── Verification/            테스트·보안 검사 결과
+│       └── Maintenance/         용량 정리·폴더 이동 내역
+│
+├── secrets/                      인증 관련 비공개 자료, Git 제외
+├── scripts/                      운영 도구와 과거 AWS 배포 도구
+├── deploy/aws/                   이전 AWS 설정·복구 참고 자료
+├── Timing.sln                    .NET 프로젝트를 함께 여는 파일
+├── Directory.Build.props         .NET 공통 빌드 설정
+├── global.json                   사용할 .NET SDK 설정
+├── version.json                  앱인토스 버전 기준
+├── .gitignore                    Git에 넣지 않을 자료의 규칙
+├── .dockerignore                 서버 이미지에 넣지 않을 자료의 규칙
+└── .git/                         Git 변경 이력과 브랜치 연결 정보
+
+3. 헷갈리기 쉬운 파일
+
+  .xcarchive  출시 때 만든 iOS 앱 묶음. 버전별 Releases에 보관합니다.
+  .ipa        App Store 제출용 앱 파일입니다.
+  .dSYM       해당 출시 앱의 오류를 분석하는 정보입니다.
+  .ait        앱인토스 제출용 앱 파일입니다.
+  .env*       실행 환경 설정이며 Git에 넣지 않습니다(.env.example은 예시).
+  .p8/.pem    개인 키·인증 관련 파일일 수 있으므로 비공개로 관리합니다.
+  bin/obj/    .NET 빌드 중 다시 생성되는 결과물입니다.
+  dist/       웹 빌드 결과물입니다. 소스 수정은 src/client/src/에서 합니다.
+  DerivedData Xcode가 생성하는 빌드 캐시입니다.
+
+src/client의 leemae-timing.ait와 leemae-timing.qa.ait는 현재 빌드·배포 명령이
+찾는 고정 경로라 그대로 두었습니다. 날짜·버전이 붙은 과거 파일만 Local로 옮겼습니다.
+개발 도구가 사용하는 설정 파일과 인증 설정도 기존 위치를 유지했습니다.
+
+4. Git과 보관 원칙
+
+  평소 개발은 최상위 timing/src/에서 하고 main을 기준으로 관리합니다.
+  Local/Worktrees는 별도 브랜치의 이전 작업을 보존한 곳입니다.
+  브랜치를 합치거나 버린 것이 아니며, endpoint-recovery의 미완료 수정도 남아 있습니다.
+
+  Git에 보관: 소스, 테스트, 설정 예시, 안내 문서.
+  이 Mac에 보관: Local 자료, 인증키, 실제 환경설정, 출시 파일.
+  Git clone만으로 Local/와 secrets/가 복구되지는 않으므로 별도 보관이 필요합니다.
+
+  Local의 과거 작업 스크립트·로그·검증 JSON은 당시 원본을 보존합니다.
+  이 원본에는 정리 전 경로가 남아 있을 수 있습니다. 현재 실행 명령은
+  README.md와 src/client/scripts/, src/server/deploy/의 운영 가이드를 따릅니다.
+  옛 경로를 찾을 때는 Local/README.txt의 이동 안내를 참고하세요.
+
+새 자료를 둘 때도 위 용도별 폴더를 사용하면 바탕화면에 작업 폴더를 늘리지 않아도 됩니다.
