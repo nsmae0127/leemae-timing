@@ -1,0 +1,268 @@
+{
+  "date": "2026-10-26",
+  "status": "prepared-not-deployed",
+  "scope": "iOS only",
+  "productionAppVersion": "1.0.2",
+  "productionReleaseUnchanged": "ios-perf-20261026-1",
+  "environment": {
+    "arch": "Linux ARM64",
+    "cpuCores": 1,
+    "vmMemoryMiB": 2048,
+    "appLimitMiB": 512,
+    "redisLimitMiB": 384,
+    "redisMaxMemoryMiB": 128,
+    "redisPersistence": "AOF everysec",
+    "nginxWorkerConnections": 768,
+    "nginxWorkerNoFile": 1024,
+    "connections": 250,
+    "gamers": 50,
+    "rankingViewers": 200,
+    "durationSecondsPerCase": 120,
+    "monthlyMembers": 3100,
+    "weeklyMembers": 700,
+    "data": "synthetic isolated fixtures",
+    "syntheticAppleSessions": 1100,
+    "testDailyBaseTickets": 100,
+    "testMaximumConnectionsPerIp": 2000
+  },
+  "checks": {
+    "serverTests": 315,
+    "contractTests": 9,
+    "clientTests": 396,
+    "browserLayoutChecks": 18,
+    "browserWidths": [
+      320,
+      375,
+      430
+    ],
+    "browserEngines": [
+      "Chromium",
+      "WebKit"
+    ],
+    "lifecycleChecks": 11,
+    "sharedCacheConcurrentReaders": 1000,
+    "readyProbes": 54,
+    "readyFailures": 0,
+    "releaseWebBuild": true
+  },
+  "cases": {
+    "baseline-manual": {
+      "config": {
+        "connections": 250,
+        "viewers": 200,
+        "live": false,
+        "autoRefresh": false,
+        "rampMs": 5000,
+        "durationMs": 120000,
+        "roundsPerClient": 0,
+        "leaderboardEvery": 0,
+        "requestTimeoutMs": 15000,
+        "gameMode": "mixed",
+        "runId": "baseline-manual"
+      },
+      "rounds": 896,
+      "errors": 0,
+      "unexpectedCloses": 0,
+      "exitCode": 0,
+      "rankingResponses": 200,
+      "rankingBytes": 4258443,
+      "unchanged": null,
+      "containerCpuPercent": {
+        "old": 10.335828313224976,
+        "redis": 2.31621967412444,
+        "proxy": 0.3815527877491546
+      },
+      "resourceState": {
+        "old": {
+          "oomKilled": false,
+          "restarts": 0,
+          "memoryPeakBytes": 94101504,
+          "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+        },
+        "redis": {
+          "oomKilled": false,
+          "restarts": 0,
+          "memoryPeakBytes": 11124736,
+          "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+        },
+        "proxy": {
+          "oomKilled": false,
+          "restarts": 0,
+          "memoryPeakBytes": 10821632,
+          "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+        }
+      },
+      "latencyMs": {
+        "connect": {
+          "count": 250,
+          "p50": 2.789,
+          "p95": 6.213,
+          "p99": 53.968,
+          "max": 81.908
+        },
+        "bootstrap": {
+          "count": 250,
+          "p50": 2.748,
+          "p95": 4.088,
+          "p99": 11.48,
+          "max": 80.941
+        },
+        "roundStart": {
+          "count": 896,
+          "p50": 4.318,
+          "p95": 9.849,
+          "p99": 12.245,
+          "max": 15.594
+        },
+        "roundResult": {
+          "count": 896,
+          "p50": 8.707,
+          "p95": 19.536,
+          "p99": 24.166,
+          "max": 52.805
+        },
+        "dailyResult": {
+          "count": 421,
+          "p50": 7.649,
+          "p95": 13.589,
+          "p99": 17.968,
+          "max": 30.084
+        },
+        "storyResult": {
+          "count": 475,
+          "p50": 9.566,
+          "p95": 21.839,
+          "p99": 25.704,
+          "max": 52.805
+        },
+        "leaderboard": {
+          "count": 200,
+          "p50": 2.225,
+          "p95": 3.749,
+          "p99": 10.798,
+          "max": 11.497
+        },
+        "clientStopTimerLate": {
+          "count": 896,
+          "p50": 0.595,
+          "p95": 1.711,
+          "p99": 3.29,
+          "max": 6.102
+        }
+      }
+    },
+    "candidate-live": {
+      "config": {
+        "connections": 250,
+        "viewers": 200,
+        "live": true,
+        "autoRefresh": true,
+        "rampMs": 5000,
+        "durationMs": 120000,
+        "roundsPerClient": 0,
+        "leaderboardEvery": 0,
+        "requestTimeoutMs": 15000,
+        "gameMode": "mixed",
+        "runId": "candidate-live"
+      },
+      "rounds": 899,
+      "errors": 0,
+      "unexpectedCloses": 0,
+      "exitCode": 0,
+      "rankingResponses": 5000,
+      "rankingBytes": 41304041,
+      "unchanged": 3400,
+      "containerCpuPercent": {
+        "candidate": 13.59283309525659,
+        "redis": 2.653447867199127,
+        "proxy": 0.8846441246404345
+      },
+      "resourceState": {
+        "candidate": {
+          "oomKilled": false,
+          "restarts": 0,
+          "memoryPeakBytes": 121438208,
+          "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+        },
+        "redis": {
+          "oomKilled": false,
+          "restarts": 0,
+          "memoryPeakBytes": 15032320,
+          "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+        },
+        "proxy": {
+          "oomKilled": false,
+          "restarts": 0,
+          "memoryPeakBytes": 11829248,
+          "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+        }
+      },
+      "latencyMs": {
+        "connect": {
+          "count": 250,
+          "p50": 2.969,
+          "p95": 5.226,
+          "p99": 51.855,
+          "max": 70.422
+        },
+        "bootstrap": {
+          "count": 250,
+          "p50": 2.795,
+          "p95": 5.205,
+          "p99": 34.074,
+          "max": 55.837
+        },
+        "roundStart": {
+          "count": 899,
+          "p50": 3.481,
+          "p95": 8.537,
+          "p99": 11.905,
+          "max": 36.896
+        },
+        "roundResult": {
+          "count": 899,
+          "p50": 7.028,
+          "p95": 17.668,
+          "p99": 23.744,
+          "max": 50.172
+        },
+        "dailyResult": {
+          "count": 424,
+          "p50": 6.351,
+          "p95": 11.621,
+          "p99": 17.023,
+          "max": 23.744
+        },
+        "storyResult": {
+          "count": 475,
+          "p50": 7.92,
+          "p95": 19.36,
+          "p99": 30.804,
+          "max": 50.172
+        },
+        "leaderboard": {
+          "count": 5000,
+          "p50": 6.936,
+          "p95": 54.282,
+          "p99": 69.322,
+          "max": 81.53
+        },
+        "clientStopTimerLate": {
+          "count": 899,
+          "p50": 0.456,
+          "p95": 1.474,
+          "p99": 2.043,
+          "max": 5.54
+        }
+      }
+    }
+  },
+  "limitations": [
+    "One two-minute measurement per version on an isolated local ARM64 VM; no statistical claim that the candidate is faster.",
+    "Production shares CPU and nginx with other services; this is not a production capacity guarantee.",
+    "Rank refresh adds requests, CPU, memory and bandwidth; no claim of zero overhead.",
+    "Initial baseline fixture omitted heartbeats and reached the normal idle timeout. It was corrected to send pings every 30 seconds; failed fixture evidence was retained and excluded from successful results.",
+    "No production changes, App Store submission or native binary upload were performed for this feature."
+  ],
+  "rankingBytesMeasure": "UTF-8 bytes of parsed replies reserialized by the load generator, not raw transport bytes"
+}

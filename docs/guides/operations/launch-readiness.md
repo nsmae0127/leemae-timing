@@ -8,8 +8,8 @@ The browser QA endpoint and the Apps in Toss production endpoint are intentional
 
 | Purpose | URL | Auth mode |
 | --- | --- | --- |
-| Browser/GRAC QA | `wss://13.124.169.109.sslip.io/ws` | `Development` |
-| Apps in Toss production | `wss://prod.13.124.169.109.sslip.io/ws` | `AppsInTossLogin`; mTLS; active/enabled |
+| Browser/GRAC QA | `wss://3.39.21.210.sslip.io/ws` | `Development` |
+| Apps in Toss production | `wss://prod.3.39.21.210.sslip.io/ws` | `AppsInTossLogin`; mTLS; active/enabled |
 
 Current server services:
 
@@ -389,9 +389,9 @@ smoke test, atomic symlink cutover, and automatic rollback:
 Verify public endpoints:
 
 ```bash
-curl -i https://13.124.169.109.sslip.io/health/live
-curl -i https://13.124.169.109.sslip.io/health/ready
-curl -i https://prod.13.124.169.109.sslip.io/health/ready
+curl -i https://3.39.21.210.sslip.io/health/live
+curl -i https://3.39.21.210.sslip.io/health/ready
+curl -i https://prod.3.39.21.210.sslip.io/health/ready
 ```
 
 The production request must return `200` with release
@@ -415,7 +415,7 @@ curl --http1.1 -i -N --max-time 5 \
   -H 'Upgrade: websocket' \
   -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
   -H 'Sec-WebSocket-Version: 13' \
-  https://prod.13.124.169.109.sslip.io/ws
+  https://prod.3.39.21.210.sslip.io/ws
 ```
 
 Repeat with:
@@ -456,7 +456,7 @@ successfully completed the public 500-round rehearsal on 2026-07-11; keep Node
 22 LTS as the reproducible CI/runtime baseline until newer versions are pinned.
 
 ```bash
-SERVER_WS=wss://13.124.169.109.sslip.io/ws \
+SERVER_WS=wss://3.39.21.210.sslip.io/ws \
 CONNECTIONS=100 RAMP_MS=10000 HOLD_MS=10000 \
   node tests/load/websocket-load.mjs
 ```
@@ -464,7 +464,7 @@ CONNECTIONS=100 RAMP_MS=10000 HOLD_MS=10000 \
 For a final rehearsal, increase to the expected launch traffic and include one round per client:
 
 ```bash
-SERVER_WS=wss://13.124.169.109.sslip.io/ws \
+SERVER_WS=wss://3.39.21.210.sslip.io/ws \
 CONNECTIONS=500 RAMP_MS=15000 HOLD_MS=20000 PLAY_ROUNDS=1 \
   node tests/load/websocket-load.mjs
 ```

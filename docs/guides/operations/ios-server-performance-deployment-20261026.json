@@ -1,0 +1,163 @@
+{
+  "monitoring": {
+    "probes": 2082,
+    "healthFailures": 0,
+    "webSocketProbes": 209,
+    "webSocketFailures": 0,
+    "releaseCounts": {
+      "ios-1.0.1-server6": 1790,
+      "ios-perf-20261026-1": 292
+    },
+    "startedAt": "2026-10-26T05:17:22.969Z",
+    "endedAt": "2026-10-26T05:34:45.470Z",
+    "cutoverAndPostDeploy": {
+      "readinessProbes": 293,
+      "readinessFailures": 0,
+      "webSocketProbes": 30,
+      "webSocketFailures": 0,
+      "from": "2026-10-26T05:32:18.703897+00:00",
+      "until": "2026-10-26T05:34:45.470Z"
+    }
+  },
+  "deployment": {
+    "utc": "2026-10-26T05:34:45.282927+00:00",
+    "release": "ios-perf-20261026-1",
+    "image": "sha256:3b36e058e3fd117aa00f932e2803c1e259638c4da454abe0d4c8d3d4bba33227",
+    "health": {
+      "status": "ready",
+      "checkedAtUnixMs": 1792992885344,
+      "dependency": "redis",
+      "releaseId": "ios-perf-20261026-1",
+      "shareRewardEnabled": true,
+      "adRewardEnabled": true,
+      "storyInterstitialAdEnabled": true,
+      "dailyBaseTickets": 3,
+      "maximumAdBonusTickets": 2,
+      "maximumConnectionsPerUser": 3
+    },
+    "containerHealthy": true,
+    "restarts": 0,
+    "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "memoryPeakBytes": 59637760,
+    "applicationLogLevels": {
+      "Warning": 1
+    },
+    "peersUnchanged": true,
+    "composeUnchanged": true,
+    "nginxRestored": true,
+    "dataProtectionKeysUnchanged": true,
+    "appleKeyUnchanged": true,
+    "dataComparison": {
+      "beforeKeys": 108,
+      "afterKeys": 109,
+      "existingValuesChanged": 0,
+      "missingKeys": 0,
+      "missingKeysExpiredNaturally": 0,
+      "addedKeys": 1
+    },
+    "activeConnections": 0,
+    "activeRounds": 0
+  },
+  "scope": {
+    "envFieldsChanged": [
+      "IOS_IMAGE",
+      "IOS_RELEASE_ID"
+    ],
+    "sharedNginxConfigUnchanged": true,
+    "startupHostingWarnings": [
+      "Overriding HTTP_PORTS '8080' and HTTPS_PORTS ''. Binding to values defined by URLS instead 'http://0.0.0.0:8080'."
+    ]
+  },
+  "publicProbes": {
+    "health": {
+      "status": 200,
+      "releaseId": "ios-perf-20261026-1",
+      "latencyMs": 67.894792
+    },
+    "nativeWebSocket": {
+      "type": "hello",
+      "latencyMs": 35.49558299999998
+    },
+    "untrustedOrigin": {
+      "status": 403
+    },
+    "unauthenticatedSessionStatus": 401
+  },
+  "journal": [
+    {
+      "phase": "backup-created",
+      "utc": "2026-10-26T05:14:57.821557+00:00",
+      "backup": "/var/backups/timing-ios/app-updates/20261026-perf1/backup.tar.gz",
+      "rdbVerified": true
+    },
+    {
+      "phase": "prepared",
+      "utc": "2026-10-26T05:15:33.901700+00:00",
+      "image": "sha256:3b36e058e3fd117aa00f932e2803c1e259638c4da454abe0d4c8d3d4bba33227",
+      "release": "ios-perf-20261026-1",
+      "mainUnchanged": true
+    },
+    {
+      "phase": "prepared",
+      "utc": "2026-10-26T05:19:56.788031+00:00",
+      "image": "sha256:3b36e058e3fd117aa00f932e2803c1e259638c4da454abe0d4c8d3d4bba33227",
+      "release": "ios-perf-20261026-1",
+      "mainUnchanged": true
+    },
+    {
+      "phase": "candidate-ready",
+      "utc": "2026-10-26T05:32:18.703897+00:00",
+      "image": "sha256:3b36e058e3fd117aa00f932e2803c1e259638c4da454abe0d4c8d3d4bba33227"
+    },
+    {
+      "phase": "nginx-route",
+      "utc": "2026-10-26T05:32:19.031485+00:00",
+      "port": 15093
+    },
+    {
+      "phase": "draining",
+      "utc": "2026-10-26T05:32:19.080905+00:00",
+      "container": "timing-ios-server-1",
+      "connections": 0
+    },
+    {
+      "phase": "connections-drained",
+      "utc": "2026-10-26T05:32:23.130981+00:00",
+      "container": "timing-ios-server-1",
+      "connections": 0
+    },
+    {
+      "phase": "main-ready",
+      "utc": "2026-10-26T05:32:30.210735+00:00",
+      "image": "sha256:3b36e058e3fd117aa00f932e2803c1e259638c4da454abe0d4c8d3d4bba33227"
+    },
+    {
+      "phase": "nginx-route",
+      "utc": "2026-10-26T05:32:30.421544+00:00",
+      "port": 5090
+    },
+    {
+      "phase": "draining",
+      "utc": "2026-10-26T05:32:30.468726+00:00",
+      "container": "timing-ios-perf-20261026-server-1",
+      "connections": 0
+    },
+    {
+      "phase": "connections-drained",
+      "utc": "2026-10-26T05:32:34.517312+00:00",
+      "container": "timing-ios-perf-20261026-server-1",
+      "connections": 0
+    },
+    {
+      "phase": "deployed",
+      "utc": "2026-10-26T05:32:35.308734+00:00",
+      "release": "ios-perf-20261026-1"
+    }
+  ],
+  "backupRestore": {
+    "restoredOffline": true,
+    "network": "none",
+    "keys": 108,
+    "rdbSha256": "88661edc22939268d5f396c63ebacb43000bd794942ad6deb5c6c378e62111b1"
+  }
+}

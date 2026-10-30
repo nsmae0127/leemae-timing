@@ -1,0 +1,1743 @@
+{
+  "environment": {
+    "url": "ws://127.0.0.1:51556/ws",
+    "vm": {
+      "cpus": 1,
+      "memoryGiB": 4,
+      "architecture": "linux/arm64"
+    },
+    "appEnvironment": {
+      "ASPNETCORE_ENVIRONMENT": "Development",
+      "DOTNET_ENVIRONMENT": "Development",
+      "Authentication__Mode": "Development",
+      "TIMING_PLATFORM": "",
+      "Storage__Mode": "Redis",
+      "Storage__PointLedgerMode": "Postgres",
+      "Storage__ContentMode": "Postgres",
+      "ConnectionStrings__Redis": "redis:6379,abortConnect=false",
+      "GameAnalytics__Enabled": "true",
+      "WebSocketSecurity__RequireOrigin": "false",
+      "WebSocket__MaximumConnectionsPerIp": "2000",
+      "PlayTickets__DailyBaseTickets": "100",
+      "Logging__LogLevel__Default": "Warning",
+      "Leaderboard__KeyPrefix": "readiness:leaderboard",
+      "PlayTickets__KeyPrefix": "readiness:tickets",
+      "Achievements__KeyPrefix": "readiness:achievements",
+      "StageProgress__KeyPrefix": "readiness:stages",
+      "PointLedger__KeyPrefix": "readiness:ledger",
+      "ActiveRoundLease__KeyPrefix": "readiness:leases",
+      "GameAnalytics__KeyPrefix": "readiness:analytics"
+    },
+    "image": "sha256:3b36e058e3fd117aa00f932e2803c1e259638c4da454abe0d4c8d3d4bba33227",
+    "images": {
+      "redis:8.0.5": [
+        "redis@sha256:dbd4be0dd40f16bd91486087680fc2d25666e807b937774906dc111a621ce556"
+      ],
+      "postgres:18.3": [
+        "postgres@sha256:7e32e9833a6fb1c92c32552794cb6ed569d51b445a54907d35fc112ef39684db"
+      ],
+      "mcr.microsoft.com/dotnet/aspnet:10.0-noble": [
+        "mcr.microsoft.com/dotnet/aspnet@sha256:de0ee358cdd672f7017a003bed21e9ac9ed48a27c922a59b18175b6e82fa7fee"
+      ]
+    },
+    "appMemoryMiB": 768,
+    "redisMemoryMiB": 1280,
+    "postgresMemoryMiB": 640,
+    "pointLedger": "Postgres",
+    "content": "Postgres",
+    "redisAof": "everysec",
+    "analytics": true,
+    "runtime": "Microsoft.NETCore.App and Microsoft.AspNetCore.App 10.0.14, linux-arm64",
+    "resourceSamplingSeconds": 5
+  },
+  "scenarios": {
+    "smoke": {
+      "config": {
+        "connections": 20,
+        "rampMs": 2000,
+        "durationMs": 60000,
+        "roundsPerClient": 2,
+        "leaderboardEvery": 3,
+        "requestTimeoutMs": 15000,
+        "gameMode": "mixed",
+        "runId": "smoke"
+      },
+      "durationMs": 17830,
+      "rounds": 40,
+      "dailyRounds": 20,
+      "storyRounds": 20,
+      "bootstrapped": 20,
+      "errors": 0,
+      "errorsByCode": {},
+      "errorExamples": [],
+      "unexpectedCloses": 0,
+      "peakActive": 20,
+      "exitCode": 0,
+      "minimumRoundsPerClient": 2,
+      "latencyMs": {
+        "connect": {
+          "count": 20,
+          "p50": 10.435,
+          "p95": 93.22,
+          "p99": 93.22,
+          "max": 93.22
+        },
+        "bootstrap": {
+          "count": 20,
+          "p50": 4.748,
+          "p95": 47.326,
+          "p99": 47.326,
+          "max": 47.326
+        },
+        "roundStart": {
+          "count": 40,
+          "p50": 2.594,
+          "p95": 5.154,
+          "p99": 7.213,
+          "max": 7.213
+        },
+        "roundResult": {
+          "count": 40,
+          "p50": 6.702,
+          "p95": 11.837,
+          "p99": 52.471,
+          "max": 52.471
+        },
+        "dailyResult": {
+          "count": 20,
+          "p50": 6.13,
+          "p95": 11.837,
+          "p99": 11.837,
+          "max": 11.837
+        },
+        "storyResult": {
+          "count": 20,
+          "p50": 8.504,
+          "p95": 52.471,
+          "p99": 52.471,
+          "max": 52.471
+        },
+        "leaderboard": {
+          "count": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "clientStopTimerLate": {
+          "count": 40,
+          "p50": 1.241,
+          "p95": 2.671,
+          "p99": 2.673,
+          "max": 2.673
+        }
+      },
+      "resultByMinute": [
+        {
+          "minute": 0,
+          "count": 40,
+          "p50": 6.702,
+          "p95": 11.837,
+          "p99": 52.471,
+          "max": 52.471
+        }
+      ],
+      "client": {
+        "cpuPercentOfOneCore": 1.7555419135396864,
+        "rssBytes": 82001920,
+        "eventLoopDelayMs": {
+          "p99": 12.443647,
+          "max": 49.643519
+        }
+      },
+      "resourceSamples": 3,
+      "resources": {
+        "app": {
+          "cpuPercentOfOneCore": {
+            "min": 3.876,
+            "max": 8.386,
+            "p50": 4.896,
+            "p95": 8.386,
+            "mean": 5.719
+          },
+          "workingSetMiB": {
+            "min": 50.055,
+            "max": 51.711,
+            "p50": 50.598,
+            "p95": 51.711,
+            "mean": 50.788
+          },
+          "memoryTotalMiB": {
+            "min": 50.055,
+            "max": 51.711,
+            "p50": 50.598,
+            "p95": 51.711,
+            "mean": 50.788
+          }
+        },
+        "redis": {
+          "cpuPercentOfOneCore": {
+            "min": 0.942,
+            "max": 1.556,
+            "p50": 1.063,
+            "p95": 1.556,
+            "mean": 1.187
+          },
+          "workingSetMiB": {
+            "min": 5.105,
+            "max": 5.344,
+            "p50": 5.336,
+            "p95": 5.344,
+            "mean": 5.262
+          },
+          "memoryTotalMiB": {
+            "min": 5.109,
+            "max": 5.359,
+            "p50": 5.355,
+            "p95": 5.359,
+            "mean": 5.275
+          }
+        },
+        "postgres": {
+          "cpuPercentOfOneCore": {
+            "min": 0.049,
+            "max": 0.339,
+            "p50": 0.065,
+            "p95": 0.339,
+            "mean": 0.151
+          },
+          "workingSetMiB": {
+            "min": 29.699,
+            "max": 29.711,
+            "p50": 29.699,
+            "p95": 29.711,
+            "mean": 29.703
+          },
+          "memoryTotalMiB": {
+            "min": 76.75,
+            "max": 76.762,
+            "p50": 76.75,
+            "p95": 76.762,
+            "mean": 76.754
+          }
+        }
+      },
+      "healthFailures": 0,
+      "healthMs": {
+        "min": 2.163,
+        "max": 8.656,
+        "p50": 5.003,
+        "p95": 8.656,
+        "mean": 5.274
+      }
+    },
+    "soak500": {
+      "config": {
+        "connections": 500,
+        "rampMs": 10000,
+        "durationMs": 600000,
+        "roundsPerClient": 0,
+        "leaderboardEvery": 3,
+        "requestTimeoutMs": 15000,
+        "gameMode": "mixed",
+        "runId": "soak500"
+      },
+      "durationMs": 618216,
+      "rounds": 43614,
+      "dailyRounds": 20261,
+      "storyRounds": 23353,
+      "bootstrapped": 500,
+      "errors": 0,
+      "errorsByCode": {},
+      "errorExamples": [],
+      "unexpectedCloses": 0,
+      "peakActive": 500,
+      "exitCode": 0,
+      "minimumRoundsPerClient": 80,
+      "latencyMs": {
+        "connect": {
+          "count": 500,
+          "p50": 3.293,
+          "p95": 4.682,
+          "p99": 7.168,
+          "max": 22.42
+        },
+        "bootstrap": {
+          "count": 500,
+          "p50": 2.267,
+          "p95": 3.178,
+          "p99": 6.227,
+          "max": 11.177
+        },
+        "roundStart": {
+          "count": 43614,
+          "p50": 3.594,
+          "p95": 11.78,
+          "p99": 17.859,
+          "max": 34.708
+        },
+        "roundResult": {
+          "count": 43614,
+          "p50": 6.187,
+          "p95": 20.063,
+          "p99": 27.651,
+          "max": 53.965
+        },
+        "dailyResult": {
+          "count": 20261,
+          "p50": 5.719,
+          "p95": 17.542,
+          "p99": 22.799,
+          "max": 50.942
+        },
+        "storyResult": {
+          "count": 23353,
+          "p50": 6.635,
+          "p95": 21.91,
+          "p99": 30.126,
+          "max": 53.965
+        },
+        "leaderboard": {
+          "count": 14474,
+          "p50": 5.425,
+          "p95": 16.273,
+          "p99": 20.884,
+          "max": 35.337
+        },
+        "clientStopTimerLate": {
+          "count": 43614,
+          "p50": 0.297,
+          "p95": 1.583,
+          "p99": 2.276,
+          "max": 13.613
+        }
+      },
+      "resultByMinute": [
+        {
+          "minute": 0,
+          "count": 3672,
+          "p50": 3.125,
+          "p95": 7.283,
+          "p99": 9.651,
+          "max": 16.836
+        },
+        {
+          "minute": 1,
+          "count": 4324,
+          "p50": 3.12,
+          "p95": 7.396,
+          "p99": 9.964,
+          "max": 22.161
+        },
+        {
+          "minute": 2,
+          "count": 4295,
+          "p50": 3.597,
+          "p95": 10.943,
+          "p99": 16.861,
+          "max": 26.487
+        },
+        {
+          "minute": 3,
+          "count": 4283,
+          "p50": 4.52,
+          "p95": 15.733,
+          "p99": 22.867,
+          "max": 33.486
+        },
+        {
+          "minute": 4,
+          "count": 4305,
+          "p50": 7.475,
+          "p95": 18.913,
+          "p99": 23.549,
+          "max": 32.557
+        },
+        {
+          "minute": 5,
+          "count": 4302,
+          "p50": 8.135,
+          "p95": 20.743,
+          "p99": 26.607,
+          "max": 34.23
+        },
+        {
+          "minute": 6,
+          "count": 4315,
+          "p50": 9.178,
+          "p95": 21.062,
+          "p99": 27.496,
+          "max": 32.246
+        },
+        {
+          "minute": 7,
+          "count": 4291,
+          "p50": 10.576,
+          "p95": 25.15,
+          "p99": 33.799,
+          "max": 43.052
+        },
+        {
+          "minute": 8,
+          "count": 4268,
+          "p50": 10.079,
+          "p95": 22.16,
+          "p99": 32.775,
+          "max": 40.017
+        },
+        {
+          "minute": 9,
+          "count": 4303,
+          "p50": 9.702,
+          "p95": 22.274,
+          "p99": 29.91,
+          "max": 50.942
+        },
+        {
+          "minute": 10,
+          "count": 1256,
+          "p50": 9.4,
+          "p95": 29.68,
+          "p99": 43.341,
+          "max": 53.965
+        }
+      ],
+      "client": {
+        "cpuPercentOfOneCore": 2.255441283567396,
+        "rssBytes": 209780736,
+        "eventLoopDelayMs": {
+          "p99": 12.222463,
+          "max": 34.242559
+        }
+      },
+      "resourceSamples": 123,
+      "resources": {
+        "app": {
+          "cpuPercentOfOneCore": {
+            "min": 7.496,
+            "max": 22.53,
+            "p50": 10.671,
+            "p95": 13.15,
+            "mean": 10.756
+          },
+          "workingSetMiB": {
+            "min": 61.16,
+            "max": 118.531,
+            "p50": 107.762,
+            "p95": 117.508,
+            "mean": 108.125
+          },
+          "memoryTotalMiB": {
+            "min": 61.16,
+            "max": 118.531,
+            "p50": 107.762,
+            "p95": 117.508,
+            "mean": 108.125
+          }
+        },
+        "redis": {
+          "cpuPercentOfOneCore": {
+            "min": 1.517,
+            "max": 3.741,
+            "p50": 3.155,
+            "p95": 3.529,
+            "mean": 3.096
+          },
+          "workingSetMiB": {
+            "min": 5.496,
+            "max": 6.895,
+            "p50": 6.688,
+            "p95": 6.867,
+            "mean": 6.683
+          },
+          "memoryTotalMiB": {
+            "min": 5.508,
+            "max": 7.016,
+            "p50": 6.742,
+            "p95": 6.938,
+            "mean": 6.733
+          }
+        },
+        "postgres": {
+          "cpuPercentOfOneCore": {
+            "min": 0.006,
+            "max": 0.662,
+            "p50": 0.015,
+            "p95": 0.221,
+            "mean": 0.06
+          },
+          "workingSetMiB": {
+            "min": 29.711,
+            "max": 33.465,
+            "p50": 32.363,
+            "p95": 33.465,
+            "mean": 32.347
+          },
+          "memoryTotalMiB": {
+            "min": 76.762,
+            "max": 95.828,
+            "p50": 95.816,
+            "p95": 95.828,
+            "mean": 87.927
+          }
+        }
+      },
+      "healthFailures": 0,
+      "healthMs": {
+        "min": 2.209,
+        "max": 27.973,
+        "p50": 5.836,
+        "p95": 12.211,
+        "mean": 6.318
+      }
+    },
+    "load1000": {
+      "config": {
+        "connections": 1000,
+        "rampMs": 10000,
+        "durationMs": 120000,
+        "roundsPerClient": 0,
+        "leaderboardEvery": 3,
+        "requestTimeoutMs": 15000,
+        "gameMode": "mixed",
+        "runId": "load1000"
+      },
+      "durationMs": 138490,
+      "rounds": 18434,
+      "dailyRounds": 8615,
+      "storyRounds": 9819,
+      "bootstrapped": 1000,
+      "errors": 0,
+      "errorsByCode": {},
+      "errorExamples": [],
+      "unexpectedCloses": 0,
+      "peakActive": 1000,
+      "exitCode": 0,
+      "minimumRoundsPerClient": 16,
+      "latencyMs": {
+        "connect": {
+          "count": 1000,
+          "p50": 3.364,
+          "p95": 7.054,
+          "p99": 9.103,
+          "max": 22.756
+        },
+        "bootstrap": {
+          "count": 1000,
+          "p50": 2.276,
+          "p95": 4.198,
+          "p99": 6.831,
+          "max": 20.344
+        },
+        "roundStart": {
+          "count": 18434,
+          "p50": 2.108,
+          "p95": 3.296,
+          "p99": 4.576,
+          "max": 40.728
+        },
+        "roundResult": {
+          "count": 18434,
+          "p50": 2.294,
+          "p95": 3.651,
+          "p99": 5.024,
+          "max": 32.376
+        },
+        "dailyResult": {
+          "count": 8615,
+          "p50": 2.227,
+          "p95": 3.527,
+          "p99": 4.899,
+          "max": 27.054
+        },
+        "storyResult": {
+          "count": 9819,
+          "p50": 2.347,
+          "p95": 3.737,
+          "p99": 5.156,
+          "max": 32.376
+        },
+        "leaderboard": {
+          "count": 5620,
+          "p50": 2.324,
+          "p95": 3.968,
+          "p99": 5.609,
+          "max": 10.326
+        },
+        "clientStopTimerLate": {
+          "count": 18434,
+          "p50": 0.202,
+          "p95": 1.09,
+          "p99": 1.471,
+          "max": 1.938
+        }
+      },
+      "resultByMinute": [
+        {
+          "minute": 0,
+          "count": 7342,
+          "p50": 2.376,
+          "p95": 3.702,
+          "p99": 5.145,
+          "max": 17.879
+        },
+        {
+          "minute": 1,
+          "count": 8642,
+          "p50": 2.276,
+          "p95": 3.628,
+          "p99": 4.931,
+          "max": 32.376
+        },
+        {
+          "minute": 2,
+          "count": 2450,
+          "p50": 2.146,
+          "p95": 3.55,
+          "p99": 4.782,
+          "max": 10.695
+        }
+      ],
+      "client": {
+        "cpuPercentOfOneCore": 2.979535909616145,
+        "rssBytes": 240189440,
+        "eventLoopDelayMs": {
+          "p99": 11.517951,
+          "max": 15.335423
+        }
+      },
+      "resourceSamples": 28,
+      "resources": {
+        "app": {
+          "cpuPercentOfOneCore": {
+            "min": 11.143,
+            "max": 27.066,
+            "p50": 13.889,
+            "p95": 21.972,
+            "mean": 14.769
+          },
+          "workingSetMiB": {
+            "min": 117.375,
+            "max": 165.773,
+            "p50": 144.32,
+            "p95": 165.77,
+            "mean": 145.429
+          },
+          "memoryTotalMiB": {
+            "min": 117.375,
+            "max": 165.773,
+            "p50": 144.32,
+            "p95": 165.77,
+            "mean": 145.429
+          }
+        },
+        "redis": {
+          "cpuPercentOfOneCore": {
+            "min": 1.89,
+            "max": 2.949,
+            "p50": 2.304,
+            "p95": 2.871,
+            "mean": 2.319
+          },
+          "workingSetMiB": {
+            "min": 6.914,
+            "max": 8.734,
+            "p50": 8.523,
+            "p95": 8.73,
+            "mean": 8.433
+          },
+          "memoryTotalMiB": {
+            "min": 6.973,
+            "max": 8.773,
+            "p50": 8.613,
+            "p95": 8.758,
+            "mean": 8.511
+          }
+        },
+        "postgres": {
+          "cpuPercentOfOneCore": {
+            "min": 0.004,
+            "max": 0.34,
+            "p50": 0.006,
+            "p95": 0.046,
+            "mean": 0.025
+          },
+          "workingSetMiB": {
+            "min": 32.363,
+            "max": 32.363,
+            "p50": 32.363,
+            "p95": 32.363,
+            "mean": 32.363
+          },
+          "memoryTotalMiB": {
+            "min": 95.828,
+            "max": 95.828,
+            "p50": 95.828,
+            "p95": 95.828,
+            "mean": 95.828
+          }
+        }
+      },
+      "healthFailures": 0,
+      "healthMs": {
+        "min": 1.975,
+        "max": 9.529,
+        "p50": 5.202,
+        "p95": 6.262,
+        "mean": 4.956
+      }
+    },
+    "burst1000-1": {
+      "config": {
+        "connections": 1000,
+        "rampMs": 1000,
+        "durationMs": 60000,
+        "roundsPerClient": 2,
+        "leaderboardEvery": 3,
+        "requestTimeoutMs": 15000,
+        "gameMode": "mixed",
+        "runId": "burst-repeat"
+      },
+      "durationMs": 17696,
+      "rounds": 2000,
+      "dailyRounds": 1000,
+      "storyRounds": 1000,
+      "bootstrapped": 1000,
+      "errors": 0,
+      "errorsByCode": {},
+      "errorExamples": [],
+      "unexpectedCloses": 0,
+      "peakActive": 1000,
+      "exitCode": 0,
+      "minimumRoundsPerClient": 2,
+      "latencyMs": {
+        "connect": {
+          "count": 1000,
+          "p50": 168.946,
+          "p95": 350.662,
+          "p99": 369.964,
+          "max": 390.112
+        },
+        "bootstrap": {
+          "count": 1000,
+          "p50": 370.574,
+          "p95": 462.379,
+          "p99": 471.211,
+          "max": 482.968
+        },
+        "roundStart": {
+          "count": 2000,
+          "p50": 31.29,
+          "p95": 391.604,
+          "p99": 453.479,
+          "max": 513.926
+        },
+        "roundResult": {
+          "count": 2000,
+          "p50": 10.902,
+          "p95": 30.694,
+          "p99": 35.085,
+          "max": 35.447
+        },
+        "dailyResult": {
+          "count": 1000,
+          "p50": 10.916,
+          "p95": 25.934,
+          "p99": 29.905,
+          "max": 33.077
+        },
+        "storyResult": {
+          "count": 1000,
+          "p50": 10.886,
+          "p95": 33.579,
+          "p99": 35.366,
+          "max": 35.447
+        },
+        "leaderboard": {
+          "count": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "clientStopTimerLate": {
+          "count": 2000,
+          "p50": 0.336,
+          "p95": 1.214,
+          "p99": 1.65,
+          "max": 2.149
+        }
+      },
+      "resultByMinute": [
+        {
+          "minute": 0,
+          "count": 2000,
+          "p50": 10.902,
+          "p95": 30.694,
+          "p99": 35.085,
+          "max": 35.447
+        }
+      ],
+      "client": {
+        "cpuPercentOfOneCore": 5.329241135018224,
+        "rssBytes": 206225408,
+        "eventLoopDelayMs": {
+          "p99": 11.419647,
+          "max": 17.547263
+        }
+      },
+      "resourceSamples": 3,
+      "resources": {
+        "app": {
+          "cpuPercentOfOneCore": {
+            "min": 4.207,
+            "max": 18.208,
+            "p50": 8.088,
+            "p95": 18.208,
+            "mean": 10.168
+          },
+          "workingSetMiB": {
+            "min": 222.066,
+            "max": 222.301,
+            "p50": 222.254,
+            "p95": 222.301,
+            "mean": 222.207
+          },
+          "memoryTotalMiB": {
+            "min": 222.066,
+            "max": 222.301,
+            "p50": 222.254,
+            "p95": 222.301,
+            "mean": 222.207
+          }
+        },
+        "redis": {
+          "cpuPercentOfOneCore": {
+            "min": 1.455,
+            "max": 2.45,
+            "p50": 2.389,
+            "p95": 2.45,
+            "mean": 2.098
+          },
+          "workingSetMiB": {
+            "min": 9.57,
+            "max": 10.539,
+            "p50": 10.148,
+            "p95": 10.539,
+            "mean": 10.086
+          },
+          "memoryTotalMiB": {
+            "min": 9.578,
+            "max": 10.66,
+            "p50": 10.383,
+            "p95": 10.66,
+            "mean": 10.207
+          }
+        },
+        "postgres": {
+          "cpuPercentOfOneCore": {
+            "min": 0.007,
+            "max": 0.24,
+            "p50": 0.012,
+            "p95": 0.24,
+            "mean": 0.086
+          },
+          "workingSetMiB": {
+            "min": 32.363,
+            "max": 32.363,
+            "p50": 32.363,
+            "p95": 32.363,
+            "mean": 32.363
+          },
+          "memoryTotalMiB": {
+            "min": 95.828,
+            "max": 95.828,
+            "p50": 95.828,
+            "p95": 95.828,
+            "mean": 95.828
+          }
+        }
+      },
+      "healthFailures": 0,
+      "healthMs": {
+        "min": 4.307,
+        "max": 7.799,
+        "p50": 5.152,
+        "p95": 7.799,
+        "mean": 5.753
+      }
+    },
+    "burst1000-2": {
+      "config": {
+        "connections": 1000,
+        "rampMs": 1000,
+        "durationMs": 60000,
+        "roundsPerClient": 2,
+        "leaderboardEvery": 3,
+        "requestTimeoutMs": 15000,
+        "gameMode": "mixed",
+        "runId": "burst-repeat"
+      },
+      "durationMs": 17579,
+      "rounds": 2000,
+      "dailyRounds": 1000,
+      "storyRounds": 1000,
+      "bootstrapped": 1000,
+      "errors": 0,
+      "errorsByCode": {},
+      "errorExamples": [],
+      "unexpectedCloses": 0,
+      "peakActive": 1000,
+      "exitCode": 0,
+      "minimumRoundsPerClient": 2,
+      "latencyMs": {
+        "connect": {
+          "count": 1000,
+          "p50": 121.819,
+          "p95": 307.366,
+          "p99": 339.708,
+          "max": 348.682
+        },
+        "bootstrap": {
+          "count": 1000,
+          "p50": 280.35,
+          "p95": 403.691,
+          "p99": 450.635,
+          "max": 467.485
+        },
+        "roundStart": {
+          "count": 2000,
+          "p50": 49.662,
+          "p95": 371.962,
+          "p99": 392.867,
+          "max": 451.772
+        },
+        "roundResult": {
+          "count": 2000,
+          "p50": 9.393,
+          "p95": 27.367,
+          "p99": 63.579,
+          "max": 98.172
+        },
+        "dailyResult": {
+          "count": 1000,
+          "p50": 9.952,
+          "p95": 27.235,
+          "p99": 71.594,
+          "max": 72.806
+        },
+        "storyResult": {
+          "count": 1000,
+          "p50": 8.876,
+          "p95": 27.822,
+          "p99": 63.247,
+          "max": 98.172
+        },
+        "leaderboard": {
+          "count": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "clientStopTimerLate": {
+          "count": 2000,
+          "p50": 0.229,
+          "p95": 1.262,
+          "p99": 1.82,
+          "max": 2.13
+        }
+      },
+      "resultByMinute": [
+        {
+          "minute": 0,
+          "count": 2000,
+          "p50": 9.393,
+          "p95": 27.367,
+          "p99": 63.579,
+          "max": 98.172
+        }
+      ],
+      "client": {
+        "cpuPercentOfOneCore": 5.312499502242582,
+        "rssBytes": 203800576,
+        "eventLoopDelayMs": {
+          "p99": 11.386879,
+          "max": 17.924095
+        }
+      },
+      "resourceSamples": 4,
+      "resources": {
+        "app": {
+          "cpuPercentOfOneCore": {
+            "min": 7.002,
+            "max": 18.431,
+            "p50": 9.13,
+            "p95": 18.431,
+            "mean": 10.74
+          },
+          "workingSetMiB": {
+            "min": 173.367,
+            "max": 265.434,
+            "p50": 255.09,
+            "p95": 265.434,
+            "mean": 217.084
+          },
+          "memoryTotalMiB": {
+            "min": 173.367,
+            "max": 265.434,
+            "p50": 255.09,
+            "p95": 265.434,
+            "mean": 217.084
+          }
+        },
+        "redis": {
+          "cpuPercentOfOneCore": {
+            "min": 1.156,
+            "max": 3.384,
+            "p50": 2.532,
+            "p95": 3.384,
+            "mean": 2.393
+          },
+          "workingSetMiB": {
+            "min": 10.445,
+            "max": 10.875,
+            "p50": 10.602,
+            "p95": 10.875,
+            "mean": 10.604
+          },
+          "memoryTotalMiB": {
+            "min": 10.508,
+            "max": 10.988,
+            "p50": 10.613,
+            "p95": 10.988,
+            "mean": 10.665
+          }
+        },
+        "postgres": {
+          "cpuPercentOfOneCore": {
+            "min": 0.008,
+            "max": 0.227,
+            "p50": 0.013,
+            "p95": 0.227,
+            "mean": 0.064
+          },
+          "workingSetMiB": {
+            "min": 32.363,
+            "max": 32.363,
+            "p50": 32.363,
+            "p95": 32.363,
+            "mean": 32.363
+          },
+          "memoryTotalMiB": {
+            "min": 95.828,
+            "max": 95.828,
+            "p50": 95.828,
+            "p95": 95.828,
+            "mean": 95.828
+          }
+        }
+      },
+      "healthFailures": 0,
+      "healthMs": {
+        "min": 2.919,
+        "max": 176.39,
+        "p50": 8.275,
+        "p95": 176.39,
+        "mean": 48.777
+      }
+    },
+    "burst1000-3": {
+      "config": {
+        "connections": 1000,
+        "rampMs": 1000,
+        "durationMs": 60000,
+        "roundsPerClient": 2,
+        "leaderboardEvery": 3,
+        "requestTimeoutMs": 15000,
+        "gameMode": "mixed",
+        "runId": "burst-repeat"
+      },
+      "durationMs": 17546,
+      "rounds": 2000,
+      "dailyRounds": 1000,
+      "storyRounds": 1000,
+      "bootstrapped": 1000,
+      "errors": 0,
+      "errorsByCode": {},
+      "errorExamples": [],
+      "unexpectedCloses": 0,
+      "peakActive": 1000,
+      "exitCode": 0,
+      "minimumRoundsPerClient": 2,
+      "latencyMs": {
+        "connect": {
+          "count": 1000,
+          "p50": 97.08,
+          "p95": 181.73,
+          "p99": 214.745,
+          "max": 257.429
+        },
+        "bootstrap": {
+          "count": 1000,
+          "p50": 377.739,
+          "p95": 562.13,
+          "p99": 577.619,
+          "max": 615.729
+        },
+        "roundStart": {
+          "count": 2000,
+          "p50": 27.01,
+          "p95": 443.309,
+          "p99": 518.731,
+          "max": 567.3
+        },
+        "roundResult": {
+          "count": 2000,
+          "p50": 12.33,
+          "p95": 33.776,
+          "p99": 36.853,
+          "max": 38.724
+        },
+        "dailyResult": {
+          "count": 1000,
+          "p50": 9.615,
+          "p95": 33.747,
+          "p99": 37.146,
+          "max": 38.724
+        },
+        "storyResult": {
+          "count": 1000,
+          "p50": 15.196,
+          "p95": 34.944,
+          "p99": 35.755,
+          "max": 38.698
+        },
+        "leaderboard": {
+          "count": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "clientStopTimerLate": {
+          "count": 2000,
+          "p50": 0.263,
+          "p95": 1.134,
+          "p99": 2.475,
+          "max": 3.482
+        }
+      },
+      "resultByMinute": [
+        {
+          "minute": 0,
+          "count": 2000,
+          "p50": 12.33,
+          "p95": 33.776,
+          "p99": 36.853,
+          "max": 38.724
+        }
+      ],
+      "client": {
+        "cpuPercentOfOneCore": 5.480746210186608,
+        "rssBytes": 207732736,
+        "eventLoopDelayMs": {
+          "p99": 11.296767,
+          "max": 17.596415
+        }
+      },
+      "resourceSamples": 3,
+      "resources": {
+        "app": {
+          "cpuPercentOfOneCore": {
+            "min": 4.036,
+            "max": 18.6,
+            "p50": 7.241,
+            "p95": 18.6,
+            "mean": 9.959
+          },
+          "workingSetMiB": {
+            "min": 236.352,
+            "max": 236.609,
+            "p50": 236.398,
+            "p95": 236.609,
+            "mean": 236.453
+          },
+          "memoryTotalMiB": {
+            "min": 236.352,
+            "max": 236.609,
+            "p50": 236.398,
+            "p95": 236.609,
+            "mean": 236.453
+          }
+        },
+        "redis": {
+          "cpuPercentOfOneCore": {
+            "min": 1.421,
+            "max": 2.288,
+            "p50": 1.965,
+            "p95": 2.288,
+            "mean": 1.891
+          },
+          "workingSetMiB": {
+            "min": 10.551,
+            "max": 10.668,
+            "p50": 10.59,
+            "p95": 10.668,
+            "mean": 10.603
+          },
+          "memoryTotalMiB": {
+            "min": 10.562,
+            "max": 10.797,
+            "p50": 10.676,
+            "p95": 10.797,
+            "mean": 10.678
+          }
+        },
+        "postgres": {
+          "cpuPercentOfOneCore": {
+            "min": 0.009,
+            "max": 0.062,
+            "p50": 0.014,
+            "p95": 0.062,
+            "mean": 0.028
+          },
+          "workingSetMiB": {
+            "min": 32.363,
+            "max": 32.363,
+            "p50": 32.363,
+            "p95": 32.363,
+            "mean": 32.363
+          },
+          "memoryTotalMiB": {
+            "min": 95.828,
+            "max": 95.828,
+            "p50": 95.828,
+            "p95": 95.828,
+            "mean": 95.828
+          }
+        }
+      },
+      "healthFailures": 0,
+      "healthMs": {
+        "min": 5.749,
+        "max": 7.718,
+        "p50": 6.922,
+        "p95": 7.718,
+        "mean": 6.796
+      }
+    },
+    "cpu-contention500": {
+      "config": {
+        "connections": 500,
+        "rampMs": 5000,
+        "durationMs": 120000,
+        "roundsPerClient": 0,
+        "leaderboardEvery": 3,
+        "requestTimeoutMs": 15000,
+        "gameMode": "mixed",
+        "runId": "cpu-contention500"
+      },
+      "durationMs": 133488,
+      "rounds": 9062,
+      "dailyRounds": 4244,
+      "storyRounds": 4818,
+      "bootstrapped": 500,
+      "errors": 0,
+      "errorsByCode": {},
+      "errorExamples": [],
+      "unexpectedCloses": 0,
+      "peakActive": 500,
+      "exitCode": 0,
+      "minimumRoundsPerClient": 16,
+      "latencyMs": {
+        "connect": {
+          "count": 500,
+          "p50": 2.899,
+          "p95": 5.342,
+          "p99": 9.676,
+          "max": 25.223
+        },
+        "bootstrap": {
+          "count": 500,
+          "p50": 2.127,
+          "p95": 4.907,
+          "p99": 8.924,
+          "max": 25.413
+        },
+        "roundStart": {
+          "count": 9062,
+          "p50": 1.278,
+          "p95": 2.93,
+          "p99": 4.301,
+          "max": 11.615
+        },
+        "roundResult": {
+          "count": 9062,
+          "p50": 1.625,
+          "p95": 3.553,
+          "p99": 4.893,
+          "max": 14.779
+        },
+        "dailyResult": {
+          "count": 4244,
+          "p50": 1.406,
+          "p95": 2.953,
+          "p99": 4.21,
+          "max": 11.806
+        },
+        "storyResult": {
+          "count": 4818,
+          "p50": 1.829,
+          "p95": 3.98,
+          "p99": 5.322,
+          "max": 14.779
+        },
+        "leaderboard": {
+          "count": 2750,
+          "p50": 1.619,
+          "p95": 3.767,
+          "p99": 4.935,
+          "max": 14.844
+        },
+        "clientStopTimerLate": {
+          "count": 9062,
+          "p50": 0.416,
+          "p95": 1.378,
+          "p99": 1.701,
+          "max": 1.98
+        }
+      },
+      "resultByMinute": [
+        {
+          "minute": 0,
+          "count": 3821,
+          "p50": 1.608,
+          "p95": 3.516,
+          "p99": 4.982,
+          "max": 14.779
+        },
+        {
+          "minute": 1,
+          "count": 4322,
+          "p50": 1.649,
+          "p95": 3.589,
+          "p99": 4.842,
+          "max": 11.806
+        },
+        {
+          "minute": 2,
+          "count": 919,
+          "p50": 1.541,
+          "p95": 3.514,
+          "p99": 5.049,
+          "max": 9.98
+        }
+      ],
+      "client": {
+        "cpuPercentOfOneCore": 1.3076340867567162,
+        "rssBytes": 137412608,
+        "eventLoopDelayMs": {
+          "p99": 11.583487,
+          "max": 15.687679
+        }
+      },
+      "resourceSamples": 27,
+      "resources": {
+        "app": {
+          "cpuPercentOfOneCore": {
+            "min": 4.064,
+            "max": 17.384,
+            "p50": 7.383,
+            "p95": 10.78,
+            "mean": 7.727
+          },
+          "workingSetMiB": {
+            "min": 117.156,
+            "max": 235.309,
+            "p50": 128.805,
+            "p95": 137.922,
+            "mean": 132.485
+          },
+          "memoryTotalMiB": {
+            "min": 117.156,
+            "max": 235.309,
+            "p50": 128.805,
+            "p95": 137.922,
+            "mean": 132.485
+          }
+        },
+        "redis": {
+          "cpuPercentOfOneCore": {
+            "min": 0.862,
+            "max": 2.518,
+            "p50": 1.186,
+            "p95": 1.659,
+            "mean": 1.23
+          },
+          "workingSetMiB": {
+            "min": 10.621,
+            "max": 11.0,
+            "p50": 10.832,
+            "p95": 10.949,
+            "mean": 10.821
+          },
+          "memoryTotalMiB": {
+            "min": 10.676,
+            "max": 11.102,
+            "p50": 10.875,
+            "p95": 11.102,
+            "mean": 10.884
+          }
+        },
+        "postgres": {
+          "cpuPercentOfOneCore": {
+            "min": 0.004,
+            "max": 0.046,
+            "p50": 0.005,
+            "p95": 0.039,
+            "mean": 0.015
+          },
+          "workingSetMiB": {
+            "min": 30.707,
+            "max": 32.363,
+            "p50": 32.363,
+            "p95": 32.363,
+            "mean": 32.301
+          },
+          "memoryTotalMiB": {
+            "min": 94.172,
+            "max": 95.828,
+            "p50": 95.828,
+            "p95": 95.828,
+            "mean": 95.766
+          }
+        }
+      },
+      "healthFailures": 0,
+      "healthMs": {
+        "min": 2.256,
+        "max": 8.996,
+        "p50": 3.737,
+        "p95": 4.892,
+        "mean": 3.793
+      }
+    },
+    "recovery100": {
+      "config": {
+        "connections": 100,
+        "rampMs": 2000,
+        "durationMs": 60000,
+        "roundsPerClient": 2,
+        "leaderboardEvery": 3,
+        "requestTimeoutMs": 15000,
+        "gameMode": "mixed",
+        "runId": "recovery100"
+      },
+      "durationMs": 17992,
+      "rounds": 200,
+      "dailyRounds": 100,
+      "storyRounds": 100,
+      "bootstrapped": 100,
+      "errors": 0,
+      "errorsByCode": {},
+      "errorExamples": [],
+      "unexpectedCloses": 0,
+      "peakActive": 100,
+      "exitCode": 0,
+      "minimumRoundsPerClient": 2,
+      "latencyMs": {
+        "connect": {
+          "count": 100,
+          "p50": 2.859,
+          "p95": 3.456,
+          "p99": 22.243,
+          "max": 22.243
+        },
+        "bootstrap": {
+          "count": 100,
+          "p50": 2.528,
+          "p95": 3.538,
+          "p99": 13.206,
+          "max": 13.206
+        },
+        "roundStart": {
+          "count": 200,
+          "p50": 1.678,
+          "p95": 4.272,
+          "p99": 4.876,
+          "max": 8.589
+        },
+        "roundResult": {
+          "count": 200,
+          "p50": 6.028,
+          "p95": 8.272,
+          "p99": 12.743,
+          "max": 15.483
+        },
+        "dailyResult": {
+          "count": 100,
+          "p50": 5.289,
+          "p95": 7.753,
+          "p99": 8.629,
+          "max": 8.629
+        },
+        "storyResult": {
+          "count": 100,
+          "p50": 6.982,
+          "p95": 8.698,
+          "p99": 15.483,
+          "max": 15.483
+        },
+        "leaderboard": {
+          "count": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "clientStopTimerLate": {
+          "count": 200,
+          "p50": 0.743,
+          "p95": 1.648,
+          "p99": 1.987,
+          "max": 2.073
+        }
+      },
+      "resultByMinute": [
+        {
+          "minute": 0,
+          "count": 200,
+          "p50": 6.028,
+          "p95": 8.272,
+          "p99": 12.743,
+          "max": 15.483
+        }
+      ],
+      "client": {
+        "cpuPercentOfOneCore": 3.4798105377660304,
+        "rssBytes": 99729408,
+        "eventLoopDelayMs": {
+          "p99": 11.640831,
+          "max": 15.859711
+        }
+      },
+      "resourceSamples": 4,
+      "resources": {
+        "app": {
+          "cpuPercentOfOneCore": {
+            "min": 3.458,
+            "max": 11.17,
+            "p50": 9.692,
+            "p95": 11.17,
+            "mean": 8.176
+          },
+          "workingSetMiB": {
+            "min": 132.723,
+            "max": 132.895,
+            "p50": 132.855,
+            "p95": 132.895,
+            "mean": 132.831
+          },
+          "memoryTotalMiB": {
+            "min": 132.723,
+            "max": 132.895,
+            "p50": 132.855,
+            "p95": 132.895,
+            "mean": 132.831
+          }
+        },
+        "redis": {
+          "cpuPercentOfOneCore": {
+            "min": 1.356,
+            "max": 3.092,
+            "p50": 2.67,
+            "p95": 3.092,
+            "mean": 2.247
+          },
+          "workingSetMiB": {
+            "min": 10.84,
+            "max": 10.863,
+            "p50": 10.863,
+            "p95": 10.863,
+            "mean": 10.854
+          },
+          "memoryTotalMiB": {
+            "min": 10.852,
+            "max": 10.906,
+            "p50": 10.875,
+            "p95": 10.906,
+            "mean": 10.877
+          }
+        },
+        "postgres": {
+          "cpuPercentOfOneCore": {
+            "min": 0.011,
+            "max": 0.309,
+            "p50": 0.208,
+            "p95": 0.309,
+            "mean": 0.136
+          },
+          "workingSetMiB": {
+            "min": 32.363,
+            "max": 32.363,
+            "p50": 32.363,
+            "p95": 32.363,
+            "mean": 32.363
+          },
+          "memoryTotalMiB": {
+            "min": 95.828,
+            "max": 95.828,
+            "p50": 95.828,
+            "p95": 95.828,
+            "mean": 95.828
+          }
+        }
+      },
+      "healthFailures": 0,
+      "healthMs": {
+        "min": 4.207,
+        "max": 7.151,
+        "p50": 4.663,
+        "p95": 7.151,
+        "mean": 5.107
+      }
+    }
+  },
+  "initial": {
+    "app": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "40558592",
+      "restartCount": 0
+    },
+    "redis": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "7553024",
+      "restartCount": 0
+    },
+    "postgres": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "88862720",
+      "restartCount": 0
+    }
+  },
+  "after-soak": {
+    "app": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "124895232",
+      "restartCount": 0
+    },
+    "redis": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "9863168",
+      "restartCount": 0
+    },
+    "postgres": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "102625280",
+      "restartCount": 0
+    }
+  },
+  "after-load": {
+    "app": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "291102720",
+      "restartCount": 0
+    },
+    "redis": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "16048128",
+      "restartCount": 0
+    },
+    "postgres": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "102637568",
+      "restartCount": 0
+    }
+  },
+  "after-idle": {
+    "app": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "291102720",
+      "restartCount": 0
+    },
+    "redis": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "16048128",
+      "restartCount": 0
+    },
+    "postgres": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "102637568",
+      "restartCount": 0
+    }
+  },
+  "final": {
+    "app": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "291102720",
+      "restartCount": 0
+    },
+    "redis": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "16048128",
+      "restartCount": 0
+    },
+    "postgres": {
+      "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "memoryPeakBytes": "102637568",
+      "restartCount": 0
+    }
+  },
+  "storageAudit": {
+    "minimum": 80,
+    "rounds": 43614,
+    "maximum": 94,
+    "stagePlayers": 250,
+    "dailyPlayers": 250,
+    "profiles": 500,
+    "expectedRounds": 43614,
+    "passed": true
+  },
+  "sourceVerification": {
+    "snapshottedFiles": 157,
+    "changedSinceImageBuild": []
+  },
+  "imageArchive": {
+    "path": "/private/tmp/timing-readiness-20261026-n0p43i4d/timing-readiness-linux-arm64.tar",
+    "sha256": "a7eb3ca9c69c4f5346f3aa560f8751ca7bfb91c0c21265b3b6dd0af4c74f267a"
+  },
+  "validation": {
+    "unitAndIntegrationTestsPassed": 315,
+    "dockerBuild": "linux/arm64 Release",
+    "nodeSyntaxCheck": true,
+    "diffWhitespaceCheck": true,
+    "deployed": false,
+    "productionDataAccessed": false
+  },
+  "aggregate": {
+    "completedRounds": 77350,
+    "sessions": 5120,
+    "errors": 0,
+    "unexpectedCloses": 0,
+    "healthChecks": 202,
+    "healthFailures": 0,
+    "appMemoryPeakMiB": 277.6171875
+  },
+  "limitations": [
+    "Mac-hosted ARM64 Linux VM; not the actual OCI CPU or neighboring services.",
+    "Development authentication, no Toss/Apple external auth or mobile/TLS/reverse-proxy network.",
+    "Synthetic profiles and 100 test tickets per user; per-IP cap raised to 2000 only on test instance.",
+    "Ten-minute 500-client soak and two-minute 1000-client run do not establish multi-hour reliability or maximum production capacity.",
+    "No Linux before/after baseline; this is candidate readiness evidence, not proof of a latency improvement.",
+    "CPU contender ran a busy loop with cpu_shares=512; its own CPU usage was not separately sampled."
+  ],
+  "cleanup": {
+    "testContainersRemoved": true,
+    "testDataVolumesRemoved": true,
+    "testNetworkRemoved": true,
+    "testVmRemoved": true,
+    "existingVmProfilesUnchanged": true,
+    "testedImageExported": true
+  }
+}

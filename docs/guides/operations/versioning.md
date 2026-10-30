@@ -6,7 +6,37 @@
 The same command also runs in Vercel's client-only upload context, where it
 validates the deployable client version without requiring parent directories.
 
-## Current release
+## Prepared 1.2.5 all-time full-list patch (2026-09-17)
+
+- Client remains released at `1.2.3`; `1.2.4` / `20260917-24` was uploaded for
+  manual testing but not released. It is superseded by `1.2.5`.
+- Artifact: `src/client/leemae-timing-v1.2.5-alltime-full-list.ait`, SDK `3.4.0`.
+- Production server: `20260917T012725Z-c95c1162895e-clean`; no additional server
+  update is needed for 1.2.5.
+- The all-time tab fetches every page before displaying the complete list.
+  Browser verification confirms all 132 fixture rankers appear before scrolling
+  and after reconnect/refresh. Client tests: 311 passed.
+- Details: [All-time full-list patch](alltime-ranking-1.2.5.md).
+
+## Current production and endpoint recovery (2026-09-17)
+
+- Released version: `1.2.3`, console bundle `20260917-23`
+- Apps in Toss Web Framework/CLI: `3.4.0`
+- Released at: 2026-09-17 10:10 KST; user-confirmed and verified in the console
+- Deployment ID: `01a0ace3-c7db-7d60-8ae9-e76621564bd0`
+- Released artifact SHA-256: `ad44660e3ef0d6cf07158ea62fafaaf8cfc05034c5c9e0d882d5fbbb11dac93a`
+- Recovery baseline: released `1.2.2` / `20260910-22`, retaining SDK `3.4.0`
+- Scope: change the server endpoint after EC2 public IP reassignment;
+  game rules, rewards, stored data, and server binaries remain unchanged
+- New production endpoint: `wss://prod.3.39.21.210.sslip.io/ws`
+- Both production and QA readiness returned `200` after release; production
+  WebSocket checks from both Toss origins returned `101`. No failed units.
+- Older releases embed `13.124.169.109`; do not roll back to them without
+  rebuilding for the current endpoint.
+- Details: [SDK 3 migration](sdk3-migration-1.2.2.md)
+- Recovery evidence: [EC2 endpoint recovery](ec2-endpoint-recovery-2026-09-17.md)
+
+## Historical 1.2.1 release
 
 - Released version: `1.2.1`
 - Source QA: `1.2.1-qa.1`
@@ -69,7 +99,7 @@ fallback marker. The compatible story-interstitial server is active with the
 dedicated live group; released `1.2.0` clients ignore the optional policy,
 while released `1.2.1` clients use it.
 
-## Current production
+## Historical production verification (2026-07-31)
 
 - Service version: `1.2.1`
 - Channel: Apps in Toss live

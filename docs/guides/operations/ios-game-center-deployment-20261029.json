@@ -1,0 +1,39 @@
+{
+  "utc": "2026-10-29T01:35:24.490576+00:00",
+  "release": "ios-gamecenter-20261029-2",
+  "image": "sha256:c10c08aa9f817758fc54d09fdaece34bfad5449fbcbf4da85518e15c1430871e",
+  "health": {
+    "status": "ready",
+    "checkedAtUnixMs": 1793237724520,
+    "dependency": "redis",
+    "releaseId": "ios-gamecenter-20261029-2",
+    "shareRewardEnabled": true,
+    "adRewardEnabled": true,
+    "storyInterstitialAdEnabled": true,
+    "dailyBaseTickets": 3,
+    "maximumAdBonusTickets": 2,
+    "maximumConnectionsPerUser": 3
+  },
+  "containerHealthy": true,
+  "restarts": 0,
+  "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+  "memoryPeakBytes": 48640000,
+  "applicationLogLevels": {
+    "Warning": 1
+  },
+  "peersUnchanged": true,
+  "composeUnchanged": true,
+  "nginxRestored": true,
+  "dataProtectionKeysUnchanged": true,
+  "appleKeyUnchanged": true,
+  "dataComparison": {
+    "beforeKeys": 126,
+    "afterKeys": 126,
+    "existingValuesChanged": 0,
+    "missingKeys": 0,
+    "missingKeysExpiredNaturally": 0,
+    "addedKeys": 0
+  },
+  "activeConnections": 0,
+  "activeRounds": 0
+}

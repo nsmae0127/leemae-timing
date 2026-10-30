@@ -1,10 +1,30 @@
-# AWS Timing deployment
+# AWS Timing deployment — historical reference
 
-The current pre-release environment runs on `13.124.169.109` with Caddy, Redis,
-and two intentionally separated service slots.
+**Retired for application deployment on 2026-09-17.** Production now runs on
+OCI as the `timing-prod` Docker Compose project. The permanent QA environment
+has been removed; use Apps in Toss testing. Follow the
+[OCI application update procedure](../../../src/server/deploy/oci/application-update.md)
+for current server releases and image rollback.
 
-- QA: `13.124.169.109.sslip.io` -> `127.0.0.1:5092`
-- Production: `prod.13.124.169.109.sslip.io` -> explicit `503` until mTLS activation
+The remaining AWS EC2 serves only as a compatibility proxy for old client URLs.
+Do not execute the QA, activation, update or rollback commands below on that host.
+The legacy `deploy-aws-prod.sh`, `deploy-aws-prod-update.sh`, `deploy-aws-qa.sh`,
+`deploy-aws-daily-report.sh` and `install-aws-prod-mtls.sh` scripts now exit before
+any build, SSH or mutation; there is no environment-variable bypass. Read-only
+metrics/backup analysis tools remain available. AWS disaster recovery would require a
+new reviewed plan using the current OCI data, not restarting the obsolete stack.
+The following host paths, QA slots and `linux-x64` instructions describe the
+pre-migration setup and are preserved as history.
+
+Before migration, the production environment ran on `3.39.21.210` with Caddy, Redis,
+and two intentionally separated service slots. After the 2026-09-17 EC2
+stop/start, its automatically assigned public IP changed from `13.124.169.109`.
+The active routing and recovery templates now use the new IP. The deployed
+client must also be updated because an IP-based sslip.io name cannot be
+redirected to a different IP through this repository's DNS configuration.
+
+- QA: `3.39.21.210.sslip.io` -> `127.0.0.1:5092`
+- Production: `prod.3.39.21.210.sslip.io` -> `127.0.0.1:5091` (active, mTLS configured)
 - Versioned releases: `/opt/timing/releases/<release-id>`
 - Active QA link: `/opt/timing/current-qa`
 - Previous QA link: `/opt/timing/previous-qa`

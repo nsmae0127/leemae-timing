@@ -4,7 +4,7 @@ The Apps in Toss WebView client is a React 19, Vite, TypeScript, Tailwind CSS, a
 
 ## Run locally
 
-Use Node.js 22 or newer. Start Redis and the .NET server first, then run:
+Use Node.js 24 or newer (required by the SDK 3 CLI and AIT Devtools). Start Redis and the .NET server first, then run:
 
 ```bash
 cd src/client
@@ -48,7 +48,22 @@ Sound feedback is generated with the browser Web Audio API and controlled by the
 
 ## Apps in Toss
 
-The official `@apps-in-toss/web-framework` package provides Toss Login, native sharing, and the AIT build CLI. `src/client/granite.config.ts` is the mini-app entry configuration for Apps in Toss. Keep `appName`, `brand.displayName`, and `brand.icon` aligned with the values registered in the Apps in Toss console before sandbox or production deployment.
+The official `@apps-in-toss/web-framework` package provides Toss Login, native sharing, and the AIT build CLI. SDK 3 uses `src/client/apps-in-toss.config.ts`, `webView`, and `webBundleDir`; app display name/icon and game category remain console-managed. Existing navigation and WebView options are retained.
+
+`npm run dev` enables the official AIT Devtools SDK 3 mock and panel. They are
+included only for Vite's `serve` command, never in a build. This is a simulated
+native SDK, not evidence of a real Toss login, ad impression, share, or points
+payment. In Devtools 3.2.0, the legacy `showFullScreenAd` mock emits `clicked`
+and `dismissed` but no `userEarnedReward`; real rewarded-ad completion requires
+the production-profile bundle's console QR test. The existing automated
+reward-controller tests cover successful/duplicate/invalid reward events.
+
+`npm run build:web` produces only `dist/`. `npm run build` builds the web app
+and then packs it with `ait build`. For an uploadable artifact always use the
+production/QA wrappers below: an ordinary `build` does not select a production
+profile. `timing-build.json` inside the artifact records non-secret build
+version/profile information. The artifact checker blocks profile, SDK,
+version, endpoint, fallback, and Devtools mismatches before CLI upload.
 
 Set `VITE_AUTH_MODE=toss` for production Apps in Toss builds. In this mode the client calls `appLogin()` inside the WebView and sends its one-time `authorizationCode` and `referrer` in a JSON token with `scheme: "appsInTossLogin"`. The server must run with `Authentication__Mode=AppsInTossLogin`, exchange the code through the Apps in Toss partner API over mTLS, and accept only the `userKey` returned by `login-me`.
 
@@ -57,7 +72,7 @@ configuration, then build the production artifact:
 
 ```bash
 cd src/client
-VITE_SERVER_WS_URL=wss://prod.13.124.169.109.sslip.io/ws \
+VITE_SERVER_WS_URL=wss://prod.3.39.21.210.sslip.io/ws \
 VITE_SHARE_URL=https://leemae-timing.apps.tossmini.com \
 VITE_CONTACTS_VIRAL_MODULE_ID=5cf78f1c-d0ab-45c3-a9b4-60b1069defdd \
 VITE_ENABLE_CLIENT_FALLBACK=false \
@@ -75,7 +90,7 @@ npm run build:ait:qa
 ```
 
 This produces `leemae-timing.qa.ait`, points only to
-`wss://13.124.169.109.sslip.io/ws`, and uses a generated `dev:*` identity while
+`wss://3.39.21.210.sslip.io/ws`, and uses a generated `dev:*` identity while
 running inside the Toss QA WebView. It disables client fallback while retaining
 the development-only share-ticket flow for QA. It does **not** validate Toss
 Login or a production-verifiable share reward and must never be promoted or
@@ -122,19 +137,26 @@ one fixed ticket per recipient, at most five tickets per Korean day, and an
 atomic idempotent grant. Do not use this trust model for cash or transferable
 value.
 
-For local sandbox checks, keep the Vite server on the same host and port configured in `granite.config.ts`:
+For local simulated SDK checks, use Vite and the AIT Devtools panel:
 
 ```bash
 cd src/client
 npm run dev
 ```
 
-To test the Apps in Toss Login flow in sandbox, install the console-issued mTLS certificate/key, run the server with `Authentication__Mode=AppsInTossLogin`, and start:
+To exercise gameplay locally against a development-auth server, the existing
+`dev:sandbox` script remains a Vite alias (Granite dev is no longer used):
 
 ```bash
 cd src/client
-AIT_WEB_HOST=<your-lan-ip> npm run dev:sandbox:toss
+AIT_WEB_HOST=<your-lan-ip> npm run dev:sandbox
 ```
+
+The `dev:sandbox:toss` alias exercises the mocked login call locally, but the
+mock authorization code is not accepted by the real Toss partner API. Test
+real login using an uploaded production-profile artifact's console QR, with
+the existing mTLS-enabled production server. Never enable development
+authentication or Devtools in a release to make a mock login succeed.
 
 For a production Apps in Toss artifact build after mTLS activation, use the
 same `npm run build:ait` wrapper. It fixes the production profile and Toss
@@ -226,11 +248,15 @@ client no longer advertises the benefit.
 cd src/client
 npm run typecheck
 npm test
-npm run build
+npm run build:web
 ```
 
 `tests/client/protocolParity.test.ts` prevents WebSocket message names from drifting from the authoritative C# contracts.
 
 ## Dependency note
 
-The client is pinned to the latest verified Apps in Toss Web Framework release (`2.10.6`). Its Granite/React Native build-tool dependency tree still causes `npm audit --omit=dev` to report unresolved upstream advisories, including Fastify middleware packages. Those packages are not shipped as application runtime routes in the Vite bundle. Keep the build runner isolated, never expose Granite development tooling to untrusted networks, and re-audit when Toss publishes a patched SDK.
+The SDK 3 candidate pins Web Framework/CLI `3.4.0` and development-only
+Devtools `3.2.0`. Vitest is patched to `4.1.11`; compatible PostCSS/nanoid lock
+entries are updated. Both full and production-dependency audits reported zero
+known advisories on 2026-09-10. This is not a guarantee against future
+advisories. See `../operations/sdk3-migration-1.2.2.md` for release gates.

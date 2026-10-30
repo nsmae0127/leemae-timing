@@ -1,0 +1,88 @@
+{
+  "scope": "iOS only",
+  "date": "2026-10-26",
+  "server": {
+    "utc": "2026-10-26T08:24:24.936617+00:00",
+    "release": "ios-ranking-20261026-1",
+    "image": "sha256:c57adede0a1121da01f050311c0cb8aa431aea830e5de90a064a2edd52ffbb99",
+    "health": {
+      "status": "ready",
+      "checkedAtUnixMs": 1793003064976,
+      "dependency": "redis",
+      "releaseId": "ios-ranking-20261026-1",
+      "shareRewardEnabled": true,
+      "adRewardEnabled": true,
+      "storyInterstitialAdEnabled": true,
+      "dailyBaseTickets": 3,
+      "maximumAdBonusTickets": 2,
+      "maximumConnectionsPerUser": 3
+    },
+    "containerHealthy": true,
+    "restarts": 0,
+    "memoryEvents": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "memoryPeakBytes": 60096512,
+    "applicationLogLevels": {
+      "Warning": 1
+    },
+    "peersUnchanged": true,
+    "composeUnchanged": true,
+    "nginxRestored": true,
+    "dataProtectionKeysUnchanged": true,
+    "appleKeyUnchanged": true,
+    "dataComparison": {
+      "beforeKeys": 111,
+      "afterKeys": 111,
+      "existingValuesChanged": 0,
+      "missingKeys": 0,
+      "missingKeysExpiredNaturally": 0,
+      "addedKeys": 0
+    },
+    "activeConnections": 0,
+    "activeRounds": 0
+  },
+  "serverDeployedAt": "2026-10-26T08:17:26.357367+00:00",
+  "imageTarSha256": "2282e5768cbbc3a628189a3006749cee748e349ef66ddd9cff1bb4c98f87f68c",
+  "testedPublishFilesMatch": true,
+  "publicMonitor": {
+    "probes": 1701,
+    "healthFailures": 0,
+    "webSocketProbes": 171,
+    "webSocketFailures": 0,
+    "releaseCounts": {
+      "ios-perf-20261026-1": 834,
+      "ios-ranking-20261026-1": 867
+    },
+    "startedAt": "2026-10-26T08:10:12.752Z",
+    "endedAt": "2026-10-26T08:24:23.829Z"
+  },
+  "cutoverThroughFinalMonitor": {
+    "readyProbes": 868,
+    "readyFailures": 0,
+    "webSocketProbes": 87,
+    "webSocketFailures": 0
+  },
+  "ios": {
+    "version": "1.0.3",
+    "build": "9",
+    "versionId": "3a45c710-b595-451d-a3e8-4be138020cf0",
+    "buildId": "9ad58a6b-78d0-4bf8-8066-ca2143cb08a5",
+    "reviewSubmissionId": "4f899815-782c-433c-8e9f-d0d788048176",
+    "reviewState": "WAITING_FOR_REVIEW",
+    "submittedAt": "2026-10-26T08:20:52.5Z",
+    "releaseType": "AFTER_APPROVAL",
+    "previousVersion": "1.0.2",
+    "previousVersionStillAvailable": true,
+    "ipaSha256": "4c2326ce3aac4b1a08990b6ed0c1a31604d66886781a328b5e6cee128cab9df8",
+    "ipaBytes": 5129258,
+    "signedProductionIpaVerified": true,
+    "newFeaturePresentInIpa": true
+  },
+  "backupRestore": {
+    "archiveSha256Matched": true,
+    "rdbSha256Matched": true,
+    "rdbIntegrityPassed": true,
+    "isolatedRestorePassed": true,
+    "tcpPortDisabled": true,
+    "restoredKeys": 111
+  }
+}

@@ -24,7 +24,7 @@ Every application message uses this envelope:
 ## Session sequence
 
 1. The server sends `hello`, including `protocolVersion` and `serverTimeUnixMs`.
-2. The client must send `authenticate` within the configured authentication window (eight seconds by default).
+2. The client must send `authenticate` within the configured authentication window (eight seconds by default). iOS clients that support rewarded tickets send `iosRewardTickets: true` alongside `token`. Omitted/false retains the released iOS 1.0.0 response shape: sharing/advertising disabled and ad IDs null. Toss clients omit this iOS-only capability. This capability controls feature compatibility, not authorization; every reward is still independently verified.
 3. The server sends `authenticated`, including the authenticated `userId` and a session ID.
 4. The server sends several `latencyProbe` messages; the client immediately echoes each probe ID with `latencyProbeAck`.
 5. The client samples `ping`/`pong` to estimate the server clock offset.
@@ -119,20 +119,89 @@ The server measures elapsed time with its monotonic clock. Envelope timestamps a
 
 The server also permits only one active round per authenticated user across concurrent WebSocket connections and server replicas by acquiring a Redis lease. A round open longer than the configured maximum duration expires with `roundExpired`. If Redis cannot coordinate the lease, start is rejected with `roundCoordinationUnavailable`.
 
-Request the leaderboard with an optional limit. The configured default is 10 and the maximum is 100:
+Request the leaderboard with an optional per-page limit and zero-based offset.
+The configured default limit is 10 and the maximum page size is 100; this is
+not a limit on the number of stored rankers:
 
 ```json
 {
   "type": "getLeaderboard",
   "requestId": "leaderboard-1",
   "sentAtUnixMs": 1710000010123,
-  "payload": { "limit": 10 }
+  "payload": { "limit": 100, "leaderboardId": "alltime", "offset": 0 }
 }
 ```
 
 `leaderboardId` accepts the convenience aliases `daily`, `weekly`, `monthly`, and `alltime`. They resolve to `daily:<yyyyMMdd>`, `weekly_points:<weekStartYyyyMMdd>`, `monthly_points:<yyyyMM>`, and `alltime_points`. Omit `leaderboardId` for the current daily leaderboard.
 
+Responses include `offset` and nullable `nextOffset`. Request `nextOffset` to
+continue, and stop when it is null. Ranks remain absolute (the second 100-row
+page starts at rank 101). The bootstrap leaderboard includes the same metadata
+for its first page. Omitting `offset` preserves the first-page behavior of older
+clients. Negative or overflowing offsets return `invalidLeaderboardOffset`.
+Point ties keep earlier first award, then ordinal user ID order across pages.
+The 1.2.5 client reads all pages for the all-time tab before displaying the
+complete list, including after reconnect/refresh. Scrolling performs no network
+requests. Daily/weekly/monthly displays and daily top-100 settlement are unchanged.
+All-time rankers are users with settled ranking points, not all registered users.
+
+iOS clients advertising `iosRewardTickets: true` can also request `leaderboardId: "stage"`
+when `playerState.stageLeaderboardEnabled` is true. Its `seasonId` is `stage` and
+`seasonEndsAtUnixMs` is 0: it never resets and has no ticket or point rewards.
+The server projects contiguous, server-owned stage progress into a separate Redis
+sorted set and backfills existing profiles before becoming ready. Each entry adds
+`stageNumber` (one-based maximum reached/unlocked stage); `scoreMs` is 0 and
+`tier` is `unranked`. The response adds nullable `currentPlayerStageRank` and
+`currentPlayerStageNumber`. Equal stages share competition ranks (1, 1, 3), with
+stable user ordering inside a tie. Pagination offsets count entries, not ranks.
+The iOS client collects all pages before displaying the stage board. Account
+deletion removes this index entry as well as the source progress. Older iOS and
+Toss clients cannot request this board and retain their existing rankings.
+
 Each `leaderboard` entry contains `rank`, a non-reversible public `userId`, deterministic `displayName`, `isCurrentUser`, `scoreMs`, `achievedAtUnixMs`, `tier`, and optional `equippedTitle`. Raw authentication identifiers are never returned. For point leaderboards, `scoreMs` carries the accumulated point total for backward compatibility with the shared leaderboard DTO. The response also carries `seasonId` and `seasonEndsAtUnixMs`. Each user has one personal-best entry per leaderboard. Daily timing scores are sorted ascending; point leaderboards are sorted descending.
+
+### Opt-in iOS live ranking
+
+An iOS client authenticated as an Apple user with `iosRewardTickets: true` may request
+`{"leaderboardId":"weekly","limit":100,"live":true,"previousPeriod":false,"knownRevision":"..."}`.
+`live` is supported for `daily`, `weekly`, and `monthly` when `LiveLeaderboard:Enabled`
+is enabled. Omitting the flag preserves the legacy response and settled-score semantics;
+new nullable live fields are omitted from legacy JSON. Toss, all-time, stage rankings,
+`getBootstrap`, reward settlement, and timing judgement retain their existing behavior.
+
+A live response adds `live`, `revision`, `unchanged`, `refreshAfterMs`, `previousPeriod`,
+`periodStartsAtUnixMs`, `dayId`, `comparisonDayId`, and `rankChangeBasis`, plus optional
+`currentPlayerRank`, `currentPlayerScore`, `currentPlayerPreviousRank`,
+`currentPlayerRankDelta`, and `currentPlayerIsNew`. Weekly/monthly entries add optional
+`previousRank`, `rankDelta`, and `isNew`; positive delta means an improved rank.
+For these point boards `scoreMs` remains the current total, in points.
+
+Weekly/monthly totals include the current day's top-100 placement points. The prior-day
+comparison excludes that contribution and stays within the same week/month. On the first
+day of a period, new participants have `isNew: true`. Reading the view does not write
+points, tickets, rewards, or settlement records. An atomic Redis read reconciles missing
+deliveries within the existing three-day settlement recovery window, checking operation
+IDs and immutable ledger awards to avoid duplication during partial delivery.
+Existing first-award ordering is retained; as-yet-unawarded participants use day-end plus
+daily rank as a provisional tie order until normal settlement supplies the durable order.
+
+Daily responses use `rankChangeBasis: "previousRefresh"`; the client compares consecutive
+successful refreshes for the same period. Initial display, reconnect, and day change have
+no comparison. `NEW` means an entrant absent from the prior visible list (or absent from
+the prior-day point ranking), not a newly registered account. Weekly/monthly responses use
+`"previousDay"`. `previousPeriod: true` supports closed weekly/monthly views with basis
+`"none"`; the UI exposes only **last week**, which fits the existing 21-day key retention.
+Do not expose last month without extending retention first.
+
+The client polls every five seconds only while the iOS ranking screen is visible,
+foregrounded, and connected. It skips overlapping requests, historical results, all-time,
+and stage views; stale tab responses are discarded. A five-second shared server cache
+coalesces concurrent readers into at most one refresh per period. Typical freshness is
+within roughly ten seconds plus network latency. A revision is bound to the requesting
+user/page. Matching `knownRevision` returns `unchanged: true` and an empty `entries` array;
+clients retain their existing list while merging current-player metadata. A player outside
+the daily top page still receives a fresh personal standing. If the server does not support
+live responses, the client falls back to manual legacy refreshes.
 
 Request the authenticated player's main-screen state:
 
@@ -199,7 +268,7 @@ In Development, claim one share ticket after reaching zero remaining tickets:
 }
 ```
 
-Production sends the console-configured `contactsViral` result with the
+Apps in Toss production sends the console-configured `contactsViral` result with the
 authoritative server day and a client-generated retry identifier:
 
 ```json
@@ -218,7 +287,7 @@ authoritative server day and a client-generated retry identifier:
 }
 ```
 
-Production rejects every development receipt and accepts only the exact
+Apps in Toss production rejects every development receipt and accepts only the exact
 registered module configuration, current server day, amount/unit, claim-ID
 format, and matching compatibility token while the feature flag is enabled. It
 derives a one-through-five ticket count from the registered per-recipient amount and
@@ -230,6 +299,19 @@ claim ID, while Redis namespaces it by authenticated user and Korean business
 day. Redis atomically requires zero remaining tickets, enforces the five-ticket
 daily limit, grants the verified batch, and makes a lost-response retry
 idempotent.
+
+iOS uses the same `claimShareReward` envelope with `source: "iosShare"` and
+`rewardAmount: 1`, `rewardUnit: "랭킹 티켓"`. Before opening the native share
+sheet it obtains the payload from authenticated `POST /api/ios/share/opportunity`.
+The server-generated claim ID and Data Protection receipt bind the reward to an
+Apple account, current business day, account deletion generation and 24-hour
+expiry. iOS submits and persists that payload only after a sharing activity
+completes; cancellation, copying, printing and saving do not qualify. A completed
+share-sheet activity is not independent server proof of delivery or installation.
+The existing atomic ticket grant enforces exhaustion, at most five share tickets
+per day, and idempotent retry. `IosShareReward:Enabled` controls the server flag,
+receipt issuance and validation together. A disabled or expired receipt is
+rejected; a client clears an invalid pending receipt before offering a new share.
 
 The successful response includes the grant size so clients can reconcile a
 batched claim without guessing:
