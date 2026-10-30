@@ -1,8 +1,14 @@
 # 타이밍 iOS 운영
 
-2026-10-29 조회에서 **1.0.4 (10)은 `READY_FOR_SALE`**이다. 타이머 표시·폰트 로딩·랭킹 스크롤·일일 첫 등록 `NEW`·긴 랭킹 목록 로딩 개선이 공개됐다. [1.0.4 제출 기록](ios-1.0.4-release.md)을 참고한다.
+2026-10-30 API 및 웹 조회에서 **1.0.5 (11)은 `READY_FOR_SALE` / 배포 준비됨**이다. [Game Center 구현·설정·검증 및 제출 기록](ios-1.0.5-game-center.md), [1.0.4 제출 기록](ios-1.0.4-release.md)을 참고한다. 아래 날짜별 기록의 이미지·심사 상태는 해당 시점의 이력이다.
 
-**1.0.5 (11)은 2026-10-29 11:45:15 KST에 정식 심사 제출**했다. 앱·Game Center 리더보드·도전 과제 5개 등 총 7개 항목이 모두 `WAITING_FOR_REVIEW`이며, 승인 후 수동 출시(`MANUAL`) 설정을 유지했다. TestFlight 내부 테스트도 이용할 수 있다. [Game Center 구현·설정·검증 및 심사·서버 배포 기록](ios-1.0.5-game-center.md)을 참고한다. 아래 날짜별 기록의 이미지·상태는 해당 시점의 이력이다.
+## 2026-10-30 iOS 일별 통계 활성화
+
+공개 개인정보처리방침과 App Store Connect의 분석 목적·계정 연결 표시를 반영한 뒤 **11:40:44 KST**에 서버 `ios-analytics-20261030-1` 전환을 완료했다. 클라이언트 바이너리와 스토어 버전을 새로 제출하지 않았다. 수집 시작 시각은 새 인스턴스로 경로를 바꾼 **11:40:29 KST**이며 첫날은 부분 집계다.
+
+DAU·플레이·스테이지·광고 보상 결과를 iOS 전용 접두사에 최대 90일 보관하며 운영 환경에서만 활성화했다. 조회 도구 `/opt/timing/ios/report-metrics.py`를 설치했고 `collectionEnabled=true`를 확인했다. 첫 보고서는 실제 이용 전의 `not_available`로, 0명이나 0판을 의미하지 않는다. [지표 정의·조회·검증·복구 기록](ios-game-metrics.md)을 따른다.
+
+공개 readiness 64회 모두 HTTP 200, 서버 재시작·OOM·Error/Critical 로그 0회를 확인했다. 기존 Redis 키 166개의 값·존재 여부, 다른 서비스와 Apple/Data Protection 키를 유지했다. 미인증 Game Center 조회는 계속 `401`이다.
 
 ## 2026-10-26 배포 기록
 
@@ -38,10 +44,10 @@ AdMob 앱 인증 상태는 이번 배포 범위에 포함하지 않았습니다.
 
 | 항목 | 값 |
 | --- | --- |
-| 앱 | 타이밍 - 감각으로 맞추는 시간, iOS 1.0.0 (2) |
+| 앱 | 타이밍: 인간 초시계, iOS 1.0.5 (11) |
 | Apple | Bundle `com.leemae.timing`, Team `UH7S85QNZ8`, App ID `6825631821` |
-| App Store Connect | https://appstoreconnect.apple.com/apps/6825631821/distribution/ios/version/inflight |
-| 심사 제출 | https://appstoreconnect.apple.com/apps/6825631821/distribution/reviewsubmissions/details/a2d32e58-8615-4951-8399-e4a535173e34 |
+| App Store Connect | https://appstoreconnect.apple.com/apps/6825631821/distribution/ios/version/deliverable |
+| 1.0.5 심사 제출 기록 | https://appstoreconnect.apple.com/apps/6825631821/distribution/reviewsubmissions/details/70c448fb-3f7a-4574-9a1b-059e4bc1eb49 |
 | 서버 | OCI 춘천, `168.107.10.139`, Compose 프로젝트 `timing-ios` |
 | API / WebSocket | `https://ios.168.107.10.139.sslip.io/api/ios/` / `wss://ios.168.107.10.139.sslip.io/ws` |
 | 지원 / 개인정보 | 위 도메인의 `/support.html` / `/privacy.html` |
@@ -54,11 +60,11 @@ AdMob 앱 인증 상태는 이번 배포 범위에 포함하지 않았습니다.
 
 Apple 개인 키·환경 파일·백업 내용은 저장소, 로그, 채팅 또는 스토어 제출 자료에 넣지 않습니다. 서버 환경 파일은 root 0600, 개인 키는 root:1654 0640, 키 상위 디렉터리는 0700입니다. Data Protection 키는 UID 1654 소유 0700 디렉터리에 저장합니다.
 
-첫 출시 버전에서는 광고·인앱결제·공유 보상·사용자 분석을 비활성화했습니다. iOS Redis·인증·랭킹은 앱인토스와 분리됩니다. 현재 `health/ready`의 `releaseId`는 `ios-perf-20261026-1`입니다. 서버의 공유·광고 설정은 활성화했지만 `iosRewardTickets`가 없는 1.0.0 앱에는 비활성 상태와 null 광고 ID를 전달합니다. 새 기능은 새 iOS 앱에서만 표시됩니다.
+첫 출시 시점에는 광고·인앱결제·공유 보상·사용자 분석을 비활성화했습니다. iOS Redis·인증·랭킹은 앱인토스와 분리됩니다. 현재 `health/ready`의 `releaseId`는 `ios-analytics-20261030-1`입니다. 서버의 공유·광고 설정은 활성화했지만 `iosRewardTickets`가 없는 1.0.0 앱에는 비활성 상태와 null 광고 ID를 전달합니다. 광고·공유 기능은 지원하는 새 iOS 앱에서 표시되며, 서버의 일별 합산 통계는 기존 앱에서도 수집합니다.
 
 ## 재배포와 복귀
 
-현재 운영 이미지: `timing-ios:20261026-perf1`, 이미지 ID `sha256:3b36e058e3fd117aa00f932e2803c1e259638c4da454abe0d4c8d3d4bba33227`. 직전 정상 이미지는 `timing-ios:1.0.1-20261024-server6`, ID `sha256:5977e7694f2d8c6a0c7b7dfb64ac44387ba801ecdd42edfee75e97013fa03a49`입니다. 현재 복구 자료는 `/var/backups/timing-ios/app-updates/20261026-perf1/`에 있습니다. 10월 24일 초기 광고 활성화 오류 당시에는 `timing-ios:1.0.0-20261022-2`로 복구했으며, 당시 환경·Compose 백업도 보존했습니다. 현재 배포 복구에는 위 직전 server6 이미지와 최신 복구 자료를 사용합니다.
+현재 운영 이미지: `timing-ios:20261030-analytics1`, 이미지 ID `sha256:bede59b01556d85e3cdf5c767afd4a80374c118bcde94797964382f713b75555`. 직전 정상 이미지는 `timing-ios:20261029-gamecenter2`, ID `sha256:c10c08aa9f817758fc54d09fdaece34bfad5449fbcbf4da85518e15c1430871e`입니다. 현재 복구 자료는 `/var/backups/timing-ios/app-updates/20261030-analytics1/`에 있으며, 그 안의 `deploy.py rollback`을 사용하면 이전 Compose·환경과 분석 비활성 상태를 함께 복원하고 연결을 비우며 전환합니다. 사용자 데이터를 덮어쓰지 않습니다. 이전 날짜의 배포 자료는 해당 이력의 복구용입니다.
 Redis: `redis:8.0.5@sha256:dbd4be0dd40f16bd91486087680fc2d25666e807b937774906dc111a621ce556`.
 
 최초 이미지 `timing-ios:1.0.0-20261022-1`에는 광고 비활성화 시 iOS 전면 광고 ID를 빈 문자열로 보내 로그인 후 bootstrap이 클라이언트 검증에서 거부되는 문제가 있었습니다. `-2`에서 광고 비활성화 시 ID를 `null`로 보내도록 수정했습니다. 앱 바이너리는 변경하지 않아 심사 빌드는 (2)를 유지합니다. `-1`은 해당 오류가 있어 정상 복귀 대상으로 사용하지 않습니다.
@@ -73,7 +79,7 @@ sudo docker compose --env-file /etc/timing/ios/server.env \
 curl --fail https://ios.168.107.10.139.sslip.io/health/ready
 ```
 
-서버만 복귀할 때는 이전 `IOS_IMAGE`로 되돌리고 같은 명령을 실행합니다. 데이터 형식 변경이 있으면 이전 서버의 호환성을 먼저 확인합니다. `down -v`를 사용하지 않습니다. Nginx 변경은 `nginx -t` 후 reload하고 iOS와 기존 Toss 도메인을 모두 점검합니다.
+서버만 복귀할 때는 현재 배포의 복구 절차로 이전 이미지와 환경을 함께 되돌립니다. **2026-10-30 이전 이미지는 분석이 활성화된 상태로 시작할 수 없으므로 `IOS_ANALYTICS_ENABLED=false`가 먼저 필요합니다.** 데이터 형식 변경이 있으면 이전 서버의 호환성을 먼저 확인합니다. `down -v`를 사용하지 않습니다. Nginx 변경은 `nginx -t` 후 reload하고 iOS와 기존 Toss 도메인을 모두 점검합니다.
 
 ## 2026-10-24 초기 공유 보상과 광고 준비 (복구 전 기록)
 

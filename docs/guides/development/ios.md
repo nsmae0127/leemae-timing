@@ -80,7 +80,7 @@ docker compose up -d --build
 
 필수 서버 값은 `TIMING_PLATFORM=ios`, Apple Team ID, Key ID, Bundle ID, `.p8` 키입니다. Bundle ID를 바꾸면 Capacitor 설정·Xcode·`Apple:BundleId`를 함께 변경합니다. Apple Developer에서 해당 App ID의 **Sign in with Apple** 기능과 키 연결을 활성화합니다.
 
-`appsettings.iOS.json`은 Redis 원장과 `timing:ios:*` 저장소를 강제하고 사용자 분석 수집을 끕니다. Apple 인증 모드는 Postgres 원장이나 토스 저장소 접두사로 시작할 수 없습니다. 템플릿은 단일 Redis 구성입니다. Redis Cluster용 다중 키 슬롯 처리는 포함하지 않습니다. Redis와 `/data/ios-keys`를 함께 영속 보관하고 복구해야 기존 암호화 세션을 읽을 수 있습니다.
+`appsettings.iOS.json`은 Redis 원장과 `timing:ios:*` 저장소를 강제하며 사용자 분석 수집의 기본값은 비활성화입니다. 운영에서는 2026-10-30부터 일별 합산 통계를 별도 접두사와 90일 만료로 활성화했습니다. [iOS 지표 운영 가이드](../operations/ios-game-metrics.md)를 참고하세요. Apple 인증 모드는 Postgres 원장이나 토스 저장소 접두사로 시작할 수 없습니다. 템플릿은 단일 Redis 구성입니다. Redis Cluster용 다중 키 슬롯 처리는 포함하지 않습니다. Redis와 `/data/ios-keys`를 함께 영속 보관하고 복구해야 기존 암호화 세션을 읽을 수 있습니다.
 
 프록시는 `/ws`, `/api/ios/*`, `/health/ready`를 iOS 서버로 전달해야 합니다. 네이티브 WebSocket Origin은 `capacitor://localhost`입니다. 공개 서버에 `Authentication__Mode=Development`를 적용하지 않습니다.
 
