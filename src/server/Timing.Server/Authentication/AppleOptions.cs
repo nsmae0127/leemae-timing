@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Timing.Server.Observability;
 
 namespace Timing.Server.Authentication;
 
@@ -20,9 +21,9 @@ public sealed class AppleOptionsValidator(IOptions<AuthenticationOptions> authen
     {
         if (!authentication.Value.IsAppleMode()) return ValidateOptionsResult.Success;
         var stores = new[] { "StageProgress", "Achievements", "PlayTickets", "ActiveRoundLease", "Leaderboard", "PointLedger" };
-        if (config["Storage:Mode"] != "Redis" || config["Storage:PointLedgerMode"] != "Redis" || config.GetValue<bool>("GameAnalytics:Enabled") ||
+        if (config["Storage:Mode"] != "Redis" || config["Storage:PointLedgerMode"] != "Redis" || !IosGameAnalyticsPolicy.IsAllowed(config) ||
             stores.Any(section => config[$"{section}:KeyPrefix"] is not { } prefix || !prefix.StartsWith("timing:ios:", StringComparison.Ordinal) || prefix.IndexOfAny(['*', '?', '[', ']']) >= 0))
-            return ValidateOptionsResult.Fail("Apple mode requires isolated timing:ios: Redis stores, Redis point ledger and disabled user analytics.");
+            return ValidateOptionsResult.Fail("Apple mode requires isolated timing:ios: Redis stores, Redis point ledger and isolated daily analytics retained for at most 90 days.");
         return options.BundleId.Length > 3 && options.TeamId.Length == 10 && options.KeyId.Length == 10 &&
             File.Exists(options.PrivateKeyPath) && !string.IsNullOrWhiteSpace(options.DataProtectionKeyPath) &&
             options.KeyPrefix.StartsWith("timing:ios:", StringComparison.Ordinal) && options.KeyPrefix.IndexOfAny(['*', '?', '[', ']']) < 0

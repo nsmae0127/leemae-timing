@@ -1,5 +1,7 @@
 # 게임 지표 조회
 
+iOS의 별도 활성화·보존 기간·읽기 전용 조회는 [iOS 게임 지표](ios-game-metrics.md)를 따른다. 아래 AWS 조회·메일 설치 명령은 과거 앱인토스 운영 절차이며, 현재 OCI 메일 환경은 `src/server/deploy/oci/report/README.md`를 우선한다.
+
 서버는 정상 게임 요청 경로와 분리된 bounded queue를 통해 원문 사용자
 식별자와 개별 플레이 원장을 제외한 일별 집계만 Redis에 기록한다. Redis
 장애나 집계 queue 포화는 게임 시작·결과·랭킹 기록을 실패시키지 않는다.

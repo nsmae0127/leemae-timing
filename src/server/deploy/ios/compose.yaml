@@ -29,6 +29,9 @@ services:
       IosAds__RewardedAdUnitId: ${IOS_REWARDED_AD_ID:-}
       IosAds__InterstitialAdUnitId: ${IOS_INTERSTITIAL_AD_ID:-}
       IosShareReward__Enabled: ${IOS_SHARE_REWARD_ENABLED:-true}
+      GameAnalytics__Enabled: ${IOS_ANALYTICS_ENABLED:-false}
+      GameAnalytics__KeyPrefix: timing:ios:analytics:v1
+      GameAnalytics__DailyRetentionDays: 90
     ports:
       - "127.0.0.1:5090:8080"
     volumes:

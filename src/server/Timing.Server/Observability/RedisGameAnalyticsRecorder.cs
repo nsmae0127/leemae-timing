@@ -917,6 +917,7 @@ public sealed class RedisGameAnalyticsRecorder : BackgroundService, IGameAnalyti
         status?.Trim().ToLowerInvariant() switch
         {
             "granted" => "granted",
+            "pending" => "pending",
             "rejected" => "rejected",
             "idempotent" => "idempotent",
             "alreadyclaimed" => "already_claimed",

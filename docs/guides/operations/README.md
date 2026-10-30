@@ -11,6 +11,7 @@
 - [iOS 마케팅 자료·게시·Apple 신청 현황](ios-marketing-launch.md)
 - [AWS 배포 — 과거 자료, 실행하지 않음](aws-deploy.md)
 - [게임 지표 조회](game-metrics.md)
+- [iOS 일별 게임 집계·조회·활성화](ios-game-metrics.md)
 - [출시 준비 및 운영 점검](launch-readiness.md)
 
 이전 문서의 AWS 호스트·QA·`linux-x64` 배포 절차를 현재 운영에 적용하지 않습니다. AWS production·QA·리포트 배포와 AWS 앱 mTLS 설치 스크립트는 OCI 이전 후 실행 초기에 차단됩니다. 읽기 전용 지표 조회·백업 분석 도구는 보존합니다.

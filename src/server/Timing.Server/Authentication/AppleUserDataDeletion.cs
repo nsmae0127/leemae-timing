@@ -2,18 +2,20 @@ using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using Timing.Server.Infrastructure.Redis;
 using Timing.Server.Infrastructure.Storage;
+using Timing.Server.Observability;
 
 namespace Timing.Server.Authentication;
 
-// iOS has an isolated Redis namespace, Redis ledger and no user analytics.
+// iOS account data is isolated from Toss. Daily counters/HLLs contain no
+// enumerable account records; their aggregate contributions expire separately.
 public sealed class AppleUserDataDeletion(IRedisConnectionProvider redis, IConfiguration config, IOptions<StorageOptions> storage)
 {
     public async Task DeleteAsync(string userId, CancellationToken ct)
     {
         if (!userId.StartsWith("apple-user-", StringComparison.Ordinal) || !AppleSessionService.IsToken(userId[11..]))
             throw new InvalidOperationException("Invalid Apple user identifier.");
-        if (storage.Value.IsMemoryMode() || !storage.Value.IsPointLedgerRedisMode() || config.GetValue<bool>("GameAnalytics:Enabled"))
-            throw new InvalidOperationException("Apple accounts require Redis storage/ledger and disabled user analytics.");
+        if (storage.Value.IsMemoryMode() || !storage.Value.IsPointLedgerRedisMode() || !IosGameAnalyticsPolicy.IsAllowed(config))
+            throw new InvalidOperationException("Apple accounts require Redis storage/ledger and isolated, bounded daily analytics.");
         var prefixes = new[] { "StageProgress", "Achievements", "PlayTickets", "ActiveRoundLease", "Leaderboard", "PointLedger" }
             .Select(section => config[$"{section}:KeyPrefix"] ?? "").ToArray();
         if (prefixes.Any(prefix => !prefix.StartsWith("timing:ios:", StringComparison.Ordinal) || prefix.IndexOfAny(['*', '?', '[', ']']) >= 0))
