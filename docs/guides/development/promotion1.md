@@ -449,7 +449,7 @@ function GrantRewardButton() {
 {
   "resultType": "SUCCESS",
   "success": {
-    "key": "3oBpxjUgl5r66edcVi7ynHGIjhzr9KOka6FfEKikev0="
+    "key": "<PROMOTION_KEY_FROM_GET_KEY>"
   }
 }
 ```
@@ -485,7 +485,7 @@ function GrantRewardButton() {
 ```json
 {
   "promotionCode": "01JPPJ6SB66BQXXDAKRQZ6SZD7",
-  "key": "3oBpxjUgl5r66edcVi7ynHGIjhzr9KOka6FfEKikev0=",
+  "key": "<PROMOTION_KEY_FROM_GET_KEY>",
   "amount": 10
 }
 ```
@@ -500,7 +500,7 @@ function GrantRewardButton() {
 {
   "resultType": "SUCCESS",
   "success": {
-    "key": "3oBpxjUgl5r66edcVi7ynHGIjhzr9KOka6FfEKikev0="
+    "key": "<PROMOTION_KEY_FROM_GET_KEY>"
   }
 }
 ```
@@ -534,7 +534,7 @@ function GrantRewardButton() {
 ```json
 {
   "promotionCode": "01JPPJ6SB66BQXXDAKRQZ6SZD7",
-  "key": "3oBpxjUgl5r66edcVi7ynHGIjhzr9KOka6FfEKikev0="
+  "key": "<PROMOTION_KEY_FROM_GET_KEY>"
 }
 ```
 
