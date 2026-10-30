@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-remote_host="${TIMING_AWS_HOST:-13.124.169.109}"
+remote_host="${TIMING_AWS_HOST:-3.39.21.210}"
 remote_user="${TIMING_AWS_USER:-ubuntu}"
 key_file="${TIMING_AWS_KEY:-$repo_root/secrets/infrastructure/aws/timing-aws-ssh.pem}"
 

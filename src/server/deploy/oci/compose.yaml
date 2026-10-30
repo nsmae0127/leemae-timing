@@ -1,0 +1,175 @@
+name: timing-prod
+
+x-runtime: &runtime
+  restart: unless-stopped
+  platform: linux/arm64
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "3"
+  networks:
+    - timing
+
+services:
+  # No permanent QA service. Opt in only AFTER restoring and comparing both stores.
+  app:
+    <<: *runtime
+    profiles: [serve]
+    image: ${TIMING_APP_IMAGE:?Set a release-specific ARM64 image}
+    build:
+      context: ../../../..
+      dockerfile: src/server/deploy/oci/Dockerfile
+    user: "1654:1654"
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    env_file:
+      # raw avoids expanding $ in existing production secrets. Compose >= 2.30.
+      - path: ${TIMING_SECRET_DIR:?Set external secret directory}/runtime.env
+        format: raw
+      - path: ${TIMING_SECRET_DIR}/connections.env
+        format: raw
+    environment:
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+      ASPNETCORE_ENVIRONMENT: Production
+      Authentication__MtlsCertificatePath: /run/timing-mtls/client-cert.pem
+      Authentication__MtlsPrivateKeyPath: /run/timing-mtls/client-key.pem
+      ReverseProxy__KnownProxies__0: ${TIMING_NETWORK_GATEWAY:-172.30.91.1}
+      ReverseProxy__KnownProxies__1: "127.0.0.1"
+      Storage__Mode: Redis
+      Storage__PointLedgerMode: Postgres
+    ports:
+      - "127.0.0.1:${TIMING_HTTP_PORT:-5091}:8080"
+    volumes:
+      - type: bind
+        source: ${TIMING_SECRET_DIR}/mtls
+        target: /run/timing-mtls
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --show-error, --max-time, "4", http://127.0.0.1:8080/health/ready]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    mem_limit: 768m
+    mem_reservation: 256m
+    memswap_limit: 768m
+    pids_limit: 256
+    # Prefer proportional scheduling over CPU quota stalls in timing adjudication.
+    cpu_shares: 1024
+    stop_grace_period: 45s
+
+  redis:
+    <<: *runtime
+    image: ${TIMING_REDIS_IMAGE:?Set a source-compatible Redis image and pin its digest}
+    command: [redis-server, /usr/local/etc/redis/redis.conf]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    volumes:
+      - type: bind
+        source: ${TIMING_DATA_DIR:?Set external persistent directory}/redis
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./redis.conf
+        target: /usr/local/etc/redis/redis.conf
+        read_only: true
+    secrets:
+      - redis_users
+      - redis_password
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli --no-auth-warning ping | grep -qx PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
+    # 512 MiB dataset budget + Redis overhead/fork headroom. Never evict user data.
+    mem_limit: 1280m
+    mem_reservation: 128m
+    memswap_limit: 1280m
+    pids_limit: 64
+    cpu_shares: 1024
+    stop_grace_period: 60s
+
+  postgres:
+    <<: *runtime
+    image: ${TIMING_POSTGRES_IMAGE:?Set a PostgreSQL 18 image and pin its digest}
+    environment:
+      POSTGRES_DB: ${TIMING_POSTGRES_DB:?Set the migrated database name}
+      POSTGRES_USER: timing_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=trust
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=30
+      - -c
+      - max_wal_size=512MB
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    volumes:
+      # PostgreSQL 18 uses a versioned PGDATA below this path.
+      - type: bind
+        source: ${TIMING_DATA_DIR}/postgres
+        target: /var/lib/postgresql
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./init-postgres.sh
+        target: /docker-entrypoint-initdb.d/10-timing-app.sh
+        read_only: true
+    secrets:
+      - postgres_admin_password
+      - postgres_app_password
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U timing_admin -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 45s
+    mem_limit: 640m
+    mem_reservation: 192m
+    memswap_limit: 640m
+    shm_size: 128m
+    pids_limit: 128
+    cpu_shares: 512
+    stop_grace_period: 60s
+
+networks:
+  timing:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${TIMING_NETWORK_SUBNET:-172.30.91.0/24}
+          gateway: ${TIMING_NETWORK_GATEWAY:-172.30.91.1}
+
+secrets:
+  redis_users:
+    file: ${TIMING_SECRET_DIR}/redis-users.acl
+  redis_password:
+    file: ${TIMING_SECRET_DIR}/redis-password
+  postgres_admin_password:
+    file: ${TIMING_SECRET_DIR}/postgres-admin-password
+  postgres_app_password:
+    file: ${TIMING_SECRET_DIR}/postgres-app-password

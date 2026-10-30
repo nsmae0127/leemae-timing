@@ -1,0 +1,77 @@
+name: timing-ios
+services:
+  server:
+    image: ${IOS_IMAGE:-timing-ios:1.0.0}
+    build:
+      context: ../../../..
+      dockerfile: src/server/deploy/ios/Dockerfile
+    restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 160
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      TIMING_PLATFORM: ios
+      Deployment__ReleaseId: ${IOS_RELEASE_ID:-ios-1.0.0}
+      ConnectionStrings__Redis: redis:6379,abortConnect=false
+      ReverseProxy__KnownProxies__0: ${IOS_PROXY_IP:-172.30.50.1}
+      Apple__TeamId: ${APPLE_TEAM_ID:?Set the Apple Developer Team ID}
+      Apple__KeyId: ${APPLE_KEY_ID:?Set the Sign in with Apple key ID}
+      Logging__LogLevel__Default: Warning
+      Logging__LogLevel__Microsoft.AspNetCore: Warning
+      IosAds__RewardedAdUnitId: ${IOS_REWARDED_AD_ID:-}
+      IosAds__InterstitialAdUnitId: ${IOS_INTERSTITIAL_AD_ID:-}
+      IosShareReward__Enabled: ${IOS_SHARE_REWARD_ENABLED:-true}
+    ports:
+      - "127.0.0.1:5090:8080"
+    volumes:
+      - ${IOS_DATA_DIR:-/srv/timing-ios/data}/keys:/data/ios-keys
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, "5", "http://127.0.0.1:8080/health/ready"]
+      interval: 15s
+      timeout: 6s
+      retries: 8
+      start_period: 20s
+    secrets:
+      - source: apple-signin
+        target: apple-signin.p8
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - ios
+  redis:
+    image: ${IOS_REDIS_IMAGE:-redis:8.0.5}
+    restart: unless-stopped
+    mem_limit: 384m
+    pids_limit: 64
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
+    command: [redis-server, --appendonly, "yes", --maxmemory, 128mb, --maxmemory-policy, noeviction]
+    volumes:
+      - ${IOS_DATA_DIR:-/srv/timing-ios/data}/redis:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+    networks:
+      - ios
+secrets:
+  apple-signin:
+    file: ${APPLE_PRIVATE_KEY_FILE:?Set the absolute Apple .p8 key path}
+networks:
+  ios:
+    ipam:
+      config:
+        - subnet: 172.30.50.0/24
+          gateway: 172.30.50.1

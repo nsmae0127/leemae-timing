@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Permanent QA was explicitly retired; do not recreate its application or stores.
+printf '%s\n' \
+  'ERROR: AWS QA deployment is retired; the permanent QA environment was removed.' \
+  'Use Apps in Toss testing and src/server/deploy/oci/application-update.md.' \
+  'No build or remote action was run. There is no environment-variable bypass.' >&2
+exit 78
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-remote_host="${TIMING_AWS_HOST:-13.124.169.109}"
+remote_host="${TIMING_AWS_HOST:-3.39.21.210}"
 remote_user="${TIMING_AWS_USER:-ubuntu}"
 key_file="${TIMING_AWS_KEY:-$repo_root/secrets/infrastructure/aws/timing-aws-ssh.pem}"
-public_ready_url="${TIMING_QA_READY_URL:-https://13.124.169.109.sslip.io/health/ready}"
-public_ws_url="${TIMING_QA_WS_URL:-wss://13.124.169.109.sslip.io/ws}"
-prod_ready_url="${TIMING_PROD_READY_URL:-https://prod.13.124.169.109.sslip.io/health/ready}"
-prod_ws_url="${TIMING_PROD_WS_URL:-https://prod.13.124.169.109.sslip.io/ws}"
+public_ready_url="${TIMING_QA_READY_URL:-https://3.39.21.210.sslip.io/health/ready}"
+public_ws_url="${TIMING_QA_WS_URL:-wss://3.39.21.210.sslip.io/ws}"
+prod_ready_url="${TIMING_PROD_READY_URL:-https://prod.3.39.21.210.sslip.io/health/ready}"
+prod_ws_url="${TIMING_PROD_WS_URL:-https://prod.3.39.21.210.sslip.io/ws}"
 skip_tests="${TIMING_SKIP_TESTS:-false}"
 skip_backup="${TIMING_SKIP_BACKUP:-false}"
 allow_dirty_deploy="${TIMING_ALLOW_DIRTY_DEPLOY:-false}"

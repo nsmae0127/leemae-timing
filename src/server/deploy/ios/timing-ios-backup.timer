@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily Timing iOS backup, seven-day retention
+[Timer]
+OnCalendar=*-*-* 18:30:00 UTC
+RandomizedDelaySec=180
+Persistent=true
+[Install]
+WantedBy=timers.target

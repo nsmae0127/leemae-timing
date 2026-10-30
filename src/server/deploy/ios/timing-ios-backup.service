@@ -1,0 +1,14 @@
+[Unit]
+Description=Back up isolated Timing iOS Redis and Apple session keys
+After=docker.service
+Requires=docker.service
+[Service]
+Type=oneshot
+ExecStart=/opt/timing/ios/backup.sh
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=5min
+PrivateTmp=true
+NoNewPrivileges=true

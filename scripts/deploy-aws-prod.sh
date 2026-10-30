@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Historical AWS activation must not recreate a writer after the OCI migration.
+printf '%s\n' \
+  'ERROR: AWS production activation is retired after the 2026-09-17 OCI migration.' \
+  'Use src/server/deploy/oci/application-update.md; AWS is only a legacy-client proxy.' \
+  'No build or remote action was run. There is no environment-variable bypass.' >&2
+exit 78
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-remote_host="${TIMING_AWS_HOST:-13.124.169.109}"
+remote_host="${TIMING_AWS_HOST:-3.39.21.210}"
 remote_user="${TIMING_AWS_USER:-ubuntu}"
 key_file="${TIMING_AWS_KEY:-$repo_root/secrets/infrastructure/aws/timing-aws-ssh.pem}"
-prod_ready_url="${TIMING_PROD_READY_URL:-https://prod.13.124.169.109.sslip.io/health/ready}"
-prod_ws_url="${TIMING_PROD_WS_URL:-https://prod.13.124.169.109.sslip.io/ws}"
+prod_ready_url="${TIMING_PROD_READY_URL:-https://prod.3.39.21.210.sslip.io/health/ready}"
+prod_ws_url="${TIMING_PROD_WS_URL:-https://prod.3.39.21.210.sslip.io/ws}"
 public_origin="${TIMING_PROD_PUBLIC_ORIGIN:-https://leemae-timing.apps.tossmini.com}"
 private_origin="${TIMING_PROD_PRIVATE_ORIGIN:-https://leemae-timing.private-apps.tossmini.com}"
 local_backup_root="${TIMING_LOCAL_BACKUP_ROOT:-$HOME/timing-backups}"

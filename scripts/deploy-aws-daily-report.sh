@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# The scheduled report now belongs to OCI; an AWS copy could duplicate delivery.
+printf '%s\n' \
+  'ERROR: AWS daily-report deployment is retired after the 2026-09-17 OCI migration.' \
+  'Use src/server/deploy/oci/report/README.md for the current isolated OCI report.' \
+  'No build or remote action was run. There is no environment-variable bypass.' >&2
+exit 78
+
 script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repository_root="$(cd -- "$script_directory/.." && pwd)"
-remote_host="${TIMING_AWS_HOST:-13.124.169.109}"
+remote_host="${TIMING_AWS_HOST:-3.39.21.210}"
 remote_user="${TIMING_AWS_USER:-ubuntu}"
 key_file="${TIMING_AWS_KEY:-$repository_root/secrets/infrastructure/aws/timing-aws-ssh.pem}"
 recipient="${TIMING_REPORT_RECIPIENT:-}"

@@ -14,6 +14,13 @@ TestResults/
 # React/Vite client output and local configuration.
 node_modules/
 dist/
+dist-ios/
+src/client/ios/App/App/public/
+src/client/ios/App/App/capacitor.config.json
+src/client/ios/App/App/config.xml
+src/client/ios/App/CapApp-SPM/.build/
+**/xcuserdata/
+Local/
 .env
 **/.env
 .env.*
@@ -57,6 +64,12 @@ mTLS_*.zip
 *.jks
 *.keystore
 *.mobileprovision
+*.ipa
+*.xcarchive/
+*.xcresult/
+*.dSYM/
+*.env
+**/service-account*.json
 
 # Private regulatory/store submissions are archived outside the repository.
 docs/grac-application/
@@ -73,3 +86,4 @@ backups/
 
 # Local Toss SDK/auth reference docs can contain token examples.
 toss_sdk/
+src/client/ios/App/App/Info.generated.plist

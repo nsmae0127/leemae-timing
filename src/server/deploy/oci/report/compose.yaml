@@ -1,0 +1,55 @@
+name: timing-report
+services:
+  report:
+    profiles: [scheduled]
+    image: ${TIMING_REPORT_IMAGE:?Set the exact verified report image}
+    platform: linux/arm64
+    user: "${TIMING_REPORT_UID:?Set dedicated host report UID}:${TIMING_REPORT_GID:?Set dedicated host report GID}"
+    restart: "no"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    env_file:
+      - path: ${TIMING_REPORT_SECRET_DIR:?Set private report config directory}/runtime.env
+        format: raw
+    environment:
+      CREDENTIALS_DIRECTORY: /run/secrets
+      TIMING_REPORT_STATE_DIR: /var/lib/timing-daily-report
+      TIMING_REPORT_STAGE_DATA_PATH: /opt/timing-report/stages.json
+      TIMING_REPORT_READINESS_URL: http://app:8080/health/ready
+    volumes:
+      - type: bind
+        source: ${TIMING_REPORT_STATE_DIR:?Set restored report state directory}
+        target: /var/lib/timing-daily-report
+        bind:
+          create_host_path: false
+    secrets:
+      - source: redis_connection
+        target: redis-connection
+      - source: smtp_password
+        target: smtp-password
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+      # Override the Redis base image's unused inherited /data volume.
+      - /data:ro,size=1m,mode=0555,noexec,nosuid,nodev
+    networks: [timing]
+    mem_limit: 192m
+    memswap_limit: 192m
+    pids_limit: 64
+    cpu_shares: 128
+    stop_grace_period: 15s
+    logging:
+      driver: local
+      options:
+        max-size: 2m
+        max-file: "2"
+networks:
+  timing:
+    external: true
+    name: ${TIMING_REPORT_NETWORK:?Set the existing Timing production network name}
+secrets:
+  redis_connection:
+    file: ${TIMING_REPORT_SECRET_DIR}/redis-connection
+  smtp_password:
+    file: ${TIMING_REPORT_SECRET_DIR}/smtp-password

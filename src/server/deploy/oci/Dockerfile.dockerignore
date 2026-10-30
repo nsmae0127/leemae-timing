@@ -1,0 +1,27 @@
+# OCI image builds use repository root as context. Send only actual build inputs.
+**
+!global.json
+!Directory.Build.props
+!Timing.sln
+!src/
+!src/server/
+!src/server/Timing.Contracts/
+!src/server/Timing.Contracts/**
+!src/server/Timing.Server/
+!src/server/Timing.Server/**
+!src/client/
+!src/client/public/
+!src/client/public/data/
+!src/client/public/data/**
+# Defense in depth even if a secret is misplaced inside an allowed source path.
+**/bin/**
+**/obj/**
+**/secrets/**
+**/.env*
+**/*.env
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12
+**/*.crt
+**/*.cer

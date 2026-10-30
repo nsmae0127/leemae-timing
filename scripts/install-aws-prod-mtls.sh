@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# This installs AWS application client mTLS, not the compatibility proxy TLS.
+printf '%s\n' \
+  'ERROR: AWS application mTLS installation is retired after the 2026-09-17 OCI migration.' \
+  'Use src/server/deploy/oci/application-update.md and the current OCI secret paths.' \
+  'No build or remote action was run. There is no environment-variable bypass.' >&2
+exit 78
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 certificate_path="${TIMING_TOSS_MTLS_CERTIFICATE:-}"
 private_key_path="${TIMING_TOSS_MTLS_PRIVATE_KEY:-}"
-remote_host="${TIMING_AWS_HOST:-13.124.169.109}"
+remote_host="${TIMING_AWS_HOST:-3.39.21.210}"
 remote_user="${TIMING_AWS_USER:-ubuntu}"
 ssh_key_file="${TIMING_AWS_KEY:-$repo_root/secrets/infrastructure/aws/timing-aws-ssh.pem}"
 

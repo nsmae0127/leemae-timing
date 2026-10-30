@@ -1,0 +1,31 @@
+[Unit]
+Description=Timing privacy-safe daily game report in Docker
+After=network-online.target docker.service
+Requires=docker.service
+Wants=network-online.target
+ConditionPathExists=/etc/timing/oci-report/deployment.env
+
+[Service]
+Type=oneshot
+# Root invokes Docker; the report itself runs under the dedicated numeric UID/GID.
+User=root
+Group=root
+Environment=DOCKER_CONFIG=/etc/timing/oci-report
+ExecStart=/usr/bin/docker --host unix:///var/run/docker.sock compose --env-file /etc/timing/oci-report/deployment.env -f /opt/timing/report/compose.yaml --profile scheduled run --rm --no-deps --pull never -T --name timing-daily-report report
+# A timeout must not leave an orphan SMTP sender running after systemd exits.
+ExecStopPost=-/usr/bin/docker --host unix:///var/run/docker.sock stop --time 15 timing-daily-report
+TimeoutStartSec=120
+TimeoutStopSec=25
+Restart=no
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077

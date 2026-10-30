@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!Dockerfile.dockerignore
+!timing_daily_report.py
+!stages.json
+!report-source-manifest.json

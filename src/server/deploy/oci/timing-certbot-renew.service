@@ -1,0 +1,18 @@
+[Unit]
+Description=Renew Timing OCI HTTPS certificate
+After=network-online.target nginx.service
+Wants=network-online.target
+ConditionPathExists=/etc/letsencrypt/renewal/prod.168.107.10.139.sslip.io.conf
+
+[Service]
+Type=oneshot
+UMask=0077
+TimeoutStartSec=15min
+ExecStart=/opt/bitsage-certbot/bin/certbot renew --cert-name prod.168.107.10.139.sslip.io --quiet --no-random-sleep-on-renew
+ExecStartPost=/usr/bin/openssl x509 -checkend 604800 -noout -in /etc/letsencrypt/live/prod.168.107.10.139.sslip.io/fullchain.pem
+ExecStartPost=/usr/sbin/nginx -t
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+PrivateTmp=true
+NoNewPrivileges=true

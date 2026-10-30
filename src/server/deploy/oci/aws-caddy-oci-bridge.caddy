@@ -1,0 +1,35 @@
+# Temporary old-client bridge AFTER AWS writers are frozen and OCI is verified.
+# This replaces the current Timing Caddy site; do not run the AWS app behind it.
+# TLS terminates on each host; upstream TLS certificate verification stays enabled.
+(timing_bridge_security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+prod.3.39.21.210.sslip.io {
+	import timing_bridge_security_headers
+	reverse_proxy https://prod.168.107.10.139.sslip.io {
+		header_up Host prod.168.107.10.139.sslip.io
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+		header_down -Server
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 15s
+		}
+	}
+}
+
+# Retired QA is explicitly closed; it cannot reach production with QA auth.
+3.39.21.210.sslip.io {
+	import timing_bridge_security_headers
+	header Cache-Control "no-store"
+	respond "Timing QA has been retired." 410
+}

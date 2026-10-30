@@ -9,7 +9,7 @@
 	}
 }
 
-13.124.169.109.sslip.io {
+3.39.21.210.sslip.io {
 	import timing_security_headers
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:5092 {
@@ -20,7 +20,7 @@
 	}
 }
 
-prod.13.124.169.109.sslip.io {
+prod.3.39.21.210.sslip.io {
 	import timing_security_headers
 	header {
 		Cache-Control "no-store"

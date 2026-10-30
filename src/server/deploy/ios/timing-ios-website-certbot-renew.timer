@@ -1,0 +1,8 @@
+[Unit]
+Description=Check Timing iOS developer website certificate daily
+[Timer]
+OnCalendar=*-*-* 04:17:00 UTC
+RandomizedDelaySec=1800
+Persistent=true
+[Install]
+WantedBy=timers.target

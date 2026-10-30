@@ -1,0 +1,6 @@
+# Only for importing a complete source RDB into an EMPTY target directory.
+# Never start app with this override. See README.md for AOF conversion steps.
+services:
+  redis:
+    command: [redis-server, /usr/local/etc/redis/redis.conf, --appendonly, "no", --save, ""]
+    restart: "no"

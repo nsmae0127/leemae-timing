@@ -1,0 +1,12 @@
+[Unit]
+Description=Create Timing data exports daily before the OCI boot backup
+
+[Timer]
+OnCalendar=*-*-* 18:00:00 UTC
+RandomizedDelaySec=5min
+AccuracySec=1min
+Persistent=true
+Unit=timing-production-backup.service
+
+[Install]
+WantedBy=timers.target

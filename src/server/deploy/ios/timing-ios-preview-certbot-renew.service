@@ -1,0 +1,15 @@
+[Unit]
+Description=Renew Timing iOS verification server HTTPS certificate
+After=network-online.target nginx.service
+Wants=network-online.target
+ConditionPathExists=/etc/letsencrypt/renewal/timing-ios-preview.conf
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/opt/bitsage-certbot/bin/certbot renew --cert-name timing-ios-preview --quiet --no-random-sleep-on-renew
+ExecStartPost=/usr/sbin/nginx -t
+ExecStartPost=/bin/systemctl reload nginx
+TimeoutStartSec=15min
+Nice=10
+PrivateTmp=true
+NoNewPrivileges=true
