@@ -2,6 +2,11 @@ namespace Timing.Server.Progression;
 
 public interface IStageProgressRepository
 {
+    Task InitializeLeaderboardAsync(CancellationToken cancellationToken);
+
+    Task<StageLeaderboardPage> GetLeaderboardAsync(
+        string currentUserId, int offset, int limit, CancellationToken cancellationToken);
+
     Task<StageProgressProfile> GetAsync(
         string userId,
         CancellationToken cancellationToken);
@@ -13,6 +18,10 @@ public interface IStageProgressRepository
         double scoreMs,
         CancellationToken cancellationToken);
 }
+
+public sealed record StageLeaderboardEntry(int Rank, string UserId, int HighestUnlockedStageId);
+public sealed record StageLeaderboardPage(
+    IReadOnlyList<StageLeaderboardEntry> Entries, int? PlayerRank, int? PlayerHighestUnlockedStageId);
 
 public sealed record StageProgressEntry(
     int StageId,

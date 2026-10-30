@@ -35,6 +35,7 @@ public sealed class TestApplicationFactory(
     TimeProvider? timeProvider = null,
     IActivePlayerRoundLeaseStore? activeRoundLeaseStore = null,
     ILeaderboardRepository? leaderboardRepository = null,
+    ILiveLeaderboardSource? liveLeaderboardSource = null,
     IPointLedgerRepository? pointLedgerRepository = null,
     IPlayTicketRepository? ticketRepository = null,
     IAchievementRepository? achievementRepository = null,
@@ -109,6 +110,11 @@ public sealed class TestApplicationFactory(
             services.AddSingleton<IRedisReadinessCheck>(new FakeRedisReadinessCheck(redisReady));
             services.RemoveAll<ILeaderboardRepository>();
             services.AddSingleton(leaderboardRepository ?? new FakeLeaderboardRepository());
+            if (liveLeaderboardSource is not null)
+            {
+                services.RemoveAll<ILiveLeaderboardSource>();
+                services.AddSingleton(liveLeaderboardSource);
+            }
             services.RemoveAll<IPointLedgerRepository>();
             services.AddSingleton(pointLedgerRepository ?? new InMemoryPointLedgerRepository());
             services.RemoveAll<IPlayTicketRepository>();
@@ -116,7 +122,8 @@ public sealed class TestApplicationFactory(
             services.RemoveAll<IAchievementRepository>();
             services.AddSingleton(achievementRepository ?? new FakeAchievementRepository());
             services.RemoveAll<IStageProgressRepository>();
-            services.AddSingleton(stageProgressRepository ?? new InMemoryStageProgressRepository());
+            services.AddSingleton<IStageProgressRepository>(provider => stageProgressRepository ??
+                new InMemoryStageProgressRepository(provider.GetRequiredService<StageCatalog>()));
             services.RemoveAll<IActivePlayerRoundLeaseStore>();
             services.AddSingleton(
                 activeRoundLeaseStore ?? new ActivePlayerRoundRegistry());

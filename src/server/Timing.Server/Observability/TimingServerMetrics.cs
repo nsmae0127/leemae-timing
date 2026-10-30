@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using System.Diagnostics;
 
 namespace Timing.Server.Observability;
 
@@ -14,6 +15,8 @@ public sealed class TimingServerMetrics : IDisposable
     private readonly Counter<long> _adRewardClaims;
     private readonly Histogram<double> _roundTripMs;
     private readonly Histogram<double> _scoreMs;
+    private readonly Histogram<double> _inboundQueueWaitMs;
+    private readonly Histogram<double> _requestDurationMs;
 
     public TimingServerMetrics()
     {
@@ -27,6 +30,8 @@ public sealed class TimingServerMetrics : IDisposable
             "timing.network.round_trip",
             "ms");
         _scoreMs = _meter.CreateHistogram<double>("timing.round.score", "ms");
+        _inboundQueueWaitMs = _meter.CreateHistogram<double>("timing.websocket.inbound_queue_wait", "ms");
+        _requestDurationMs = _meter.CreateHistogram<double>("timing.websocket.request_duration", "ms");
     }
 
     public void ConnectionOpened() => _activeConnections.Add(1);
@@ -35,6 +40,19 @@ public sealed class TimingServerMetrics : IDisposable
 
     public void Message(string direction, string type) =>
         _messages.Add(1, new("direction", direction), new("type", type));
+
+    public void InboundQueueWait(string type, double milliseconds) =>
+        _inboundQueueWaitMs.Record(milliseconds, new KeyValuePair<string, object?>("type", type));
+
+    public RequestMeasurement MeasureRequest(string type) => new(_requestDurationMs, type);
+
+    public readonly struct RequestMeasurement(Histogram<double> histogram, string type) : IDisposable
+    {
+        private readonly long _startedAt = Stopwatch.GetTimestamp();
+
+        public void Dispose() => histogram.Record(Stopwatch.GetElapsedTime(_startedAt).TotalMilliseconds,
+            new KeyValuePair<string, object?>("type", type));
+    }
 
     public void Failure(string category, string reason) =>
         _failures.Add(1, new("category", category), new("reason", reason));

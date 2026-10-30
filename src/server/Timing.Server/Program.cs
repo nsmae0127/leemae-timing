@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization.Metadata;
 using System.Globalization;
 using System.Net;
 using System.Net.Security;
@@ -5,12 +6,16 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using Timing.Contracts;
 using Timing.Server.Achievements;
 using Timing.Server.Ads;
 using Timing.Server.Authentication;
 using Timing.Server.Content;
 using Timing.Server.Game;
+using Timing.Server.GameCenter;
 using Timing.Server.Health;
 using Timing.Server.Infrastructure;
 using Timing.Server.Infrastructure.Postgres;
@@ -23,6 +28,8 @@ using Timing.Server.Tickets;
 using Timing.Server.WebSockets;
 
 var builder = WebApplication.CreateBuilder(args);
+if (Environment.GetEnvironmentVariable("TIMING_PLATFORM") == "ios")
+    builder.Configuration.AddJsonFile("appsettings.iOS.json", optional: false).AddEnvironmentVariables().AddCommandLine(args);
 
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(options =>
@@ -41,10 +48,56 @@ var protocolJsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
 {
     PropertyNameCaseInsensitive = false,
 };
-protocolJsonOptions.TypeInfoResolverChain.Insert(0, TimingProtocolJsonSerializerContext.Default);
+// Keep legacy wire payloads byte-for-byte additive-field free. Contracts remain
+// serializer-agnostic (netstandard); only the new nullable live fields are omitted.
+protocolJsonOptions.TypeInfoResolverChain.Insert(0, TimingProtocolJsonSerializerContext.Default.WithAddedModifier(type =>
+{
+    foreach (var property in type.Properties)
+    {
+        if (type.Type == typeof(LeaderboardPayload) && property.Name is
+                "live" or "previousPeriod" or "unchanged" or "revision" or "refreshAfterMs" or
+                "periodStartsAtUnixMs" or "dayId" or "comparisonDayId" or "rankChangeBasis" or
+                "currentPlayerRank" or "currentPlayerScore" or "currentPlayerPreviousRank" or
+                "currentPlayerRankDelta" or "currentPlayerIsNew" ||
+            type.Type == typeof(LeaderboardEntryPayload) && property.Name is "previousRank" or "rankDelta" or "isNew")
+            property.ShouldSerialize = static (_, value) => value is not null;
+    }
+}));
 
 builder.Services.AddSingleton(protocolJsonOptions);
 builder.Services.AddSingleton(TimeProvider.System);
+
+builder.Services.AddOptions<AppleOptions>().BindConfiguration(AppleOptions.SectionName).ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<AppleOptions>, AppleOptionsValidator>();
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Timing.iOS");
+var appleKeyDirectory = builder.Configuration["Apple:DataProtectionKeyPath"];
+if (!string.IsNullOrWhiteSpace(appleKeyDirectory)) dataProtection.PersistKeysToFileSystem(new DirectoryInfo(appleKeyDirectory));
+builder.Services.AddSingleton<AppleSessionStore>();
+builder.Services.AddOptions<IosAdsOptions>().BindConfiguration("IosAds")
+    .Validate(options => new[] { options.RewardedAdUnitId, options.InterstitialAdUnitId }.All(id =>
+        string.IsNullOrEmpty(id) || (System.Text.RegularExpressions.Regex.IsMatch(id, @"^ca-app-pub-\d{16}/\d{10}$") && !id.Contains("3940256099942544", StringComparison.Ordinal))),
+        "IosAds must use production AdMob ad unit IDs, or be blank.").ValidateOnStart();
+builder.Services.AddSingleton<AdMobRewardVerifier>(services => new AdMobRewardVerifier(
+    services.GetRequiredService<AppleSessionStore>(), services.GetRequiredService<IOptions<IosAdsOptions>>(),
+    services.GetRequiredService<GameCalendar>(), new HttpClient { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = 64 * 1024 },
+    services.GetRequiredService<TimeProvider>(), services.GetRequiredService<ILogger<AdMobRewardVerifier>>()));
+builder.Services.AddSingleton<AppleSessionService>();
+builder.Services.AddSingleton<AppleUserDataDeletion>();
+builder.Services.AddHostedService<AppleDeletionWorker>();
+builder.Services.AddSingleton<IAppleIdentityClient>(services => new AppleIdentityClient(
+    new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) })
+    { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = 64 * 1024 },
+    services.GetRequiredService<IOptions<AppleOptions>>(), services.GetRequiredService<TimeProvider>()));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = 429;
+    options.AddPolicy("ios-auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("ios-game-center", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
 
 builder.Services
     .AddOptions<AuthenticationOptions>()
@@ -86,6 +139,7 @@ builder.Services.AddSingleton<AppsInTossLoginAuthenticator>();
 builder.Services.AddSingleton<IClientAuthenticator>(services =>
 {
     var options = services.GetRequiredService<IOptions<AuthenticationOptions>>().Value;
+    if (options.IsAppleMode()) return services.GetRequiredService<AppleSessionService>();
     if (options.IsDevelopmentMode())
     {
         return services.GetRequiredService<DevelopmentClientAuthenticator>();
@@ -140,6 +194,8 @@ builder.Services
         "WebSocket:MaximumConcurrentAuthentications must be between 1 and 10000.")
     .Validate(options => options.OutboundQueueCapacity is >= 1 and <= 10_000,
         "WebSocket:OutboundQueueCapacity must be between 1 and 10000.")
+    .Validate(options => options.InboundQueueCapacity is >= 1 and <= 256,
+        "WebSocket:InboundQueueCapacity must be between 1 and 256.")
     .Validate(options => options.SendTimeoutMs is >= 100 and <= 60_000,
         "WebSocket:SendTimeoutMs must be between 100 and 60000.")
     .ValidateOnStart();
@@ -356,16 +412,20 @@ builder.Services.AddSingleton<InMemoryPointLedgerRepository>();
 builder.Services.AddSingleton<PostgresPointLedgerRepository>();
 builder.Services.AddSingleton<DevelopmentShareRewardVerifier>();
 builder.Services.AddSingleton<ContactsViralShareRewardVerifier>();
+builder.Services.AddOptions<IosShareRewardOptions>().BindConfiguration("IosShareReward");
+builder.Services.AddSingleton<IosShareRewardVerifier>();
 builder.Services.AddSingleton<IShareRewardVerifier>(services =>
 {
     var authentication = services.GetRequiredService<IOptions<AuthenticationOptions>>().Value;
+    if (authentication.IsAppleMode()) return services.GetRequiredService<IosShareRewardVerifier>();
     return authentication.IsDevelopmentMode()
         ? services.GetRequiredService<DevelopmentShareRewardVerifier>()
         : services.GetRequiredService<ContactsViralShareRewardVerifier>();
 });
 builder.Services.AddSingleton<AppsInTossAdRewardVerifier>();
 builder.Services.AddSingleton<IAdRewardVerifier>(
-    services => services.GetRequiredService<AppsInTossAdRewardVerifier>());
+    services => services.GetRequiredService<IOptions<AuthenticationOptions>>().Value.IsAppleMode()
+        ? services.GetRequiredService<AdMobRewardVerifier>() : services.GetRequiredService<AppsInTossAdRewardVerifier>());
 builder.Services.AddSingleton<RedisAchievementRepository>();
 builder.Services.AddSingleton<InMemoryAchievementRepository>();
 builder.Services.AddSingleton<RedisStageProgressRepository>();
@@ -377,9 +437,20 @@ builder.Services.AddSingleton<StageProgressProtocolMapper>();
 builder.Services.AddSingleton<GameCalendar>();
 builder.Services.AddSingleton<TimingTierEvaluator>();
 builder.Services.AddSingleton<RoundCompletionRecorder>();
+builder.Services.AddSingleton<GameCenterCatalog>();
+builder.Services.AddSingleton<GameCenterProgressService>();
 builder.Services.AddSingleton<DailyLeaderboardSettlementService>();
 builder.Services.AddHostedService<DailyLeaderboardSettlementHostedService>();
 builder.Services.AddSingleton<LeaderboardPayloadFactory>();
+builder.Services.AddOptions<LiveLeaderboardOptions>()
+    .BindConfiguration(LiveLeaderboardOptions.SectionName)
+    .Validate(value => value.RefreshIntervalMs is >= 2_000 and <= 30_000,
+        "LiveLeaderboard:RefreshIntervalMs must be between 2000 and 30000.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<ILiveLeaderboardSource, RedisLiveLeaderboardSource>();
+builder.Services.AddSingleton<LiveLeaderboardService>();
+builder.Services.AddSingleton<StageLeaderboardService>();
+builder.Services.AddHostedService<StageLeaderboardWarmup>();
 builder.Services.AddSingleton<TimingServerMetrics>();
 builder.Services.AddSingleton<GameAnalyticsRuntimeMetrics>();
 builder.Services.AddSingleton<OperationalLogThrottler>();
@@ -436,6 +507,8 @@ var releaseId = ResolveReleaseId(app.Configuration);
 // Eagerly construct the selected adapter so production certificate/handler failures
 // stop the process before the first WebSocket upgrade reaches the server.
 _ = app.Services.GetRequiredService<IClientAuthenticator>();
+if (app.Services.GetRequiredService<IOptions<AuthenticationOptions>>().Value.IsAppleMode())
+    _ = app.Services.GetRequiredService<GameCenterCatalog>();
 LogAppsInTossCertificateStatus(app);
 
 var reverseProxyOptions = app.Services.GetRequiredService<IOptions<ReverseProxyOptions>>().Value;
@@ -471,6 +544,9 @@ app.Use(async (context, next) =>
         await next(context);
     }
 });
+
+app.UseRateLimiter();
+if (app.Services.GetRequiredService<IOptions<AuthenticationOptions>>().Value.IsAppleMode()) app.MapAppleEndpoints();
 
 app.UseWebSockets(new Microsoft.AspNetCore.Builder.WebSocketOptions
 {
@@ -508,6 +584,9 @@ app.MapGet("/health/ready", async (
     IOptions<AdRewardOptions> adReward,
     IOptions<StoryInterstitialAdOptions> storyInterstitialAd,
     IOptions<PlayTicketOptions> playTickets,
+    IOptions<AuthenticationOptions> authentication,
+    IOptions<IosAdsOptions> iosAds,
+    IosShareRewardVerifier iosShare,
     IOptions<WebSocketSessionOptions> webSocket,
     AppsInTossMtlsCertificate mtlsCertificate,
     TimeProvider timeProvider,
@@ -524,9 +603,9 @@ app.MapGet("/health/ready", async (
         CheckedAtUnixMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds(),
         Dependency = ResolveReadinessDependency(storage.Value, mtlsCertificate.Enabled),
         ReleaseId = releaseId,
-        ShareRewardEnabled = contactsViralReward.Value.Enabled,
-        AdRewardEnabled = adReward.Value.IsEnabled,
-        StoryInterstitialAdEnabled = storyInterstitialAd.Value.IsEnabled,
+        ShareRewardEnabled = authentication.Value.IsAppleMode() ? iosShare.Enabled : contactsViralReward.Value.Enabled,
+        AdRewardEnabled = authentication.Value.IsAppleMode() ? iosAds.Value.RewardedEnabled : adReward.Value.IsEnabled,
+        StoryInterstitialAdEnabled = authentication.Value.IsAppleMode() ? !string.IsNullOrEmpty(iosAds.Value.InterstitialAdUnitId) : storyInterstitialAd.Value.IsEnabled,
         DailyBaseTickets = playTickets.Value.DailyBaseTickets,
         MaximumAdBonusTickets = playTickets.Value.MaximumAdBonusTickets,
         MaximumConnectionsPerUser = webSocket.Value.MaximumConnectionsPerUser,

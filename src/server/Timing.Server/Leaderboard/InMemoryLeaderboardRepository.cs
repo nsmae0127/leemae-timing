@@ -18,6 +18,8 @@ public sealed class InMemoryLeaderboardRepository(TimeProvider timeProvider) : I
         {
             var key = (seasonId, userId);
             var isPersonalBest = !_scores.TryGetValue(key, out var existing) || scoreMs < existing.ScoreMs;
+            int? previousRank = existing is null ? null :
+                GetOrderedScores(seasonId).FindIndex(entry => entry.UserId == userId) + 1;
             if (isPersonalBest)
             {
                 existing = new StoredScore(scoreMs, timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
@@ -26,12 +28,19 @@ public sealed class InMemoryLeaderboardRepository(TimeProvider timeProvider) : I
 
             var ordered = GetOrderedScores(seasonId);
             var rank = ordered.FindIndex(entry => entry.UserId == userId) + 1;
-            return Task.FromResult(new LeaderboardSubmission(isPersonalBest, rank, existing!.AchievedAtUnixMs));
+            return Task.FromResult(new LeaderboardSubmission(isPersonalBest, rank, existing!.AchievedAtUnixMs, previousRank));
         }
     }
 
     public Task<IReadOnlyList<LeaderboardEntry>> GetTopAsync(
         string seasonId,
+        int limit,
+        CancellationToken cancellationToken) =>
+        GetPageAsync(seasonId, 0, limit, cancellationToken);
+
+    public Task<IReadOnlyList<LeaderboardEntry>> GetPageAsync(
+        string seasonId,
+        int offset,
         int limit,
         CancellationToken cancellationToken)
     {
@@ -39,9 +48,10 @@ public sealed class InMemoryLeaderboardRepository(TimeProvider timeProvider) : I
         lock (_lock)
         {
             IReadOnlyList<LeaderboardEntry> result = GetOrderedScores(seasonId)
+                .Skip(offset)
                 .Take(limit)
                 .Select((entry, index) => new LeaderboardEntry(
-                    index + 1,
+                    offset + index + 1,
                     entry.UserId,
                     entry.Score.ScoreMs,
                     entry.Score.AchievedAtUnixMs))

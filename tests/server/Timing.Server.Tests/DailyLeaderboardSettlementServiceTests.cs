@@ -118,6 +118,10 @@ public sealed class DailyLeaderboardSettlementServiceTests
             CancellationToken cancellationToken) =>
             inner.SubmitScoreAsync(seasonId, userId, scoreMs, cancellationToken);
 
+        public Task<IReadOnlyList<LeaderboardEntry>> GetPageAsync(
+            string seasonId, int offset, int limit, CancellationToken cancellationToken) =>
+            inner.GetPageAsync(seasonId, offset, limit, cancellationToken);
+
         public Task<IReadOnlyList<LeaderboardEntry>> GetTopAsync(
             string seasonId,
             int limit,

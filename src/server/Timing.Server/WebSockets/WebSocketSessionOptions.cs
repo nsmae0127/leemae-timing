@@ -30,5 +30,7 @@ public sealed class WebSocketSessionOptions
 
     public int OutboundQueueCapacity { get; set; } = 64;
 
+    public int InboundQueueCapacity { get; set; } = 32;
+
     public int SendTimeoutMs { get; set; } = 5_000;
 }

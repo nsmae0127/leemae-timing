@@ -260,14 +260,13 @@ public sealed class RedisAchievementRepository(
         try
         {
             var database = await GetDatabaseAsync(cancellationToken);
-            var valueTasks = userIds
-                .Select(userId => database.StringGetAsync(TitleKey(userId)))
-                .ToArray();
-            await Task.WhenAll(valueTasks).WaitAsync(OperationTimeout, cancellationToken);
+            var keys = userIds.Select(userId => (RedisKey)TitleKey(userId)).ToArray();
+            var values = await database.StringGetAsync(keys)
+                .WaitAsync(OperationTimeout, cancellationToken);
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
-            for (var index = 0; index < valueTasks.Length; index++)
+            for (var index = 0; index < values.Length; index++)
             {
-                var value = await valueTasks[index];
+                var value = values[index];
                 if (value.HasValue)
                 {
                     result[userIds[index]] = value.ToString();

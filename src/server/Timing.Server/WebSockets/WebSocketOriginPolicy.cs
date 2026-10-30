@@ -39,7 +39,7 @@ public sealed class WebSocketOriginPolicy
         normalized = "";
         if (string.IsNullOrWhiteSpace(origin) ||
             !Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
-            uri.Scheme is not ("http" or "https") ||
+            (uri.Scheme is not ("http" or "https") && !(uri.Scheme == "capacitor" && uri.Host == "localhost" && uri.Port == -1)) ||
             string.IsNullOrWhiteSpace(uri.Host) ||
             !string.IsNullOrEmpty(uri.UserInfo) ||
             uri.AbsolutePath != "/" ||

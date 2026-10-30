@@ -52,6 +52,7 @@ namespace Timing.Contracts
         public const string RoundExpired = "roundExpired";
         public const string RoundCoordinationUnavailable = "roundCoordinationUnavailable";
         public const string InvalidLeaderboardLimit = "invalidLeaderboardLimit";
+        public const string InvalidLeaderboardOffset = "invalidLeaderboardOffset";
         public const string LeaderboardUnavailable = "leaderboardUnavailable";
         public const string TicketsUnavailable = "ticketsUnavailable";
         public const string NoTicketsRemaining = "noTicketsRemaining";
@@ -99,6 +100,8 @@ namespace Timing.Contracts
     public sealed class AuthenticatePayload
     {
         public string Token { get; set; } = string.Empty;
+
+        public bool IosRewardTickets { get; set; }
     }
 
     public sealed class AuthenticatedPayload
@@ -235,11 +238,33 @@ namespace Timing.Contracts
     {
         public int? Limit { get; set; }
         public string? LeaderboardId { get; set; }
+        public int? Offset { get; set; }
+        public bool Live { get; set; }
+        public bool PreviousPeriod { get; set; }
+        public string? KnownRevision { get; set; }
     }
 
     public sealed class LeaderboardPayload
     {
+        public bool? Live { get; set; }
+        public bool? PreviousPeriod { get; set; }
+        public bool? Unchanged { get; set; }
+        public string? Revision { get; set; }
+        public int? RefreshAfterMs { get; set; }
+        public long? PeriodStartsAtUnixMs { get; set; }
+        public string? DayId { get; set; }
+        public string? ComparisonDayId { get; set; }
+        public string? RankChangeBasis { get; set; }
+        public int? CurrentPlayerRank { get; set; }
+        public double? CurrentPlayerScore { get; set; }
+        public int? CurrentPlayerPreviousRank { get; set; }
+        public int? CurrentPlayerRankDelta { get; set; }
+        public bool? CurrentPlayerIsNew { get; set; }
         public List<LeaderboardEntryPayload> Entries { get; set; } = new();
+        public int Offset { get; set; }
+        public int? NextOffset { get; set; }
+        public int? CurrentPlayerStageRank { get; set; }
+        public int? CurrentPlayerStageNumber { get; set; }
 
         public long GeneratedAtUnixMs { get; set; }
 
@@ -250,6 +275,10 @@ namespace Timing.Contracts
 
     public sealed class LeaderboardEntryPayload
     {
+        public int? PreviousRank { get; set; }
+        public int? RankDelta { get; set; }
+        public bool? IsNew { get; set; }
+        public int? StageNumber { get; set; }
         public int Rank { get; set; }
 
         public string UserId { get; set; } = string.Empty;
@@ -359,6 +388,7 @@ namespace Timing.Contracts
 
     public sealed class PlayerStatePayload
     {
+        public bool StageLeaderboardEnabled { get; set; }
         public string DayId { get; set; } = string.Empty;
 
         public int RemainingTickets { get; set; }

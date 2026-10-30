@@ -13,14 +13,16 @@ public sealed class RedisLeaderboardRepository(
 
     private const string SubmitScoreScript = """
         local existingMember = redis.call('HGET', KEYS[2], ARGV[1])
+        local previousRank = 0
         if existingMember then
+            local rank = redis.call('ZRANK', KEYS[1], existingMember)
+            if rank then previousRank = rank + 1 end
             local existingScore = redis.call('ZSCORE', KEYS[1], existingMember)
             if existingScore and tonumber(existingScore) <= tonumber(ARGV[2]) then
-                local existingRank = redis.call('ZRANK', KEYS[1], existingMember)
                 local achievedAt = string.match(existingMember, '^(%d+):')
                 redis.call('EXPIRE', KEYS[1], ARGV[3])
                 redis.call('EXPIRE', KEYS[2], ARGV[3])
-                return {0, existingRank + 1, tonumber(achievedAt)}
+                return {0, previousRank, tonumber(achievedAt), previousRank}
             end
         end
 
@@ -37,7 +39,7 @@ public sealed class RedisLeaderboardRepository(
         redis.call('EXPIRE', KEYS[1], ARGV[3])
         redis.call('EXPIRE', KEYS[2], ARGV[3])
         local rank = redis.call('ZRANK', KEYS[1], member)
-        return {1, rank + 1, achievedAt}
+        return {1, rank + 1, achievedAt, previousRank}
         """;
 
     private const string IncrementPointsOnceScript = """
@@ -67,48 +69,29 @@ public sealed class RedisLeaderboardRepository(
         return 1
         """;
 
-    // Redis reverses member order when ZREVRANGE encounters equal scores. Point
-    // leaderboards instead require score descending but the original member ascending,
-    // because the member is <first-award timestamp>:<user id>. Fetch all complete score
-    // groups above the boundary and only the earliest required boundary members.
-    private const string GetPointTopScript = """
-        local limit = tonumber(ARGV[1])
-        if not limit or limit <= 0 then
-            return {}
-        end
-
-        local seed = redis.call('ZREVRANGE', KEYS[1], 0, limit - 1, 'WITHSCORES')
-        if #seed == 0 then
-            return {}
-        end
-
-        local boundaryScore = seed[#seed]
-        local boundaryNumber = tonumber(boundaryScore)
+    // Redis reverses tied members with ZREVRANGE. Use its bounded page only to
+    // identify score groups, then read each group in first-award/member order.
+    private const string GetPointPageScript = """
+        local offset = tonumber(ARGV[1])
+        local limit = tonumber(ARGV[2])
+        local seed = redis.call('ZREVRANGE', KEYS[1], offset, offset + limit - 1, 'WITHSCORES')
         local result = {}
-        local higherCount = 0
-
-        for index = 1, #seed, 2 do
-            if tonumber(seed[index + 1]) > boundaryNumber then
-                table.insert(result, seed[index])
-                table.insert(result, seed[index + 1])
-                higherCount = higherCount + 1
+        local index = 1
+        while index <= #seed do
+            local score = seed[index + 1]
+            local count = 0
+            while index <= #seed and seed[index + 1] == score do
+                count = count + 1
+                index = index + 2
+            end
+            local higherCount = redis.call('ZCOUNT', KEYS[1], '(' .. score, '+inf')
+            local groupOffset = math.max(0, offset - higherCount)
+            local group = redis.call('ZRANGEBYSCORE', KEYS[1], score, score,
+                'WITHSCORES', 'LIMIT', groupOffset, count)
+            for item = 1, #group do
+                table.insert(result, group[item])
             end
         end
-
-        local boundaryLimit = limit - higherCount
-        local boundary = redis.call(
-            'ZRANGEBYSCORE',
-            KEYS[1],
-            boundaryScore,
-            boundaryScore,
-            'WITHSCORES',
-            'LIMIT',
-            0,
-            boundaryLimit)
-        for index = 1, #boundary do
-            table.insert(result, boundary[index])
-        end
-
         return result
         """;
 
@@ -153,7 +136,8 @@ public sealed class RedisLeaderboardRepository(
             return new LeaderboardSubmission(
                 IsPersonalBest: (long)values[0] == 1,
                 Rank: checked((int)(long)values[1]),
-                AchievedAtUnixMs: (long)values[2]);
+                AchievedAtUnixMs: (long)values[2],
+                PreviousRank: (long)values[3] == 0 ? null : checked((int)(long)values[3]));
         }
         catch (Exception exception) when (IsDependencyFailure(exception, cancellationToken))
         {
@@ -161,8 +145,15 @@ public sealed class RedisLeaderboardRepository(
         }
     }
 
-    public async Task<IReadOnlyList<LeaderboardEntry>> GetTopAsync(
+    public Task<IReadOnlyList<LeaderboardEntry>> GetTopAsync(
         string seasonId,
+        int limit,
+        CancellationToken cancellationToken) =>
+        GetPageAsync(seasonId, 0, limit, cancellationToken);
+
+    public async Task<IReadOnlyList<LeaderboardEntry>> GetPageAsync(
+        string seasonId,
+        int offset,
         int limit,
         CancellationToken cancellationToken)
     {
@@ -177,9 +168,9 @@ public sealed class RedisLeaderboardRepository(
             if (IsPointsLeaderboard(seasonId))
             {
                 var rawEntries = await database.ScriptEvaluateAsync(
-                        GetPointTopScript,
+                        GetPointPageScript,
                         [ScoresKey(seasonId)],
-                        [limit])
+                        [offset, limit])
                     .WaitAsync(OperationTimeout, cancellationToken);
                 var values = (RedisResult[]?)rawEntries ??
                     throw new RedisServerException(
@@ -217,7 +208,7 @@ public sealed class RedisLeaderboardRepository(
                     .ThenBy(entry => entry.UserId, StringComparer.Ordinal)
                     .Take(limit)
                     .Select((entry, index) => new LeaderboardEntry(
-                        Rank: index + 1,
+                        Rank: offset + index + 1,
                         UserId: entry.UserId,
                         ScoreMs: entry.Score,
                         AchievedAtUnixMs: entry.AchievedAt))
@@ -226,8 +217,8 @@ public sealed class RedisLeaderboardRepository(
 
             var entries = await database.SortedSetRangeByRankWithScoresAsync(
                     ScoresKey(seasonId),
-                    0,
-                    limit - 1,
+                    offset,
+                    (long)offset + limit - 1,
                     Order.Ascending)
                 .WaitAsync(OperationTimeout, cancellationToken);
 
@@ -243,7 +234,7 @@ public sealed class RedisLeaderboardRepository(
                 }
 
                 result.Add(new LeaderboardEntry(
-                    Rank: index + 1,
+                    Rank: offset + index + 1,
                     UserId: userId,
                     ScoreMs: entries[index].Score,
                     AchievedAtUnixMs: achievedAtUnixMs));

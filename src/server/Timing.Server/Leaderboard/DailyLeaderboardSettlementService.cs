@@ -1,4 +1,5 @@
 using System.Globalization;
+using Timing.Server.Authentication;
 using Timing.Server.Progression;
 
 namespace Timing.Server.Leaderboard;
@@ -8,7 +9,8 @@ public sealed class DailyLeaderboardSettlementService(
     ILeaderboardRepository leaderboardRepository,
     IPointLedgerRepository pointLedgerRepository,
     TimeProvider timeProvider,
-    ILogger<DailyLeaderboardSettlementService> logger)
+    ILogger<DailyLeaderboardSettlementService> logger,
+    AppleSessionStore? appleSessions = null)
 {
     public async Task SettlePreviousDaysAsync(CancellationToken cancellationToken)
     {
@@ -88,6 +90,13 @@ public sealed class DailyLeaderboardSettlementService(
 
         foreach (var entry in topEntries)
         {
+            if (appleSessions is not null && entry.UserId.StartsWith("apple-user-", StringComparison.Ordinal))
+            {
+                // Do not recreate an erased account from a settlement snapshot.
+                var erasedAt = await appleSessions.GetAsync("erased-at:" + entry.UserId, cancellationToken);
+                if (await appleSessions.GetAsync("deleting:" + entry.UserId, cancellationToken) is not null ||
+                    (long.TryParse(erasedAt, out var timestamp) && entry.AchievedAtUnixMs <= timestamp)) continue;
+            }
             var points = DailyRankingPointPolicy.ResolvePlacementPoints(entry.Rank);
             if (points == 0)
             {

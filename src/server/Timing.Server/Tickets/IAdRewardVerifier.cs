@@ -11,4 +11,4 @@ public interface IAdRewardVerifier
         CancellationToken cancellationToken);
 }
 
-public sealed record AdRewardVerification(bool Succeeded, string? OperationId);
+public sealed record AdRewardVerification(bool Succeeded, string? OperationId, bool Pending = false);

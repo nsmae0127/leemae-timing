@@ -38,10 +38,10 @@ public sealed class WebSocketSecurityOptionsValidator(IHostEnvironment environme
             }
 
             if (environment.IsProduction() &&
-                !normalized.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                !normalized.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && normalized != "capacitor://localhost")
             {
                 return ValidateOptionsResult.Fail(
-                    "Every production WebSocket allowed origin must use HTTPS.");
+                    "Production WebSocket origins must use HTTPS or the exact capacitor://localhost native origin.");
             }
         }
 

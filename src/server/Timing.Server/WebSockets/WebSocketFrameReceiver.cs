@@ -24,11 +24,9 @@ internal static class WebSocketFrameReceiver
                 {
                     if (length >= maximumBytes)
                     {
-                        await CloseAsync(
-                            socket,
-                            (WebSocketCloseStatus)ProtocolCloseStatus.MessageTooBig,
+                        throw new WebSocketSessionCloseException(
+                            ProtocolCloseStatus.MessageTooBig,
                             "Message exceeds the configured limit");
-                        return null;
                     }
 
                     var expanded = ArrayPool<byte>.Shared.Rent(
@@ -51,33 +49,21 @@ internal static class WebSocketFrameReceiver
 
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
-                    if (socket.State == WebSocketState.CloseReceived)
-                    {
-                        await socket.CloseOutputAsync(
-                            WebSocketCloseStatus.NormalClosure,
-                            "Client closed",
-                            CancellationToken.None);
-                    }
-
                     return null;
                 }
 
                 if (result.MessageType != WebSocketMessageType.Text)
                 {
-                    await CloseAsync(
-                        socket,
-                        (WebSocketCloseStatus)ProtocolCloseStatus.UnsupportedData,
+                    throw new WebSocketSessionCloseException(
+                        ProtocolCloseStatus.UnsupportedData,
                         "Only text messages are supported");
-                    return null;
                 }
 
                 if (length + result.Count > maximumBytes)
                 {
-                    await CloseAsync(
-                        socket,
-                        (WebSocketCloseStatus)ProtocolCloseStatus.MessageTooBig,
+                    throw new WebSocketSessionCloseException(
+                        ProtocolCloseStatus.MessageTooBig,
                         "Message exceeds the configured limit");
-                    return null;
                 }
 
                 length += result.Count;
@@ -101,20 +87,4 @@ internal static class WebSocketFrameReceiver
         }
     }
 
-    private static async Task CloseAsync(
-        WebSocket socket,
-        WebSocketCloseStatus status,
-        string description)
-    {
-        if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
-        {
-            try
-            {
-                await socket.CloseOutputAsync(status, description, CancellationToken.None);
-            }
-            catch (WebSocketException)
-            {
-            }
-        }
-    }
 }

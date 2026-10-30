@@ -10,6 +10,18 @@ namespace Timing.Server.Tests;
 public sealed class WebSocketSecurityTests
 {
     [Fact]
+    public void NativeOriginMustBeExplicitAndExact()
+    {
+        var options = new WebSocketSecurityOptions { RequireOrigin = true, AllowedOrigins = ["capacitor://localhost"] };
+        Assert.False(new WebSocketSecurityOptionsValidator(new TestHostEnvironment("Production")).Validate(null, options).Failed);
+        var policy = new WebSocketOriginPolicy(Options.Create(options));
+        Assert.True(policy.IsAllowed("capacitor://localhost"));
+        Assert.False(policy.IsAllowed("capacitor://localhost.evil.example"));
+        Assert.False(policy.IsAllowed("capacitor://localhost:443"));
+        Assert.False(policy.IsAllowed("capacitor://localhost/path"));
+        Assert.False(policy.IsAllowed("https://localhost"));
+    }
+    [Fact]
     public void RequiredOriginPolicyAllowsOnlyAnExactConfiguredOrigin()
     {
         var policy = new WebSocketOriginPolicy(Options.Create(new WebSocketSecurityOptions

@@ -48,15 +48,14 @@ public sealed class RoundCompletionRecorder(
             cancellationToken);
         await Task.WhenAll(leaderboardSubmissionTask, achievementRecordingTask);
 
-        if (leaderboardSubmissionTask.Result is { } rankedSubmission)
+        if (leaderboardSubmissionTask.Result is { } submission)
         {
-            var submission = rankedSubmission.Submission;
             resultPayload.LeaderboardRecorded = true;
             resultPayload.IsPersonalBest = submission.IsPersonalBest;
             resultPayload.LeaderboardRank = submission.Rank;
-            resultPayload.PreviousLeaderboardRank = rankedSubmission.PreviousRank;
-            resultPayload.LeaderboardRankDelta = rankedSubmission.PreviousRank.HasValue
-                ? rankedSubmission.PreviousRank.Value - submission.Rank
+            resultPayload.PreviousLeaderboardRank = submission.PreviousRank;
+            resultPayload.LeaderboardRankDelta = submission.PreviousRank.HasValue
+                ? submission.PreviousRank.Value - submission.Rank
                 : null;
         }
 
@@ -77,7 +76,7 @@ public sealed class RoundCompletionRecorder(
             cancellationToken);
     }
 
-    private Task<RankedLeaderboardSubmission?> CreateLeaderboardSubmissionTask(
+    private Task<LeaderboardSubmission?> CreateLeaderboardSubmissionTask(
         RoundResultPayload result,
         string userId,
         GameCalendarSnapshot calendar,
@@ -85,7 +84,7 @@ public sealed class RoundCompletionRecorder(
     {
         if (result.GameMode == "story" || !result.IsRankedAttempt)
         {
-            return Task.FromResult<RankedLeaderboardSubmission?>(null);
+            return Task.FromResult<LeaderboardSubmission?>(null);
         }
 
         var leaderboardId = result.GameMode == "daily"
@@ -95,7 +94,7 @@ public sealed class RoundCompletionRecorder(
         return TrySubmitScoreAsync(leaderboardId, result, userId, cancellationToken);
     }
 
-    private async Task<RankedLeaderboardSubmission?> TrySubmitScoreAsync(
+    private async Task<LeaderboardSubmission?> TrySubmitScoreAsync(
         string leaderboardId,
         RoundResultPayload result,
         string userId,
@@ -103,16 +102,11 @@ public sealed class RoundCompletionRecorder(
     {
         try
         {
-            var previous = await leaderboardRepository.GetPlayerStandingAsync(
-                leaderboardId,
-                userId,
-                cancellationToken);
-            var submission = await leaderboardRepository.SubmitScoreAsync(
+            return await leaderboardRepository.SubmitScoreAsync(
                 leaderboardId,
                 userId,
                 QuantizeRankingScore(result),
                 cancellationToken);
-            return new RankedLeaderboardSubmission(submission, previous?.Rank);
         }
         catch (LeaderboardUnavailableException exception)
         {
@@ -271,7 +265,4 @@ public sealed class RoundCompletionRecorder(
             .Select(index => index * StarMilestoneStep)
             .ToArray();
 
-    private sealed record RankedLeaderboardSubmission(
-        LeaderboardSubmission Submission,
-        int? PreviousRank);
 }

@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
     <PackageReference Include="Npgsql" Version="10.0.3" />
     <ProjectReference Include="../Timing.Contracts/Timing.Contracts.csproj" />
     <PackageReference Include="StackExchange.Redis" Version="2.13.17" />
@@ -13,5 +14,6 @@
   <ItemGroup>
     <Content Include="../../client/public/data/stages.json" Link="data/stages.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../client/public/data/titles.json" Link="data/titles.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../client/public/data/game-center.json" Link="data/game-center.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

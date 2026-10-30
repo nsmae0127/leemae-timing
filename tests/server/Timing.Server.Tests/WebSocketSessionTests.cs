@@ -5,22 +5,126 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
 using Timing.Contracts;
 using Timing.Server.Ads;
 using Timing.Server.Authentication;
 using Timing.Server.Leaderboard;
 using Timing.Server.Observability;
+using Timing.Server.Progression;
 using Timing.Server.Tickets;
 using Timing.Server.WebSockets;
 
 namespace Timing.Server.Tests;
 
-public sealed class WebSocketSessionTests
+public sealed partial class WebSocketSessionTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = false,
     };
+
+    [Fact]
+    public async Task IosStageLeaderboardIncludesExistingProgressAndDoesNotAwardPointsOrTickets()
+    {
+        await using var factory = new TestApplicationFactory();
+        var progress = factory.Services.GetRequiredService<IStageProgressRepository>();
+        const string user = "apple-user-stage-reader";
+        foreach (var player in new[] { user, "apple-user-stage-other" })
+            foreach (var stage in Enumerable.Range(101, 4))
+                await progress.RecordResultAsync(player, stage, 1, 50, default);
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:" + user, "stage-auth", true);
+        await SendAsync(socket, new ProtocolEnvelope<GetBootstrapPayload>
+        {
+            Type = MessageTypes.GetBootstrap, RequestId = "stage-bootstrap",
+            Payload = new() { LeaderboardId = "stage", LeaderboardLimit = 1 },
+        });
+        var bootstrap = (await ReceiveAsync<BootstrapPayload>(socket)).Payload!;
+        Assert.True(bootstrap.PlayerState.StageLeaderboardEnabled);
+        Assert.Equal(1, bootstrap.Leaderboard.CurrentPlayerStageRank);
+        Assert.Equal(5, bootstrap.Leaderboard.CurrentPlayerStageNumber);
+        Assert.Equal(1, bootstrap.Leaderboard.NextOffset);
+        var first = Assert.Single(bootstrap.Leaderboard.Entries);
+        Assert.Equal(5, first.StageNumber);
+        Assert.Equal(TimingTiers.Unranked, first.Tier);
+        Assert.DoesNotContain("apple-user-", first.UserId);
+        Assert.Equal("stage", bootstrap.Leaderboard.SeasonId);
+        Assert.Equal(0, bootstrap.Leaderboard.SeasonEndsAtUnixMs);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await SendAsync(socket, new ProtocolEnvelope<GetLeaderboardPayload>
+            {
+                Type = MessageTypes.GetLeaderboard, RequestId = "stage-page-" + attempt,
+                Payload = new() { LeaderboardId = "stage", Offset = 1, Limit = 1 },
+            });
+            var page = (await ReceiveAsync<LeaderboardPayload>(socket)).Payload!;
+            Assert.Null(page.NextOffset);
+            var entry = Assert.Single(page.Entries);
+            Assert.Equal(1, entry.Rank);
+            Assert.Equal(5, entry.StageNumber);
+            Assert.NotEqual(first.UserId, entry.UserId);
+        }
+        await SendAsync(socket, new ProtocolEnvelope<GetPlayerStatePayload> { Type = MessageTypes.GetPlayerState, RequestId = "after-stage-ranking", Payload = new() });
+        var after = (await ReceiveAsync<PlayerStatePayload>(socket)).Payload!;
+        Assert.Equal(bootstrap.PlayerState.RemainingTickets, after.RemainingTickets);
+        Assert.Equal(bootstrap.PlayerState.WeeklyPoints, after.WeeklyPoints);
+        Assert.Equal(bootstrap.PlayerState.MonthlyPoints, after.MonthlyPoints);
+        Assert.Equal(bootstrap.PlayerState.AlltimePoints, after.AlltimePoints);
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", default);
+    }
+
+    [Fact]
+    public async Task AlltimeLeaderboardPaginatesBeyond100AndBootstrapAdvertisesNextPage()
+    {
+        var repository = new FakeLeaderboardRepository();
+        for (var index = 0; index < 132; index++)
+            await repository.IncrementPointsAsync("alltime_points", $"ranker-{index}", 20, CancellationToken.None);
+        await using var factory = new TestApplicationFactory(leaderboardRepository: repository);
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:pagination-reader", "auth-pages");
+        await SendAsync(socket, new ProtocolEnvelope<GetBootstrapPayload>
+        {
+            Type = MessageTypes.GetBootstrap, RequestId = "bootstrap-pages",
+            Payload = new GetBootstrapPayload { LeaderboardLimit = 100, LeaderboardId = "alltime" },
+        });
+        var bootstrap = (await ReceiveAsync<BootstrapPayload>(socket)).Payload!;
+        Assert.Equal(100, bootstrap.Leaderboard.Entries.Count);
+        Assert.Equal(100, bootstrap.Leaderboard.NextOffset);
+        await SendAsync(socket, new ProtocolEnvelope<GetLeaderboardPayload>
+        {
+            Type = MessageTypes.GetLeaderboard, RequestId = "second-page",
+            Payload = new GetLeaderboardPayload { Limit = 100, LeaderboardId = "alltime", Offset = 100 },
+        });
+        var page = (await ReceiveAsync<LeaderboardPayload>(socket)).Payload!;
+        Assert.Equal(100, page.Offset);
+        Assert.Null(page.NextOffset);
+        Assert.Equal(Enumerable.Range(101, 32), page.Entries.Select(entry => entry.Rank));
+        Assert.Equal(132, bootstrap.Leaderboard.Entries.Concat(page.Entries).Select(entry => entry.UserId).Distinct().Count());
+        Assert.All(page.Entries, entry => Assert.DoesNotContain("ranker-", entry.UserId));
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    public async Task InvalidLeaderboardOffsetReturnsError(int offset)
+    {
+        await using var factory = new TestApplicationFactory();
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:invalid-offset", "auth-offset");
+        await SendAsync(socket, new ProtocolEnvelope<GetLeaderboardPayload>
+        {
+            Type = MessageTypes.GetLeaderboard, RequestId = "invalid-offset",
+            Payload = new GetLeaderboardPayload { Limit = 100, LeaderboardId = "alltime", Offset = offset },
+        });
+        var error = await ReceiveAsync<ErrorPayload>(socket);
+        Assert.Equal(ProtocolErrorCodes.InvalidLeaderboardOffset, error.Payload!.Code);
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
 
     [Fact]
     public async Task AuthenticatedClientCanPingServer()
@@ -637,6 +741,126 @@ public sealed class WebSocketSessionTests
             bootstrap.Payload.DailyRankingPointPolicy.Settlement.TargetLeaderboards);
 
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task IosShareReceiptEnablesTheExistingTicketActionAndRecoversWithoutDoubleGrant()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 10, 24, 1, 0, 0, TimeSpan.Zero));
+        var shares = new IosShareRewardVerifier(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(),
+            AppleAuthenticationTests.CreateMemoryStore(clock), Options.Create(new IosShareRewardOptions { Enabled = true }),
+            Options.Create(new PlayTicketOptions()), new GameCalendar(clock, Options.Create(new GameCalendarOptions())), clock);
+        var tickets = new FakePlayTicketRepository();
+        var claim = (await shares.CreateOpportunityAsync("apple-user-share", default))!;
+        for (var i = 0; i < 3; i++) await tickets.ConsumeAsync("apple-user-share", claim.DayId, default);
+        await using var factory = new TestApplicationFactory(timeProvider: clock, shareRewardVerifier: shares, ticketRepository: tickets,
+            configurationOverrides: new Dictionary<string, string?> { ["IosShareReward:Enabled"] = "true" });
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:apple-user-share", "ios-share-auth", iosRewardTickets: true);
+        await SendAsync(socket, new ProtocolEnvelope<GetBootstrapPayload> { Type = MessageTypes.GetBootstrap, RequestId = "ios-share-bootstrap", Payload = new() });
+        var bootstrap = await ReceiveAsync<BootstrapPayload>(socket);
+        Assert.True(bootstrap.Payload!.PlayerState.ShareRewardEnabled);
+        Assert.False(bootstrap.Payload.PlayerState.AdRewardEnabled);
+        for (var i = 0; i < 2; i++)
+        {
+            await SendAsync(socket, new ProtocolEnvelope<ClaimShareRewardPayload> { Type = MessageTypes.ClaimShareReward, RequestId = "ios-share-" + i, Payload = claim });
+            var response = await ReceiveAsync<ShareRewardGrantedPayload>(socket);
+            Assert.Equal(MessageTypes.ShareRewardGranted, response.Type);
+            Assert.Equal(1, response.Payload!.RemainingTickets);
+            Assert.Equal(1, response.Payload.ShareBonusTicketsGrantedToday);
+        }
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", default);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task IosRewardSettingsAreSentOnlyToClientsThatSupportThem(bool supported)
+    {
+        const string rewardId = "ca-app-pub-9406708857321655/4269475464";
+        const string interstitialId = "ca-app-pub-9406708857321655/7250862024";
+        await using var factory = new TestApplicationFactory(configurationOverrides: new Dictionary<string, string?>
+        {
+            ["IosAds:RewardedAdUnitId"] = rewardId,
+            ["IosAds:InterstitialAdUnitId"] = interstitialId,
+            ["IosShareReward:Enabled"] = "true",
+        });
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:apple-user-compatibility", "ios-auth", supported);
+        await SendAsync(socket, new ProtocolEnvelope<GetBootstrapPayload> { Type = MessageTypes.GetBootstrap, RequestId = "ios-bootstrap", Payload = new() });
+        var bootstrap = await ReceiveAsync<BootstrapPayload>(socket);
+        await SendAsync(socket, new ProtocolEnvelope<GetPlayerStatePayload> { Type = MessageTypes.GetPlayerState, RequestId = "ios-state", Payload = new() });
+        var state = await ReceiveAsync<PlayerStatePayload>(socket);
+        foreach (var player in new[] { bootstrap.Payload!.PlayerState, state.Payload! })
+        {
+            Assert.Equal(supported, player.ShareRewardEnabled);
+            Assert.Equal(supported, player.AdRewardEnabled);
+            Assert.Equal(supported ? rewardId : null, player.AdRewardAdGroupId);
+            Assert.Equal(supported, player.StoryInterstitialAd!.Enabled);
+            Assert.Equal(supported, player.StageLeaderboardEnabled);
+            Assert.Equal(supported ? interstitialId : null, player.StoryInterstitialAd.AdGroupId);
+            Assert.Equal(4, player.StoryInterstitialAd.FirstEligibleTransition);
+            Assert.Equal(4, player.StoryInterstitialAd.TransitionInterval);
+            Assert.Equal(2, player.StoryInterstitialAd.MaximumImpressionsPerDay);
+            Assert.Equal(300, player.StoryInterstitialAd.MinimumIntervalSeconds);
+            Assert.Equal(600, player.StoryInterstitialAd.RewardedAdSuppressionSeconds);
+            if (!supported) AssertDisabledAppleAds(player);
+        }
+        // A released client must still be able to start playing when server-side ads are configured.
+        await SendAsync(socket, new ProtocolEnvelope<StartRoundPayload> { Type = MessageTypes.StartRound, RequestId = "ios-start", Payload = new() { GameMode = "daily" } });
+        var started = await ReceiveAsync<RoundStartedPayload>(socket);
+        Assert.Equal(MessageTypes.RoundStarted, started.Type);
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", default);
+    }
+
+    [Fact]
+    public async Task ApplePlayerWithoutAdsReceivesNullAdIdsInBootstrapAndPlayerState()
+    {
+        await using var factory = new TestApplicationFactory(
+            storyInterstitialAdGroupId: StoryInterstitialAdOptions.TestAdGroupId,
+            configurationOverrides: new Dictionary<string, string?>
+            {
+                ["IosAds:RewardedAdUnitId"] = "",
+                ["IosAds:InterstitialAdUnitId"] = "",
+            });
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:apple-user-no-ads", "apple-auth");
+
+        await SendAsync(socket, new ProtocolEnvelope<GetBootstrapPayload>
+        {
+            Type = MessageTypes.GetBootstrap,
+            RequestId = "apple-bootstrap",
+            Payload = new GetBootstrapPayload { LeaderboardLimit = 10 },
+        });
+        var bootstrap = await ReceiveAsync<BootstrapPayload>(socket);
+        AssertDisabledAppleAds(bootstrap.Payload!.PlayerState);
+
+        await SendAsync(socket, new ProtocolEnvelope<GetPlayerStatePayload>
+        {
+            Type = MessageTypes.GetPlayerState,
+            RequestId = "apple-player-state",
+            Payload = new GetPlayerStatePayload(),
+        });
+        var playerState = await ReceiveAsync<PlayerStatePayload>(socket);
+        AssertDisabledAppleAds(playerState.Payload!);
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    private static void AssertDisabledAppleAds(PlayerStatePayload playerState)
+    {
+        Assert.False(playerState.ShareRewardEnabled);
+        Assert.False(playerState.AdRewardEnabled);
+        Assert.Null(playerState.AdRewardAdGroupId);
+        var interstitial = Assert.IsType<StoryInterstitialAdPolicyPayload>(playerState.StoryInterstitialAd);
+        Assert.False(interstitial.Enabled);
+        // The client contract accepts null/omitted IDs for a disabled policy, never an empty string.
+        Assert.Null(interstitial.AdGroupId);
+        Assert.True(interstitial.FirstEligibleTransition > 0);
+        Assert.True(interstitial.TransitionInterval > 0);
+        Assert.True(interstitial.MaximumImpressionsPerDay > 0);
     }
 
     [Fact]
@@ -1653,14 +1877,14 @@ public sealed class WebSocketSessionTests
             RewardUnit = "랭킹전 티켓",
         };
 
-    private static async Task AuthenticateAsync(WebSocket socket, string token, string requestId)
+    private static async Task AuthenticateAsync(WebSocket socket, string token, string requestId, bool iosRewardTickets = false)
     {
-        await SendAsync(socket, new ProtocolEnvelope<AuthenticatePayload>
+        await SendAsync(socket, new ProtocolEnvelope<object>
         {
             Type = MessageTypes.Authenticate,
             RequestId = requestId,
             SentAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-            Payload = new AuthenticatePayload { Token = token },
+            Payload = iosRewardTickets ? new AuthenticatePayload { Token = token, IosRewardTickets = true } : new { token },
         });
 
         var authenticated = await ReceiveAsync<AuthenticatedPayload>(socket);
@@ -1864,7 +2088,72 @@ public sealed class WebSocketSessionTests
         }
     }
 
-    private sealed class GatedLeaderboardRepository : ILeaderboardRepository
+    [Fact]
+    public async Task SlowLeaderboardDoesNotChangeStopReceiptTimeOrResponseOrder()
+    {
+        var clock = new ManualTimeProvider(DateTimeOffset.Parse("2026-07-19T03:00:00Z", CultureInfo.InvariantCulture));
+        var observedClock = new ObservingTimeProvider(clock);
+        var leaderboard = new GatedLeaderboardRepository(blockPage: true);
+        await using var factory = new TestApplicationFactory(timeProvider: observedClock,
+            leaderboardRepository: leaderboard);
+        using var socket = await ConnectAsync(factory);
+        _ = await ReceiveAsync<HelloPayload>(socket);
+        await AuthenticateAsync(socket, "dev:receive-time-player", "auth");
+        await SendAsync(socket, new ProtocolEnvelope<StartRoundPayload>
+        {
+            Type = MessageTypes.StartRound, RequestId = "start",
+            Payload = new StartRoundPayload { GameMode = "daily" },
+        });
+        var started = (await ReceiveAsync<RoundStartedPayload>(socket)).Payload!;
+        await SendAsync(socket, new ProtocolEnvelope<GetLeaderboardPayload>
+        {
+            Type = MessageTypes.GetLeaderboard, RequestId = "slow-ranking",
+            Payload = new GetLeaderboardPayload(),
+        });
+        await leaderboard.EnrichmentStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        try
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(started.TargetDurationMs));
+            var receipt = observedClock.ObserveNextTimestamp();
+            await SendAsync(socket, new ProtocolEnvelope<StopRoundPayload>
+            {
+                Type = MessageTypes.StopRound, RequestId = "stop",
+                Payload = new StopRoundPayload { RoundId = started.RoundId },
+            });
+            await receipt.WaitAsync(TimeSpan.FromSeconds(2));
+            // Simulate five seconds spent waiting on the earlier ranking request.
+            clock.Advance(TimeSpan.FromSeconds(5));
+        }
+        finally { leaderboard.AllowEnrichment.TrySetResult(); }
+
+        Assert.Equal("slow-ranking", (await ReceiveAsync<LeaderboardPayload>(socket)).RequestId);
+        var result = await ReceiveAsync<RoundResultPayload>(socket);
+        Assert.Equal("stop", result.RequestId);
+        Assert.Equal(started.TargetDurationMs, result.Payload!.RawElapsedMs);
+        Assert.Equal(0, result.Payload.ScoreMs);
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Test complete", CancellationToken.None);
+    }
+
+    private sealed class ObservingTimeProvider(ManualTimeProvider clock) : TimeProvider
+    {
+        private TaskCompletionSource? _nextRead;
+        public override long TimestampFrequency => clock.TimestampFrequency;
+        public override DateTimeOffset GetUtcNow() => clock.GetUtcNow();
+        public Task ObserveNextTimestamp()
+        {
+            var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Interlocked.Exchange(ref _nextRead, signal);
+            return signal.Task;
+        }
+        public override long GetTimestamp()
+        {
+            var timestamp = clock.GetTimestamp();
+            Interlocked.Exchange(ref _nextRead, null)?.TrySetResult();
+            return timestamp;
+        }
+    }
+
+    private sealed class GatedLeaderboardRepository(bool blockPage = false) : ILeaderboardRepository
     {
         private readonly FakeLeaderboardRepository _inner = new();
 
@@ -1874,16 +2163,34 @@ public sealed class WebSocketSessionTests
         public TaskCompletionSource AllowEnrichment { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<LeaderboardSubmission> SubmitScoreAsync(
+        public async Task<LeaderboardSubmission> SubmitScoreAsync(
             string seasonId,
             string userId,
             double scoreMs,
-            CancellationToken cancellationToken) =>
-            _inner.SubmitScoreAsync(
+            CancellationToken cancellationToken)
+        {
+            if (!blockPage)
+            {
+                EnrichmentStarted.TrySetResult();
+                await AllowEnrichment.Task.WaitAsync(cancellationToken);
+            }
+            return await _inner.SubmitScoreAsync(
                 seasonId,
                 userId,
                 scoreMs,
                 cancellationToken);
+        }
+
+        public async Task<IReadOnlyList<LeaderboardEntry>> GetPageAsync(
+            string seasonId, int offset, int limit, CancellationToken cancellationToken)
+        {
+            if (blockPage)
+            {
+                EnrichmentStarted.TrySetResult();
+                await AllowEnrichment.Task.WaitAsync(cancellationToken);
+            }
+            return await _inner.GetPageAsync(seasonId, offset, limit, cancellationToken);
+        }
 
         public Task<IReadOnlyList<LeaderboardEntry>> GetTopAsync(
             string seasonId,
@@ -1896,8 +2203,6 @@ public sealed class WebSocketSessionTests
             string userId,
             CancellationToken cancellationToken)
         {
-            EnrichmentStarted.TrySetResult();
-            await AllowEnrichment.Task.WaitAsync(cancellationToken);
             return await _inner.GetPlayerStandingAsync(
                 seasonId,
                 userId,

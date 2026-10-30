@@ -21,6 +21,8 @@ public sealed class FakeLeaderboardRepository : ILeaderboardRepository
         {
             var key = (seasonId, userId);
             var isPersonalBest = !_scores.TryGetValue(key, out var existing) || scoreMs < existing.ScoreMs;
+            int? previousRank = existing is null ? null :
+                GetOrderedScores(seasonId).FindIndex(entry => entry.UserId == userId) + 1;
             if (isPersonalBest)
             {
                 existing = new StoredScore(scoreMs, _nextTimestamp++);
@@ -32,12 +34,20 @@ public sealed class FakeLeaderboardRepository : ILeaderboardRepository
             return Task.FromResult(new LeaderboardSubmission(
                 isPersonalBest,
                 rank,
-                existing!.AchievedAtUnixMs));
+                existing!.AchievedAtUnixMs,
+                previousRank));
         }
     }
 
     public Task<IReadOnlyList<LeaderboardEntry>> GetTopAsync(
         string seasonId,
+        int limit,
+        CancellationToken cancellationToken) =>
+        GetPageAsync(seasonId, 0, limit, cancellationToken);
+
+    public Task<IReadOnlyList<LeaderboardEntry>> GetPageAsync(
+        string seasonId,
+        int offset,
         int limit,
         CancellationToken cancellationToken)
     {
@@ -46,9 +56,10 @@ public sealed class FakeLeaderboardRepository : ILeaderboardRepository
         lock (_lock)
         {
             IReadOnlyList<LeaderboardEntry> result = GetOrderedScores(seasonId)
+                .Skip(offset)
                 .Take(limit)
                 .Select((entry, index) => new LeaderboardEntry(
-                    index + 1,
+                    offset + index + 1,
                     entry.UserId,
                     entry.Score.ScoreMs,
                     entry.Score.AchievedAtUnixMs))
@@ -188,6 +199,10 @@ public sealed class UnavailableLeaderboardRepository : ILeaderboardRepository
         string seasonId,
         int limit,
         CancellationToken cancellationToken) =>
+        throw new LeaderboardUnavailableException("Unavailable in test.");
+
+    public Task<IReadOnlyList<LeaderboardEntry>> GetPageAsync(
+        string seasonId, int offset, int limit, CancellationToken cancellationToken) =>
         throw new LeaderboardUnavailableException("Unavailable in test.");
 
     public Task<LeaderboardStanding?> GetPlayerStandingAsync(

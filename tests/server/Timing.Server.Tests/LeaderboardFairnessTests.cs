@@ -1,9 +1,43 @@
 using Timing.Server.Leaderboard;
+using Microsoft.Extensions.DependencyInjection;
+using Timing.Contracts;
+using Timing.Server.Game;
+using Timing.Server.Progression;
 
 namespace Timing.Server.Tests;
 
 public sealed class LeaderboardFairnessTests
 {
+    [Fact]
+    public async Task CompletionPreservesPreviousRankAndDeltaFromAtomicSubmission()
+    {
+        var repository = new InMemoryLeaderboardRepository(TimeProvider.System);
+        using var factory = new TestApplicationFactory(leaderboardRepository: repository);
+        var calendar = factory.Services.GetRequiredService<GameCalendar>().GetCurrent();
+        var recorder = factory.Services.GetRequiredService<RoundCompletionRecorder>();
+        var board = $"daily:{calendar.DayId}";
+        await repository.SubmitScoreAsync(board, "player", 30, default);
+        await repository.SubmitScoreAsync(board, "opponent", 20, default);
+        var result = new RoundResultPayload
+        {
+            RoundId = "improved", GameMode = "daily", IsRankedAttempt = true,
+            ScoreMs = 10, SeasonId = calendar.SeasonId,
+        };
+        await recorder.RecordAsync(result, "player", calendar, default);
+        Assert.True(result.LeaderboardRecorded);
+        Assert.Equal(2, result.PreviousLeaderboardRank);
+        Assert.Equal(1, result.LeaderboardRank);
+        Assert.Equal(1, result.LeaderboardRankDelta);
+
+        result.RoundId = "unchanged";
+        result.ScoreMs = 40;
+        await recorder.RecordAsync(result, "player", calendar, default);
+        Assert.False(result.IsPersonalBest);
+        Assert.Equal(1, result.PreviousLeaderboardRank);
+        Assert.Equal(1, result.LeaderboardRank);
+        Assert.Equal(0, result.LeaderboardRankDelta);
+    }
+
     [Fact]
     public async Task EqualScoresUseEarlierAchievementAsTieBreaker()
     {

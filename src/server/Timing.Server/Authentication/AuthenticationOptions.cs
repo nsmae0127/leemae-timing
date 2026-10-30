@@ -9,6 +9,7 @@ public sealed class AuthenticationOptions
     public const string SectionName = "Authentication";
     public const string DevelopmentMode = "Development";
     public const string AppsInTossLoginMode = "AppsInTossLogin";
+    public const string AppleMode = "Apple";
 
     public string Mode { get; set; } = DevelopmentMode;
 
@@ -22,6 +23,8 @@ public sealed class AuthenticationOptions
 
     public bool IsDevelopmentMode() =>
         string.Equals(Mode, DevelopmentMode, StringComparison.OrdinalIgnoreCase);
+
+    public bool IsAppleMode() => string.Equals(Mode, AppleMode, StringComparison.OrdinalIgnoreCase);
 
     public bool IsAppsInTossLoginMode() =>
         string.Equals(Mode, AppsInTossLoginMode, StringComparison.OrdinalIgnoreCase);
@@ -41,6 +44,8 @@ public sealed class AuthenticationOptionsValidator(IHostEnvironment environment)
         {
             return ValidateAppsInTossLoginOptions(options);
         }
+
+        if (options.IsAppleMode()) return ValidateOptionsResult.Success;
 
         if (!options.IsDevelopmentMode())
         {

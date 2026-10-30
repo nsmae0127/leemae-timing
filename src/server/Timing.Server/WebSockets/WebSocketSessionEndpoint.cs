@@ -23,6 +23,8 @@ public sealed class WebSocketSessionEndpoint(
     ILeaderboardRepository leaderboardRepository,
     IOptions<LeaderboardOptions> leaderboardOptions,
     LeaderboardPayloadFactory leaderboardPayloadFactory,
+    LiveLeaderboardService liveLeaderboard,
+    StageLeaderboardService stageLeaderboard,
     IPlayTicketRepository ticketRepository,
     IShareRewardVerifier shareRewardVerifier,
     IAdRewardVerifier adRewardVerifier,
@@ -45,7 +47,9 @@ public sealed class WebSocketSessionEndpoint(
     TimingServerMetrics metrics,
     IGameAnalyticsRecorder gameAnalytics,
     OperationalLogThrottler logThrottler,
-    ILogger<WebSocketSessionEndpoint> logger)
+    ILogger<WebSocketSessionEndpoint> logger,
+    IOptions<IosAdsOptions> iosAds,
+    IosShareRewardVerifier iosShare)
 {
     private readonly ConcurrentDictionary<WebSocket, WebSocketOutboundQueue> _outboundQueues =
         new(ReferenceEqualityComparer.Instance);
@@ -98,15 +102,16 @@ public sealed class WebSocketSessionEndpoint(
         try
         {
             await SendHelloAsync(socket, context.RequestAborted);
-            authenticatedUserId = await AuthenticateAsync(
+            var identity = await AuthenticateAsync(
                 socket,
                 sessionId,
                 connectionAdmission,
                 context.RequestAborted);
-            if (authenticatedUserId is null)
+            if (identity is null)
             {
                 return;
             }
+            authenticatedUserId = identity.Value.UserId;
 
             using var sessionScope = logger.BeginScope(new Dictionary<string, object>
             {
@@ -119,16 +124,27 @@ public sealed class WebSocketSessionEndpoint(
                 authenticatedUserId);
             var gameSession = new TimingGameSession(timeProvider, timingGameOptions.Value);
 
-            await ProcessMessagesAsync(
-                socket,
-                authenticatedUserId,
-                sessionId,
-                gameSession,
-                context.RequestAborted);
+            using var monitorCancellation = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            var monitor = authenticatedUserId.StartsWith("apple-user-", StringComparison.Ordinal)
+                ? MonitorAppleSessionAsync(socket, identity.Value.Token, monitorCancellation.Token)
+                : Task.CompletedTask;
+            try
+            {
+                await ProcessMessagesAsync(socket, authenticatedUserId, sessionId, gameSession, identity.Value.IosRewardTickets, context.RequestAborted);
+            }
+            finally
+            {
+                await monitorCancellation.CancelAsync();
+                await monitor;
+            }
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
             logger.LogDebug("WebSocket request was canceled");
+        }
+        catch (WebSocketSessionCloseException exception)
+        {
+            await CloseIfNeededAsync(socket, exception.Status, exception.Message);
         }
         catch (WebSocketException exception)
         {
@@ -165,7 +181,7 @@ public sealed class WebSocketSessionEndpoint(
         }, cancellationToken);
     }
 
-    private async Task<string?> AuthenticateAsync(
+    private async Task<(string UserId, string Token, bool IosRewardTickets)?> AuthenticateAsync(
         WebSocket socket,
         string sessionId,
         WebSocketAdmissionController.ConnectionLease connectionAdmission,
@@ -301,7 +317,31 @@ public sealed class WebSocketSessionEndpoint(
             },
         }, requestCancellationToken);
 
-        return result.UserId;
+        return (result.UserId, request.Payload.Token, request.Payload.IosRewardTickets);
+    }
+
+    private async Task MonitorAppleSessionAsync(WebSocket socket, string token, CancellationToken ct)
+    {
+        // Keep revocation checks outside packet handling so Redis latency cannot
+        // affect server-side start/stop timestamps. Logout also closes live sessions.
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                if (!(await authenticator.AuthenticateAsync(token, ct)).Succeeded)
+                {
+                    socket.Abort();
+                    return;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(10), ct);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            socket.Abort();
+            logger.LogWarning("Apple session validation failed; connection closed.");
+        }
     }
 
     private async Task ProcessMessagesAsync(
@@ -309,6 +349,7 @@ public sealed class WebSocketSessionEndpoint(
         string userId,
         string sessionId,
         TimingGameSession gameSession,
+        bool iosRewardTickets,
         CancellationToken cancellationToken)
     {
         var rateLimiter = new SessionMessageRateLimiter(
@@ -318,46 +359,23 @@ public sealed class WebSocketSessionEndpoint(
             timeProvider,
             sessionOptions.Value.LatencyProbeCount,
             sessionOptions.Value.MaximumAcceptedProbeRoundTripMs);
+        await using var inboundQueue = new WebSocketInboundQueue(
+            token => ReceiveAuthenticatedTextMessageAsync(socket, token),
+            _ => ValidateInboundRate(rateLimiter),
+            () => metrics.Failure("admission", "inboundQueueFull"),
+            sessionOptions.Value.InboundQueueCapacity,
+            cancellationToken);
         await SendNextLatencyProbeAsync(socket, latencyTracker, cancellationToken);
 
-        while (socket.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
+        while (!cancellationToken.IsCancellationRequested)
         {
-            using var incomingMessage = await ReceiveAuthenticatedTextMessageAsync(socket, cancellationToken);
+            using var incomingMessage = await inboundQueue.ReadAsync(cancellationToken);
             if (incomingMessage is null)
             {
                 return;
             }
 
             var json = incomingMessage.Content;
-
-            if (!rateLimiter.TryAcquire())
-            {
-                metrics.Failure("rateLimit", "session");
-                if (logThrottler.ShouldLog("rate-limit:session", TimeSpan.FromSeconds(10)))
-                {
-                    logger.LogWarning("WebSocket session message rate limit exceeded");
-                }
-                await CloseIfNeededAsync(
-                    socket,
-                    (WebSocketCloseStatus)ProtocolCloseStatus.TooManyMessages,
-                    "Message rate limit exceeded");
-                return;
-            }
-
-            if (!globalMessageRateLimiter.TryAcquire(
-                    sessionOptions.Value.MaximumMessagesPerSecondGlobal))
-            {
-                metrics.Failure("rateLimit", "global");
-                if (logThrottler.ShouldLog("rate-limit:global", TimeSpan.FromSeconds(10)))
-                {
-                    logger.LogWarning("Global WebSocket message rate limit exceeded");
-                }
-                await CloseIfNeededAsync(
-                    socket,
-                    (WebSocketCloseStatus)ProtocolCloseStatus.TooManyMessages,
-                    "Global message rate limit exceeded");
-                return;
-            }
 
             if (!ProtocolEnvelopeDecoder.TryDecode(json, out var metadata))
             {
@@ -379,6 +397,9 @@ public sealed class WebSocketSessionEndpoint(
                 continue;
             }
             metrics.Message("in", metadata.Type);
+            metrics.InboundQueueWait(metadata.Type,
+                timeProvider.GetElapsedTime(incomingMessage.ReceivedAtTimestamp).TotalMilliseconds);
+            using var requestMeasurement = metrics.MeasureRequest(metadata.Type);
 
             if (gameSession.ExpireIfOverdue(incomingMessage.ReceivedAtTimestamp))
             {
@@ -447,13 +468,13 @@ public sealed class WebSocketSessionEndpoint(
                     return;
                 }
 
-                var receivedAt = GetUnixTimeMilliseconds();
+                var receivedAt = incomingMessage.ReceivedAtUnixMs;
                 var sentAt = GetUnixTimeMilliseconds();
                 await SendAsync(socket, new ProtocolEnvelope<PongPayload>
                 {
                     Type = MessageTypes.Pong,
                     RequestId = metadata.RequestId,
-                    SentAtUnixMs = receivedAt,
+                    SentAtUnixMs = sentAt,
                     Payload = new PongPayload
                     {
                         ClientTimeUnixMs = request.Payload.ClientTimeUnixMs,
@@ -858,9 +879,16 @@ public sealed class WebSocketSessionEndpoint(
 
                 var calendar = gameCalendar.GetCurrent();
                 var leaderboardId = LeaderboardIdResolver.Resolve(request.Payload.LeaderboardId, calendar);
+                if (leaderboardId == "stage" && !IsStageLeaderboardEnabled(userId, iosRewardTickets))
+                {
+                    await SendErrorAsync(socket, metadata.RequestId, ProtocolErrorCodes.InvalidMessage, "Stage leaderboard is not supported by this client.", cancellationToken);
+                    continue;
+                }
+                var stageLeaderboardTask = leaderboardId == "stage"
+                    ? stageLeaderboard.CreateAsync(userId, 0, limit, cancellationToken) : null;
                 var ticketTask = ticketRepository.GetStateAsync(userId, calendar.DayId, cancellationToken);
                 var standingTask = GetPlayerStandingWithFallbackAsync(
-                    leaderboardId,
+                    leaderboardId == "stage" ? $"daily:{calendar.DayId}" : leaderboardId,
                     userId,
                     calendar,
                     cancellationToken);
@@ -870,9 +898,10 @@ public sealed class WebSocketSessionEndpoint(
                     cancellationToken);
                 var achievementTask = achievementRepository.GetProfileAsync(userId, cancellationToken);
                 var stageProgressTask = stageProgressRepository.GetAsync(userId, cancellationToken);
-                var entriesTask = leaderboardRepository.GetTopAsync(
+                var entriesTask = leaderboardRepository.GetPageAsync(
                     leaderboardId,
-                    limit,
+                    0,
+                    limit + 1,
                     cancellationToken);
                 try
                 {
@@ -882,7 +911,8 @@ public sealed class WebSocketSessionEndpoint(
                         pointStandingsTask,
                         achievementTask,
                         stageProgressTask,
-                        entriesTask);
+                        entriesTask,
+                        (Task?)stageLeaderboardTask ?? Task.CompletedTask);
                 }
                 catch (Exception) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -905,14 +935,15 @@ public sealed class WebSocketSessionEndpoint(
 
                 if (!standingTask.IsCompletedSuccessfully ||
                     !pointStandingsTask.IsCompletedSuccessfully ||
-                    !entriesTask.IsCompletedSuccessfully)
+                    !entriesTask.IsCompletedSuccessfully ||
+                    stageLeaderboardTask is { IsCompletedSuccessfully: false })
                 {
                     await SendDependencyErrorAsync(
                         socket,
                         metadata.RequestId,
                         ProtocolErrorCodes.LeaderboardUnavailable,
                         "The leaderboard is temporarily unavailable.",
-                        standingTask.Exception ?? pointStandingsTask.Exception ?? entriesTask.Exception,
+                        standingTask.Exception ?? pointStandingsTask.Exception ?? entriesTask.Exception ?? stageLeaderboardTask?.Exception,
                         "Bootstrap leaderboard query failed",
                         cancellationToken);
                     continue;
@@ -954,12 +985,13 @@ public sealed class WebSocketSessionEndpoint(
                     calendar.DayId,
                     userId,
                     stageProgressPayload.HighestUnlockedStageId);
-                var leaderboardPayload = await leaderboardPayloadFactory.CreateAsync(
+                var leaderboardPayload = stageLeaderboardTask?.Result ?? await leaderboardPayloadFactory.CreateAsync(
                     leaderboardId,
                     calendar.SeasonEndsAtUnixMs,
-                    entriesTask.Result,
+                    entriesTask.Result.Take(limit).ToList(),
                     userId,
                     cancellationToken);
+                if (stageLeaderboardTask is null) leaderboardPayload.NextOffset = entriesTask.Result.Count > limit ? limit : null;
                 await SendAsync(socket, new ProtocolEnvelope<BootstrapPayload>
                 {
                     Type = MessageTypes.Bootstrap,
@@ -969,19 +1001,18 @@ public sealed class WebSocketSessionEndpoint(
                     {
                         PlayerState = new PlayerStatePayload
                         {
+                            StageLeaderboardEnabled = IsStageLeaderboardEnabled(userId, iosRewardTickets),
                             DayId = calendar.DayId,
                             RemainingTickets = ticketState.RemainingTickets,
                             DailyBaseTickets = ticketOptions.Value.DailyBaseTickets,
                             ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
-                            ShareRewardEnabled = contactsViralRewardOptions.Value.Enabled,
+                            ShareRewardEnabled = IsShareRewardEnabled(userId, iosRewardTickets),
                             AdBonusTicketsGrantedToday = ticketState.AdBonusTicketsGrantedToday,
                             MaximumAdBonusTickets = ticketOptions.Value.MaximumAdBonusTickets,
-                            AdRewardEnabled = adRewardOptions.Value.IsEnabled,
-                            AdRewardAdGroupId = adRewardOptions.Value.IsEnabled
-                                ? adRewardOptions.Value.AdGroupId
-                                : null,
+                            AdRewardEnabled = IsAdRewardEnabled(userId, iosRewardTickets),
+                            AdRewardAdGroupId = AdRewardGroupId(userId, iosRewardTickets),
                             StoryInterstitialAd =
-                                CreateStoryInterstitialAdPolicy(storyInterstitialAdOptions.Value),
+                                CreateStoryInterstitialAdPolicy(storyInterstitialAdOptions.Value, userId, iosRewardTickets),
                             RankedAttemptsRemaining = ticketState.RankedAttemptsRemaining,
                             SeasonId = calendar.SeasonId,
                             SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
@@ -1049,21 +1080,58 @@ public sealed class WebSocketSessionEndpoint(
                     continue;
                 }
 
+                var offset = request.Payload.Offset ?? 0;
+                if (offset < 0 || offset > int.MaxValue - limit - 1)
+                {
+                    await SendErrorAsync(socket, metadata.RequestId,
+                        ProtocolErrorCodes.InvalidLeaderboardOffset,
+                        "Leaderboard offset is out of range.", cancellationToken);
+                    continue;
+                }
+
                 try
                 {
                     var calendar = gameCalendar.GetCurrent();
+                    var livePayload = await liveLeaderboard.TryCreateAsync(request.Payload, userId,
+                        iosRewardTickets, offset, limit, cancellationToken);
+                    if (livePayload is not null)
+                    {
+                        await SendAsync(socket, new ProtocolEnvelope<LeaderboardPayload>
+                        {
+                            Type = MessageTypes.Leaderboard, RequestId = metadata.RequestId,
+                            SentAtUnixMs = GetUnixTimeMilliseconds(), Payload = livePayload,
+                        }, cancellationToken);
+                        continue;
+                    }
                     var leaderboardId = LeaderboardIdResolver.Resolve(request.Payload.LeaderboardId, calendar);
-                    var entries = await leaderboardRepository.GetTopAsync(
+                    if (leaderboardId == "stage")
+                    {
+                        if (!IsStageLeaderboardEnabled(userId, iosRewardTickets))
+                        {
+                            await SendErrorAsync(socket, metadata.RequestId, ProtocolErrorCodes.InvalidMessage, "Stage leaderboard is not supported by this client.", cancellationToken);
+                            continue;
+                        }
+                        await SendAsync(socket, new ProtocolEnvelope<LeaderboardPayload>
+                        {
+                            Type = MessageTypes.Leaderboard, RequestId = metadata.RequestId, SentAtUnixMs = GetUnixTimeMilliseconds(),
+                            Payload = await stageLeaderboard.CreateAsync(userId, offset, limit, cancellationToken),
+                        }, cancellationToken);
+                        continue;
+                    }
+                    var entries = await leaderboardRepository.GetPageAsync(
                         leaderboardId,
-                        limit,
+                        offset,
+                        limit + 1,
                         cancellationToken);
                     var leaderboardPayload = await leaderboardPayloadFactory.CreateAsync(
                         leaderboardId,
                         calendar.SeasonEndsAtUnixMs,
-                        entries,
+                        entries.Take(limit).ToList(),
                         userId,
                         cancellationToken);
 
+                    leaderboardPayload.Offset = offset;
+                    leaderboardPayload.NextOffset = entries.Count > limit ? offset + limit : null;
                     await SendAsync(socket, new ProtocolEnvelope<LeaderboardPayload>
                     {
                         Type = MessageTypes.Leaderboard,
@@ -1072,7 +1140,7 @@ public sealed class WebSocketSessionEndpoint(
                         Payload = leaderboardPayload,
                     }, cancellationToken);
                 }
-                catch (LeaderboardUnavailableException exception)
+                catch (Exception exception) when (exception is LeaderboardUnavailableException or StageProgressStoreUnavailableException)
                 {
                     logger.LogWarning(exception, "Leaderboard query failed for user {UserId}", userId);
                     await SendErrorAsync(
@@ -1195,19 +1263,18 @@ public sealed class WebSocketSessionEndpoint(
                     SentAtUnixMs = GetUnixTimeMilliseconds(),
                     Payload = new PlayerStatePayload
                     {
+                        StageLeaderboardEnabled = IsStageLeaderboardEnabled(userId, iosRewardTickets),
                         DayId = calendar.DayId,
                         RemainingTickets = ticketState.RemainingTickets,
                         DailyBaseTickets = ticketOptions.Value.DailyBaseTickets,
                         ShareBonusTicketsGrantedToday = ticketState.ShareBonusTicketsGrantedToday,
-                        ShareRewardEnabled = contactsViralRewardOptions.Value.Enabled,
+                        ShareRewardEnabled = IsShareRewardEnabled(userId, iosRewardTickets),
                         AdBonusTicketsGrantedToday = ticketState.AdBonusTicketsGrantedToday,
                         MaximumAdBonusTickets = ticketOptions.Value.MaximumAdBonusTickets,
-                        AdRewardEnabled = adRewardOptions.Value.IsEnabled,
-                        AdRewardAdGroupId = adRewardOptions.Value.IsEnabled
-                            ? adRewardOptions.Value.AdGroupId
-                            : null,
+                        AdRewardEnabled = IsAdRewardEnabled(userId, iosRewardTickets),
+                        AdRewardAdGroupId = AdRewardGroupId(userId, iosRewardTickets),
                         StoryInterstitialAd =
-                            CreateStoryInterstitialAdPolicy(storyInterstitialAdOptions.Value),
+                            CreateStoryInterstitialAdPolicy(storyInterstitialAdOptions.Value, userId, iosRewardTickets),
                         RankedAttemptsRemaining = ticketState.RankedAttemptsRemaining,
                         SeasonId = calendar.SeasonId,
                         SeasonEndsAtUnixMs = calendar.SeasonEndsAtUnixMs,
@@ -1495,14 +1562,14 @@ public sealed class WebSocketSessionEndpoint(
                     cancellationToken);
                 if (!verification.Succeeded || verification.OperationId is null)
                 {
-                    var status = adRewardOptions.Value.IsEnabled ? "rejected" : "disabled";
+                    var status = verification.Pending ? "pending" : IsAdRewardEnabled(userId, iosRewardTickets) ? "rejected" : "disabled";
                     metrics.AdRewardClaim(status);
                     gameAnalytics.AdRewardClaim(calendar.DayId, status);
                     await SendErrorAsync(
                         socket,
                         metadata.RequestId,
-                        ProtocolErrorCodes.InvalidAdRewardClaim,
-                        "The ad reward claim is invalid.",
+                        verification.Pending ? ProtocolErrorCodes.TicketsUnavailable : ProtocolErrorCodes.InvalidAdRewardClaim,
+                        verification.Pending ? "The ad provider is still confirming the reward." : "The ad reward claim is invalid.",
                         cancellationToken);
                     continue;
                 }
@@ -1581,6 +1648,18 @@ public sealed class WebSocketSessionEndpoint(
 
             throw new InvalidOperationException($"No handler was registered for {messageKind}.");
         }
+    }
+
+    private void ValidateInboundRate(SessionMessageRateLimiter rateLimiter)
+    {
+        var reason = !rateLimiter.TryAcquire() ? "session" :
+            !globalMessageRateLimiter.TryAcquire(sessionOptions.Value.MaximumMessagesPerSecondGlobal) ? "global" : null;
+        if (reason is null) return;
+        metrics.Failure("rateLimit", reason);
+        if (logThrottler.ShouldLog($"rate-limit:{reason}", TimeSpan.FromSeconds(10)))
+            logger.LogWarning("WebSocket {Scope} message rate limit exceeded", reason);
+        throw new WebSocketSessionCloseException(ProtocolCloseStatus.TooManyMessages,
+            "Message rate limit exceeded");
     }
 
     private void RecordProgressSnapshot(
@@ -1688,18 +1767,34 @@ public sealed class WebSocketSessionEndpoint(
             Description = challenge.Description,
         };
 
-    private static StoryInterstitialAdPolicyPayload CreateStoryInterstitialAdPolicy(
-        StoryInterstitialAdOptions options) =>
-        new()
+    private bool IsAdRewardEnabled(string userId, bool iosRewardTickets) => userId.StartsWith("apple-user-", StringComparison.Ordinal)
+        ? iosRewardTickets && iosAds.Value.RewardedEnabled : adRewardOptions.Value.IsEnabled;
+
+    private static bool IsStageLeaderboardEnabled(string userId, bool iosRewardTickets) =>
+        iosRewardTickets && userId.StartsWith("apple-user-", StringComparison.Ordinal);
+
+    private bool IsShareRewardEnabled(string userId, bool iosRewardTickets) => userId.StartsWith("apple-user-", StringComparison.Ordinal)
+        ? iosRewardTickets && iosShare.Enabled : contactsViralRewardOptions.Value.Enabled;
+
+    private string? AdRewardGroupId(string userId, bool iosRewardTickets) => !IsAdRewardEnabled(userId, iosRewardTickets) ? null :
+        userId.StartsWith("apple-user-", StringComparison.Ordinal) ? iosAds.Value.RewardedAdUnitId : adRewardOptions.Value.AdGroupId;
+
+    private StoryInterstitialAdPolicyPayload CreateStoryInterstitialAdPolicy(
+        StoryInterstitialAdOptions options, string userId, bool iosRewardTickets)
+    {
+        var isAppleUser = userId.StartsWith("apple-user-", StringComparison.Ordinal);
+        var enabled = isAppleUser ? iosRewardTickets && !string.IsNullOrEmpty(iosAds.Value.InterstitialAdUnitId) : options.IsEnabled;
+        return new()
         {
-            Enabled = options.IsEnabled,
-            AdGroupId = options.IsEnabled ? options.AdGroupId : null,
+            Enabled = enabled,
+            AdGroupId = enabled ? (isAppleUser ? iosAds.Value.InterstitialAdUnitId : options.AdGroupId) : null,
             FirstEligibleTransition = options.FirstEligibleTransition,
             TransitionInterval = options.TransitionInterval,
             MaximumImpressionsPerDay = options.MaximumImpressionsPerDay,
             MinimumIntervalSeconds = options.MinimumIntervalSeconds,
             RewardedAdSuppressionSeconds = options.RewardedAdSuppressionSeconds,
         };
+    }
 
     private async Task<PooledInboundMessage?> ReceiveAuthenticatedTextMessageAsync(
         WebSocket socket,
@@ -1718,11 +1813,9 @@ public sealed class WebSocketSessionEndpoint(
         catch (OperationCanceledException) when (!requestCancellationToken.IsCancellationRequested)
         {
             logger.LogInformation("WebSocket session closed after reaching its idle timeout");
-            await CloseIfNeededAsync(
-                socket,
-                (WebSocketCloseStatus)ProtocolCloseStatus.SessionIdleTimeout,
+            throw new WebSocketSessionCloseException(
+                ProtocolCloseStatus.SessionIdleTimeout,
                 "Session idle timeout reached");
-            return null;
         }
     }
 

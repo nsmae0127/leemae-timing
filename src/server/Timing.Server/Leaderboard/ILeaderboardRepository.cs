@@ -13,6 +13,12 @@ public interface ILeaderboardRepository
         int limit,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<LeaderboardEntry>> GetPageAsync(
+        string seasonId,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken);
+
     Task<LeaderboardStanding?> GetPlayerStandingAsync(
         string seasonId,
         string userId,
@@ -43,7 +49,8 @@ public interface ILeaderboardRepository
 public sealed record LeaderboardSubmission(
     bool IsPersonalBest,
     int Rank,
-    long AchievedAtUnixMs);
+    long AchievedAtUnixMs,
+    int? PreviousRank = null);
 
 public sealed record LeaderboardEntry(
     int Rank,
