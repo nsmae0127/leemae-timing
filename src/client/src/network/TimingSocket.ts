@@ -3,6 +3,7 @@ import {
   parseServerMessageEnvelope,
   protocolVersion,
   type AuthenticatedPayload,
+  type AuthenticatePayload,
   type ClaimAdRewardPayload,
   type ClaimShareRewardPayload,
   type ErrorPayload,
@@ -15,6 +16,7 @@ import {
   type ServerMessageType,
 } from "../protocol";
 import { recordClientTelemetry } from "../telemetry";
+import { isIosApp } from "../platform/runtime";
 
 type MessageListener = (payload: unknown) => void;
 type ConnectionListener = (snapshot: TimingSocketConnectionSnapshot) => void;
@@ -109,6 +111,7 @@ export class TimingSocket {
   private reconnectTimer?: Timer;
   private clockRefreshTimer?: Timer;
   private clockSyncPromise?: Promise<boolean>;
+  private clockSyncGeneration = 0;
   private reconnectAttempt = 0;
   private generation = 0;
   private closedGeneration = 0;
@@ -237,10 +240,11 @@ export class TimingSocket {
     );
   }
 
-  getLeaderboard(limit = 100, leaderboardId?: string): Promise<ServerMessagePayloads["leaderboard"]> {
+  getLeaderboard(limit = 100, leaderboardId?: string, offset = 0,
+    liveOptions?: { live: boolean; previousPeriod?: boolean; knownRevision?: string }): Promise<ServerMessagePayloads["leaderboard"]> {
     return this.request(
       messageTypes.getLeaderboard,
-      { limit, leaderboardId },
+      { limit, leaderboardId, offset, ...liveOptions },
       messageTypes.leaderboard,
       12_000,
     );
@@ -336,7 +340,7 @@ export class TimingSocket {
   }
 
   async refreshClockSync(): Promise<boolean> {
-    if (this.clockSyncPromise) return this.clockSyncPromise;
+    if (this.clockSyncPromise && this.clockSyncGeneration === this.generation) return this.clockSyncPromise;
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       this.setClockSynchronized(false);
       return false;
@@ -350,10 +354,25 @@ export class TimingSocket {
       this.scheduleClockRefresh(synchronized ? undefined : 5_000);
       return synchronized;
     };
-    this.clockSyncPromise = synchronize().finally(() => {
-      this.clockSyncPromise = undefined;
+    this.clockSyncGeneration = generation;
+    const pending = synchronize().finally(() => {
+      if (this.clockSyncPromise === pending) this.clockSyncPromise = undefined;
     });
-    return this.clockSyncPromise;
+    this.clockSyncPromise = pending;
+    return pending;
+  }
+
+  async ensureClockSynchronized(): Promise<boolean> {
+    const generation = this.generation;
+    if (await this.refreshClockSync()) return true;
+    if (generation !== this.generation || !this.shouldReconnect) return false;
+    if (this.connectionStateValue !== "connected") return false;
+
+    // iOS can leave a suspended WebSocket looking OPEN even though it no
+    // longer receives replies. Establish a fresh authenticated connection
+    // instead of asking the player to retry the same dead transport.
+    await this.retryNow();
+    return this.clockSynchronizedValue;
   }
 
   private async openConnection(isReconnect: boolean): Promise<void> {
@@ -363,6 +382,7 @@ export class TimingSocket {
     if (this.attemptPromise) return this.attemptPromise;
 
     const generation = ++this.generation;
+    this.clearClockRefreshTimer();
     this.closedGeneration = 0;
     this.initialClockSyncStarted = false;
     this.setClockSynchronized(false);
@@ -379,14 +399,14 @@ export class TimingSocket {
       authenticationToken = await withTimeout(
         this.authenticationTokenProvider(),
         this.options.authenticationTimeoutMs,
-        new TimingSocketError("토스 로그인 시간이 초과되었습니다.", "authenticationTimeout", true),
+        new TimingSocketError("로그인 시간이 초과되었습니다.", "authenticationTimeout", true),
       );
       if (!authenticationToken.trim()) {
         throw new TimingSocketError("인증 토큰이 비어 있습니다.", "authenticationUnavailable", false);
       }
     } catch (error) {
       if (generation !== this.generation) return attempt;
-      const normalized = normalizeConnectionError(error, "토스 인증 정보를 가져오지 못했습니다.");
+      const normalized = normalizeConnectionError(error, "로그인 정보를 가져오지 못했습니다.");
       this.failWithoutSocket(normalized);
       return attempt;
     }
@@ -485,7 +505,7 @@ export class TimingSocket {
     this.fallbackClockOffsetMs = message.payload.serverTimeUnixMs - Date.now();
     void this.request(
       messageTypes.authenticate,
-      { token: authenticationToken },
+      { token: authenticationToken, ...(isIosApp ? { iosRewardTickets: true } : {}) } satisfies AuthenticatePayload,
       messageTypes.authenticated,
       this.options.connectionTimeoutMs,
     ).catch(error => {
@@ -497,7 +517,7 @@ export class TimingSocket {
   }
 
   private async completeInitialClockSync(generation: number): Promise<void> {
-    const synchronized = await this.collectClockSamples(3, generation);
+    const synchronized = await this.refreshClockSync();
     if (generation !== this.generation) return;
     if (!synchronized) {
       this.closeTransport(
@@ -524,6 +544,7 @@ export class TimingSocket {
     for (let index = 0; index < sampleCount; index += 1) {
       if (generation !== this.generation || !this.socket || this.socket.readyState !== WebSocket.OPEN) break;
       const clientTimeUnixMs = Date.now();
+      const sentAtPerformanceMs = performance.now();
       try {
         const payload = await this.request(
           messageTypes.ping,
@@ -532,21 +553,21 @@ export class TimingSocket {
           this.options.clockPingTimeoutMs,
         ) as PongPayload;
         if (generation !== this.generation) break;
-        const receivedAtUnixMs = Date.now();
-        const roundTripMs = receivedAtUnixMs - payload.clientTimeUnixMs -
-          (payload.serverSentAtUnixMs - payload.serverReceivedAtUnixMs);
-        const offsetMs = (
-          payload.serverReceivedAtUnixMs - payload.clientTimeUnixMs +
-          payload.serverSentAtUnixMs - receivedAtUnixMs
-        ) / 2;
-
-        if (roundTripMs >= 0 && roundTripMs < 2_000) {
+        const receivedAtPerformanceMs = performance.now();
+        const serverProcessingMs = payload.serverSentAtUnixMs - payload.serverReceivedAtUnixMs;
+        const networkElapsedMs = receivedAtPerformanceMs - sentAtPerformanceMs - serverProcessingMs;
+        // Device wall-clock correction must not invalidate every sample.
+        // Server timestamps have millisecond precision, so tolerate only
+        // their rounding error when subtracting server processing time.
+        if (payload.clientTimeUnixMs === clientTimeUnixMs && serverProcessingMs >= 0 &&
+          networkElapsedMs >= -1 && networkElapsedMs < 2_000) {
+          const roundTripMs = Math.max(0, networkElapsedMs);
           accepted += 1;
           if (roundTripMs < this.candidateRoundTripMs) {
             this.candidateRoundTripMs = roundTripMs;
-            this.fallbackClockOffsetMs = offsetMs;
-            this.serverUnixMsAtSync = receivedAtUnixMs + offsetMs;
-            this.performanceAtSync = performance.now();
+            this.serverUnixMsAtSync = payload.serverSentAtUnixMs + roundTripMs / 2;
+            this.fallbackClockOffsetMs = this.serverUnixMsAtSync - Date.now();
+            this.performanceAtSync = receivedAtPerformanceMs;
           }
         }
       } catch {
@@ -891,6 +912,7 @@ export interface ServerWebSocketResolutionInput {
 
 export function resolveServerWebSocketUrl(): string {
   const configuredUrl = import.meta.env.VITE_SERVER_WS_URL?.trim();
+  if (typeof __TIMING_IOS_SIMULATOR__ !== "undefined" && __TIMING_IOS_SIMULATOR__ && configuredUrl === "ws://127.0.0.1:5089/ws") return configuredUrl;
   if (!import.meta.env.DEV) {
     return validateProductionWebSocketUrl(configuredUrl);
   }

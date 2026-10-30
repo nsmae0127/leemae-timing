@@ -112,12 +112,15 @@ describe("story interstitial-ad configuration", () => {
 });
 
 describe("story interstitial-ad lifecycle", () => {
-  it("follows load → show → impression → dismiss and reports an impression once", async () => {
+  it.each([
+    AIT_TEST_INTERSTITIAL_AD_GROUP_ID,
+    "ca-app-pub-9406708857321655/7250862024",
+  ])("follows load → show → impression → dismiss once for %s", async adGroupId => {
     const load = createLoadBridge();
     const show = createShowBridge();
     const onLifecycleEvent = vi.fn();
     const controller = new StoryInterstitialAdController({
-      adGroupId: AIT_TEST_INTERSTITIAL_AD_GROUP_ID,
+      adGroupId,
       loadAd: load.bridge,
       showAd: show.bridge,
       onLifecycleEvent,
@@ -129,7 +132,7 @@ describe("story interstitial-ad lifecycle", () => {
     expect(controller.preload()).toBe(true);
     expect(controller.currentStatus).toBe("loading");
     expect(load.bridge).toHaveBeenCalledWith(expect.objectContaining({
-      options: { adGroupId: AIT_TEST_INTERSTITIAL_AD_GROUP_ID },
+      options: { adGroupId },
     }));
 
     load.loaded();
@@ -140,7 +143,7 @@ describe("story interstitial-ad lifecycle", () => {
     expect(controller.currentStatus).toBe("showing");
     expect(load.cleanup).toHaveBeenCalledOnce();
     expect(show.bridge).toHaveBeenCalledWith(expect.objectContaining({
-      options: { adGroupId: AIT_TEST_INTERSTITIAL_AD_GROUP_ID },
+      options: { adGroupId },
     }));
 
     show.event({ type: "requested" });

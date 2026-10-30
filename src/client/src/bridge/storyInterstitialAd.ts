@@ -3,6 +3,7 @@ import {
   showFullScreenAd,
 } from "@apps-in-toss/web-framework";
 import type { FullScreenAdLoadBridge } from "./fullScreenAdLoadCoordinator";
+import { isCanonicalAdGroupId } from "../protocol";
 
 export const AIT_TEST_INTERSTITIAL_AD_GROUP_ID =
   "ait-ad-test-interstitial-id";
@@ -500,14 +501,7 @@ export class StoryInterstitialAdController {
 
 function normalizeAdGroupId(value: string | undefined): string | undefined {
   const normalized = value?.trim();
-  if (
-    !normalized ||
-    normalized.length > 128 ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(normalized)
-  ) {
-    return undefined;
-  }
-  return normalized;
+  return isCanonicalAdGroupId(normalized) ? normalized : undefined;
 }
 
 function resolveDefaultVisibilityTarget():

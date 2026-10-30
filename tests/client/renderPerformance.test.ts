@@ -18,7 +18,7 @@ describe("gameplay render performance", () => {
     expect(roundTimerSource).not.toContain("estimatedServerUnixMs");
     expect(roundTimerSource).not.toContain("TimingSocket");
     expect(roundTimerSource).toContain("phaseThresholdsMs");
-    expect(stopwatchSource).toContain("elementRef.current.textContent = nextText");
+    expect(stopwatchSource).toContain("digitRefs.current[index]!.textContent = nextText[index]");
     expect(stopwatchSource).toContain("window.requestAnimationFrame(update)");
     expect(gameSource).toContain("readElapsedMs={game.blind ? undefined : game.getElapsedMs}");
     expect(gameSource).not.toContain("game.elapsedMs");

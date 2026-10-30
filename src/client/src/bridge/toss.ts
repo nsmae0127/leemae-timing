@@ -4,6 +4,8 @@ import {
   isMinVersionSupported,
   share,
 } from "@apps-in-toss/web-framework";
+import { isIosApp } from "../platform/runtime";
+import { clearPendingIosShareReward, readPendingIosShareReward, shareForIosTicketReward } from "../platform/ios/share";
 import {
   collectContactsViralReward,
   CONTACTS_VIRAL_MAX_REWARDS_PER_SESSION,
@@ -12,6 +14,7 @@ import {
   CONTACTS_VIRAL_REWARD_UNIT,
   isValidContactsViralModuleId,
   type ContactsViralRewardClaim,
+  type IosShareRewardClaim,
   type ShareRewardClaim,
 } from "./shareReward";
 
@@ -41,17 +44,23 @@ export type ShareRewardRecoveryContext = {
 
 type AppsInTossWindow = Window &
   typeof globalThis & {
+    __ait?: unknown;
     ReactNativeWebView?: {
       postMessage: (message: string) => void;
     };
   };
 
 export function isAppsInTossWebView(): boolean {
+  if (isIosApp) return false;
   if (typeof window === "undefined") return false;
+  // The official Devtools aliases SDK calls, without a native WebView bridge.
+  // Vite removes this branch entirely from release builds.
+  if (import.meta.env.DEV && (window as AppsInTossWindow).__ait != null) return true;
   return typeof (window as AppsInTossWindow).ReactNativeWebView?.postMessage === "function";
 }
 
 export async function createAuthenticationToken(): Promise<string> {
+  if (isIosApp) return (await import("../platform/ios/native")).createIosAuthenticationToken();
   if (import.meta.env.VITE_AUTH_MODE === "toss") {
     if (import.meta.env.VITE_DEV_AUTH_TOKEN?.trim()) {
       throw new TossLoginError("운영 빌드에서는 개발 인증 토큰을 사용할 수 없습니다.", false);
@@ -134,6 +143,7 @@ export async function shareResult(scoreMs: number, rank?: number): Promise<void>
 }
 
 export function isShareTicketRewardEnabled(): boolean {
+  if (isIosApp) return Boolean(import.meta.env.VITE_SHARE_URL?.trim());
   if (import.meta.env.VITE_AUTH_MODE !== "toss") return true;
   return isValidContactsViralModuleId(resolveContactsViralModuleId());
 }
@@ -155,6 +165,8 @@ export async function shareForTicketReward(
   if (!isShareTicketRewardEnabled()) {
     throw new Error("공유 리워드 설정을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
+
+  if (isIosApp) return shareForIosTicketReward(context, signal, onNativeOpenChange);
 
   if (import.meta.env.VITE_AUTH_MODE === "toss") {
     if (!isAppsInTossWebView()) {
@@ -212,7 +224,8 @@ export function createDevelopmentShareReceipt(): string {
 
 export function readPendingContactsViralRewardClaim(
   context: ShareRewardRecoveryContext,
-): ContactsViralRewardClaim | undefined {
+): ContactsViralRewardClaim | IosShareRewardClaim | undefined {
+  if (isIosApp) return readPendingIosShareReward(context);
   const moduleId = resolveContactsViralModuleId();
   const serialized = readLocalStorage(resolvePendingContactsViralRewardKey(context));
   if (!serialized || !isValidContactsViralModuleId(moduleId)) return undefined;
@@ -256,6 +269,7 @@ export function readPendingContactsViralRewardClaim(
 }
 
 export function clearPendingContactsViralRewardClaim(context: ShareRewardRecoveryContext): void {
+  if (isIosApp) { clearPendingIosShareReward(context); return; }
   try {
     localStorage.removeItem(resolvePendingContactsViralRewardKey(context));
   } catch {
@@ -311,6 +325,7 @@ function createRandomId(length: number): string {
 }
 
 function withShareUrl(message: string) {
+  if (isIosApp && !import.meta.env.VITE_SHARE_URL?.trim()) return message;
   return `${message}\n${resolveShareUrl()}`;
 }
 
@@ -326,7 +341,7 @@ function resolveShareUrl() {
 }
 
 async function shareMessage(message: string): Promise<void> {
-  if (isAppsInTossWebView()) {
+  if (isIosApp || isAppsInTossWebView()) {
     await share({ message });
     return;
   }

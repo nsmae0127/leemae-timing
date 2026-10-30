@@ -1,28 +1,43 @@
 {
   "name": "timing-webview-client",
   "private": true,
-  "version": "1.2.1",
+  "version": "1.2.5",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite",
-    "dev:sandbox": "VITE_SERVER_WS_URL=ws://${AIT_WEB_HOST:-localhost}:5087/ws granite dev --host 0.0.0.0",
-    "dev:sandbox:toss": "VITE_AUTH_MODE=toss VITE_SERVER_WS_URL=ws://${AIT_WEB_HOST:-localhost}:5087/ws granite dev --host 0.0.0.0",
+    "dev:sandbox": "VITE_SERVER_WS_URL=ws://${AIT_WEB_HOST:-localhost}:5087/ws vite --host 0.0.0.0",
+    "dev:sandbox:toss": "VITE_AUTH_MODE=toss VITE_SERVER_WS_URL=ws://${AIT_WEB_HOST:-localhost}:5087/ws vite --host 0.0.0.0",
     "version:check": "node ./scripts/validate-version.mjs",
-    "build": "npm run version:check && tsc -b && vite build",
+    "build:web": "npm run version:check && tsc -b && vite build",
+    "build": "npm run build:web && ait build",
     "build:ait": "bash ./scripts/run-ait-production.sh build",
     "build:ait:qa": "bash ./scripts/build-ait-qa.sh",
     "deploy:ait": "bash ./scripts/run-ait-production.sh deploy",
     "test": "vitest run --config vitest.config.ts",
-    "typecheck": "tsc -b --pretty false"
+    "typecheck": "tsc -b --pretty false",
+    "build:ios": "node scripts/build-ios.mjs",
+    "build:ios:simulator": "node scripts/build-ios.mjs --simulator",
+    "ios:open": "cap open ios"
   },
   "dependencies": {
-    "@apps-in-toss/web-framework": "2.10.6",
+    "@apps-in-toss/web-framework": "3.4.0",
+    "@capacitor-community/admob": "8.2.1",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.5.3",
+    "@capacitor/ios": "8.5.3",
+    "@capacitor/share": "8.0.3",
     "canvas-confetti": "1.9.4",
     "framer-motion": "12.40.0",
     "react": "19.2.7",
     "react-dom": "19.2.7"
   },
   "devDependencies": {
+    "@apps-in-toss/ait-format": "1.0.0",
+    "@apps-in-toss/devtools": "3.2.0",
+    "@capacitor/cli": "8.5.3",
     "@tailwindcss/vite": "4.3.1",
     "@types/canvas-confetti": "1.9.0",
     "@types/node": "26.0.0",
@@ -33,6 +48,6 @@
     "tailwindcss": "4.3.1",
     "typescript": "6.0.3",
     "vite": "8.0.16",
-    "vitest": "4.1.9"
+    "vitest": "4.1.11"
   }
 }

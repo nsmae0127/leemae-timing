@@ -1,22 +1,46 @@
 {
-  "version": "1.2.1",
+  "version": "1.2.5",
   "channel": "release",
+  "sdk3ReleaseCandidate": {
+    "version": "1.2.2",
+    "sdkVersion": "3.4.0",
+    "devtoolsVersion": "3.2.0",
+    "status": "releasedConfirmedInConsole",
+    "validatedAt": "2026-09-10",
+    "artifactPath": "src/client/leemae-timing-v1.2.2-sdk3.4.0.ait",
+    "artifactSha256": "e9325987f0e1de5f1fb5e76cb460abaaec319e21fbe61a398eaa385c53f21a71",
+    "appsInTossDeploymentId": "01a088c8-874c-7a5b-b53f-99ba3149c816",
+    "clientTestsPassed": 300,
+    "serverAndContractTestsPassed": 274,
+    "productionChanged": true,
+    "serverChangeRequiredForOrigin": false,
+    "realDeviceQrTest": "pending",
+    "review": "approved",
+    "released": true,
+    "appsInTossBundleVersion": "20260910-22",
+    "releasedAt": "2026-09-10T10:05:00+09:00",
+    "consoleVerifiedAt": "2026-09-17"
+  },
   "releasedBaseline": {
-    "version": "1.2.1",
-    "appsInTossDeploymentId": "019fb65e-5662-799f-9a29-1b27fc2edffc",
-    "artifactSha256": "3854329cd98f4580d8d52bc0f20beec89516bd02b919b2f8857846c82444cec8",
-    "releasedAt": "2026-07-31T16:27:54+09:00",
-    "status": "releasedStoryInterstitialClientAndServerActive",
+    "version": "1.2.3",
+    "sdkVersion": "3.4.0",
+    "appsInTossBundleVersion": "20260917-23",
+    "appsInTossDeploymentId": "01a0ace3-c7db-7d60-8ae9-e76621564bd0",
+    "artifactSha256": "ad44660e3ef0d6cf07158ea62fafaaf8cfc05034c5c9e0d882d5fbbb11dac93a",
+    "releasedAt": "2026-09-17T10:10:00+09:00",
+    "status": "releasedEndpointRecovery",
     "releaseConfirmedByUser": true,
-    "promotionStatus": "started"
+    "verifiedInConsoleAt": "2026-09-17T10:12:24+09:00"
   },
   "previousReleasedBaseline": {
-    "version": "1.2.0",
-    "appsInTossDeploymentId": "019fad1a-46cd-7d95-8f2f-e5f7fba79cb7",
-    "appsInTossBundleVersion": "20260730-19",
-    "artifactSha256": "99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5",
-    "releasedAt": "2026-07-30T11:39:00+09:00",
-    "status": "released3Plus2ClientAndServerPolicyActive",
+    "version": "1.2.2",
+    "sdkVersion": "3.4.0",
+    "appsInTossBundleVersion": "20260910-22",
+    "appsInTossDeploymentId": "01a088c8-874c-7a5b-b53f-99ba3149c816",
+    "artifactSha256": "e9325987f0e1de5f1fb5e76cb460abaaec319e21fbe61a398eaa385c53f21a71",
+    "releasedAt": "2026-09-10T10:05:00+09:00",
+    "status": "released",
+    "verifiedInConsoleAt": "2026-09-17",
     "promotionStatus": "started"
   },
   "productionServerCompatibilityPatch": {
@@ -26,6 +50,24 @@
     "releasedClientCompatibility": "1.1.2"
   },
   "productionServerRelease": {
+    "releaseId": "20260917T012725Z-c95c1162895e-clean",
+    "sourceCommit": "c95c1162895e",
+    "deployedAt": "2026-09-17T10:30:54+09:00",
+    "verifiedAt": "2026-09-17T10:30:54+09:00",
+    "releasedClientCompatibility": "1.2.3 and 1.2.4",
+    "artifactSha256": "6b79c6c0b70c4f5303f2d67f425004c6de9f08bc7a5c423db7f67b3cf46931f6",
+    "backupId": "20260917T012821Z",
+    "status": "active",
+    "alltimeLeaderboardPagination": true,
+    "ticketPolicy": {
+      "dailyBaseTickets": 3,
+      "maximumAdBonusTickets": 2,
+      "maximumConnectionsPerUser": 1
+    },
+    "storyInterstitialAdEnabled": true,
+    "roundResultIncludesRemainingTickets": true
+  },
+  "previousProductionServerRelease": {
     "releaseId": "20260731T074141Z-16dd4e34ed42-clean",
     "sourceCommit": "16dd4e34ed42c4a2f2b6f2ed02d1eb83528a70f5",
     "deployedAt": "2026-07-31T16:43:31+09:00",
@@ -40,15 +82,6 @@
     },
     "storyInterstitialAdEnabled": true,
     "roundResultIncludesRemainingTickets": true,
-    "status": "active"
-  },
-  "previousProductionServerRelease": {
-    "releaseId": "20260731T063942Z-11bfdee79cca-clean",
-    "sourceCommit": "11bfdee79cca662c10a7363195d1b37c22368764",
-    "deployedAt": "2026-07-31T15:41:06+09:00",
-    "releasedClientCompatibility": "1.2.0 and 1.2.1",
-    "artifactSha256": "342a8a9a42e2df691bc6d63c28a167aecd1742138d67f2bf8f2e8caba924c845",
-    "backupId": "20260731T064035Z",
     "status": "rollbackTarget"
   },
   "olderProductionServerRelease": {
@@ -270,5 +303,131 @@
     "releaseConfirmedByUser": true,
     "promotionReview": "approved",
     "promotionStatus": "started"
-  }
+  },
+  "olderReleasedBaseline": {
+    "version": "1.2.0",
+    "appsInTossDeploymentId": "019fad1a-46cd-7d95-8f2f-e5f7fba79cb7",
+    "appsInTossBundleVersion": "20260730-19",
+    "artifactSha256": "99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5",
+    "releasedAt": "2026-07-30T11:39:00+09:00",
+    "status": "released3Plus2ClientAndServerPolicyActive",
+    "promotionStatus": "started"
+  },
+  "endpointRecovery": {
+    "version": "1.2.3",
+    "sdkVersion": "3.4.0",
+    "oldPublicIp": "13.124.169.109",
+    "publicIp": "3.39.21.210",
+    "productionWsUrl": "wss://prod.3.39.21.210.sslip.io/ws",
+    "qaWsUrl": "wss://3.39.21.210.sslip.io/ws",
+    "serverRecoveredAt": "2026-09-17T09:56:26+09:00",
+    "remoteConfigBackup": "/var/backups/timing/endpoint-recovery-20260917T005626Z",
+    "status": "releasedAndServerVerified",
+    "released": true,
+    "review": "approved",
+    "releaseConfirmedByUser": true,
+    "appsInTossBundleVersion": "20260917-23",
+    "appsInTossDeploymentId": "01a0ace3-c7db-7d60-8ae9-e76621564bd0",
+    "artifactPath": "src/client/leemae-timing-v1.2.3-endpoint-recovery.ait",
+    "artifactSha256": "ad44660e3ef0d6cf07158ea62fafaaf8cfc05034c5c9e0d882d5fbbb11dac93a",
+    "artifactSizeBytes": 620703,
+    "clientTestsPassed": 300,
+    "releasedAt": "2026-09-17T10:10:00+09:00",
+    "verifiedAt": "2026-09-17T10:12:24+09:00",
+    "productionHealthStatus": 200,
+    "qaHealthStatus": 200,
+    "productionWebSocketStatus": 101,
+    "privateWebSocketStatus": 101,
+    "failedSystemdUnits": 0
+  },
+  "releasedBaselineHistory": [
+    {
+      "version": "1.2.2",
+      "sdkVersion": "3.4.0",
+      "appsInTossBundleVersion": "20260910-22",
+      "appsInTossDeploymentId": "01a088c8-874c-7a5b-b53f-99ba3149c816",
+      "artifactSha256": "e9325987f0e1de5f1fb5e76cb460abaaec319e21fbe61a398eaa385c53f21a71",
+      "releasedAt": "2026-09-10T10:05:00+09:00",
+      "status": "released",
+      "verifiedInConsoleAt": "2026-09-17",
+      "promotionStatus": "started"
+    },
+    {
+      "version": "1.2.1",
+      "appsInTossDeploymentId": "019fb65e-5662-799f-9a29-1b27fc2edffc",
+      "artifactSha256": "3854329cd98f4580d8d52bc0f20beec89516bd02b919b2f8857846c82444cec8",
+      "releasedAt": "2026-07-31T16:27:54+09:00",
+      "status": "releasedStoryInterstitialClientAndServerActive",
+      "releaseConfirmedByUser": true,
+      "promotionStatus": "started"
+    },
+    {
+      "version": "1.2.0",
+      "appsInTossDeploymentId": "019fad1a-46cd-7d95-8f2f-e5f7fba79cb7",
+      "appsInTossBundleVersion": "20260730-19",
+      "artifactSha256": "99643a0a42359051637daa97669b0ae9776ce935bfc7509644641aaa192071c5",
+      "releasedAt": "2026-07-30T11:39:00+09:00",
+      "status": "released3Plus2ClientAndServerPolicyActive",
+      "promotionStatus": "started"
+    }
+  ],
+  "alltimeRankingCandidate": {
+    "version": "1.2.5",
+    "status": "readyForManualUpload",
+    "sdkVersion": "3.4.0",
+    "serverChangeRequired": false,
+    "serverRelease": "20260917T012725Z-c95c1162895e-clean",
+    "clientUploadAndRelease": "manualByUser",
+    "releaseNote": "통산 랭킹에서 모든 랭커를 처음부터 확인할 수 있도록 개선했어요.",
+    "clientTestsPassed": 311,
+    "browserVerification": "132 synthetic rankers loaded before scrolling and visible through rank 132; reconnect and refresh also retain complete list",
+    "uploaded": false,
+    "released": false,
+    "artifactPath": "src/client/leemae-timing-v1.2.5-alltime-full-list.ait",
+    "artifactSha256": "4bdcbb348122877b45e5521167e2d4af881d69d19bd63c87352361f26d347459",
+    "artifactSizeBytes": 621287,
+    "artifactDeploymentId": "01a0ad05-ac73-74ff-b0de-2ad4f448fa5c"
+  },
+  "productionServerReleaseHistory": [
+    {
+      "releaseId": "20260731T074141Z-16dd4e34ed42-clean",
+      "sourceCommit": "16dd4e34ed42c4a2f2b6f2ed02d1eb83528a70f5",
+      "deployedAt": "2026-07-31T16:43:31+09:00",
+      "verifiedAt": "2026-07-31T16:43:55+09:00",
+      "releasedClientCompatibility": "1.2.0 and 1.2.1",
+      "artifactSha256": "b8663bed32a880663247dc870f54c56f3e2f69c42a8b19ce36010fb54dd4c8d3",
+      "backupId": "20260731T074235Z",
+      "ticketPolicy": {
+        "dailyBaseTickets": 3,
+        "maximumAdBonusTickets": 2,
+        "maximumConnectionsPerUser": 1
+      },
+      "storyInterstitialAdEnabled": true,
+      "roundResultIncludesRemainingTickets": true,
+      "status": "active"
+    }
+  ],
+  "alltimeRankingCandidateHistory": [
+    {
+      "version": "1.2.4",
+      "status": "supersededDuringManualTesting",
+      "releaseNote": "통산 랭킹에서 100위 이후의 모든 랭커를 확인할 수 있도록 개선했어요.",
+      "serverChangeRequired": true,
+      "clientUploadAndRelease": "manualByUser",
+      "artifactPath": "src/client/leemae-timing-v1.2.4-alltime-ranking.ait",
+      "artifactSha256": "a422b96ad8a2763b0f1cf1713640c0e02c8f4a2bffd6e8915b3755df40cf3524",
+      "artifactSizeBytes": 621305,
+      "artifactDeploymentId": "01a0acf9-f23c-7564-9a98-9484f5bb6ed3",
+      "uploaded": true,
+      "released": false,
+      "sdkVersion": "3.4.0",
+      "serverRelease": "20260917T012725Z-c95c1162895e-clean",
+      "clientTestsPassed": 306,
+      "serverAndContractTestsPassed": 278,
+      "productionRankersVerified": 132,
+      "verifiedAt": "2026-09-17T10:30:54+09:00",
+      "appsInTossBundleVersion": "20260917-24",
+      "knownIssue": "List-only scroll listener did not observe document scrolling."
+    }
+  ]
 }

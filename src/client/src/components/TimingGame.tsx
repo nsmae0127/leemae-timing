@@ -9,6 +9,10 @@ import {
 } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTimingGame } from "../game/useTimingGame";
+import { isIosApp } from "../platform/runtime";
+import { IosAccountSheet, IosProfileIcon } from "../platform/ios/AccountSheet";
+import type { IosAccountAction } from "../platform/ios/native";
+import { useGameCenter } from "../platform/ios/useGameCenter";
 import { isRankingPromotionEntryPath } from "../routing";
 import { HomeScreen } from "./HomeScreen";
 import { StopwatchLCD } from "./StopwatchLCD";
@@ -18,7 +22,8 @@ import {
 } from "./RankingPromotion";
 import { RankingTicketRewardActions } from "./RankingTicketRewardActions";
 import { NextDailyChallengePreview } from "./NextDailyChallengePreview";
-import { RankingHeader } from "./RankingHeader";
+import { RankingBoard, type RankingTab } from "./RankingBoard";
+import { matchesLeaderboard } from "../game/leaderboardPagination";
 import {
   isStoryStageLocked,
   resolveNextUnlockedStoryStageId,
@@ -84,10 +89,12 @@ function DeferredOverlayFallback({ label }: { label: string }) {
 
 export function TimingGame() {
   const game = useTimingGame();
+  useGameCenter(game.authenticated, game.gameState, game.result?.roundId);
   
   const [showCollection, setShowCollection] = useState(false);
   const [showRankingPoints, setShowRankingPoints] = useState(false);
-  const [activeRankTab, setActiveRankTab] = useState<"daily" | "weekly" | "monthly" | "alltime">("daily");
+  const [showAccount, setShowAccount] = useState(false);
+  const [activeRankTab, setActiveRankTab] = useState<RankingTab>("daily");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(() => readSoundEnabled());
   const previousGameStateRef = useRef(game.gameState);
@@ -97,7 +104,6 @@ export function TimingGame() {
   const rankingPromotionEntryHandledRef = useRef(false);
   const stopTriggeredRef = useRef(false);
   const lastConnectionErrorToastRef = useRef<string | null>(null);
-
   const showToast = (message: string) => {
     setToastMessage(message);
   };
@@ -110,6 +116,14 @@ export function TimingGame() {
     playSound("tap");
     setShowRankingPoints(false);
   }, [playSound]);
+
+  const closeAccount = useCallback(() => setShowAccount(false), []);
+  const accountAction = useCallback((action: IosAccountAction) => {
+    setShowAccount(false);
+    void import("../platform/ios/native").then(({ TimingNative }) => TimingNative.account({ action }))
+      .catch((cause: unknown) => setToastMessage(
+        action.startsWith("gameCenter") && cause instanceof Error ? cause.message : "계정 메뉴를 열지 못했어요. 다시 시도해 주세요."));
+  }, []);
 
   const activateAudio = useCallback(() => {
     if (soundEnabled) {
@@ -260,9 +274,17 @@ export function TimingGame() {
     shareRewardsRemaining === 0;
   const isServerReady = game.connected && game.clockSynchronized;
   const dailyRankingPointPolicy = game.dailyRankingPointPolicy;
+  const stageLeaderboardEnabled = isIosApp && game.bootstrap?.playerState.stageLeaderboardEnabled === true;
 
   const rankingSummary = useMemo(() => {
     const player = game.bootstrap?.playerState;
+    const board = game.bootstrap?.leaderboard;
+    if (isIosApp && board?.live && matchesLeaderboard(board.seasonId, activeRankTab) &&
+      Boolean(board.previousPeriod) === game.previousRankingPeriod) {
+      return { value: typeof board.currentPlayerScore === "number"
+        ? `${Math.round(board.currentPlayerScore)}${activeRankTab === "daily" ? "ms" : "점"}`
+        : activeRankTab === "daily" ? "기록 없음" : "0점", rank: board.currentPlayerRank };
+    }
     if (!player) return { value: "기록 없음", rank: undefined as number | null | undefined };
 
     switch (activeRankTab) {
@@ -279,8 +301,13 @@ export function TimingGame() {
         return { value: `${Math.round(player.monthlyPoints)}점`, rank: player.monthlyPointRank };
       case "alltime":
         return { value: `${Math.round(player.alltimePoints)}점`, rank: player.alltimePointRank };
+      case "stage":
+        return {
+          value: `${game.bootstrap?.leaderboard.currentPlayerStageNumber ?? currentProgressStageNumber}단계`,
+          rank: game.bootstrap?.leaderboard.currentPlayerStageRank,
+        };
     }
-  }, [activeRankTab, game.bootstrap?.playerState]);
+  }, [activeRankTab, game.bootstrap?.playerState, game.bootstrap?.leaderboard, game.previousRankingPeriod, currentProgressStageNumber]);
 
   const onBack = 
     game.gameState === "STORY_SELECT" ? game.goHome :
@@ -376,13 +403,14 @@ export function TimingGame() {
     shouldShowRankingPromotionInvitation(game.rankingPromotionStatus);
 
   return (
-    <div className={`mx-auto flex min-h-dvh w-full max-w-md select-none flex-col overflow-hidden bg-transparent text-white relative ${game.gameState === "PLAYING" ? "gameplay-active" : ""}`}>
+    <div className={`mx-auto flex min-h-dvh w-full max-w-md select-none flex-col overflow-hidden bg-transparent text-white relative ${game.gameState === "RANKING" ? "h-dvh" : ""} ${game.gameState === "PLAYING" ? "gameplay-active" : ""}`}>
       
       {/* AUTHORITATIVE HEADER (TDS Style) */}
-      <header className="app-header z-30 grid grid-cols-1 gap-2 border-b border-white/5 pb-3 text-sm min-[390px]:grid-cols-[minmax(0,1fr)_auto] min-[390px]:items-center min-[390px]:gap-0">
-        <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-1.5 font-bold text-slate-200 min-[390px]:gap-2 min-[390px]:pr-2.5">
-          {onBack ? (
+      <header className={`app-header z-30 grid gap-2 border-b border-white/5 pb-3 text-sm ${isIosApp ? "grid-cols-[minmax(0,1fr)_auto] items-center" : "grid-cols-1 min-[390px]:grid-cols-[minmax(0,1fr)_auto] min-[390px]:items-center min-[390px]:gap-0"}`}>
+        <div className={`grid min-w-0 ${isIosApp && onBack ? "grid-cols-[auto_auto_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)]"} items-center gap-1.5 font-bold text-slate-200 min-[390px]:gap-2 min-[390px]:pr-2.5`}>
+          {onBack && (
             <button 
+              type="button"
               onClick={() => {
                 playSound("tap");
                 onBack();
@@ -392,13 +420,21 @@ export function TimingGame() {
             >
               ←
             </button>
-          ) : (
+          )}
+          {isIosApp ? (
+            <button type="button" aria-label="내 계정 및 설정" aria-haspopup="dialog" aria-expanded={showAccount}
+              disabled={["PLAYING", "STARTING", "CALCULATING"].includes(game.gameState)}
+              onClick={() => { activateAudio(); playSound("tap"); setShowAccount(true); }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-cyan-200/15 bg-cyan-200/[0.07] text-cyan-200 transition hover:bg-cyan-200/10 active:scale-95 disabled:opacity-40">
+              <IosProfileIcon />
+            </button>
+          ) : !onBack ? (
             <span
               role="status"
               aria-label={isServerReady ? "서버 연결됨" : "서버 연결 중"}
               className={`h-2 w-2 shrink-0 rounded-full ${isServerReady ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]" : "animate-pulse bg-amber-400"}`}
             />
-          )}
+          ) : null}
           
           <button
             onClick={() => {
@@ -410,21 +446,21 @@ export function TimingGame() {
             }}
             disabled={game.gameState === "PLAYING" || game.gameState === "STARTING" || game.gameState === "CALCULATING"}
             aria-label={`칭호 도감 열기, 현재 칭호 ${game.equippedTitle}`}
-            className="flex min-h-11 min-w-11 max-w-[9.5rem] items-center justify-center gap-1.5 rounded-full border border-white/8 bg-white/5 px-0 py-2 text-xs font-black transition-all hover:bg-white/10 active:scale-95 min-[390px]:justify-start min-[390px]:px-3.5 cursor-pointer"
+            className={`flex min-h-11 min-w-11 max-w-[9.5rem] items-center gap-1.5 rounded-full border border-white/8 bg-white/5 py-2 text-xs font-black transition-all hover:bg-white/10 active:scale-95 cursor-pointer ${isIosApp ? "justify-start px-2.5" : "justify-center px-0 min-[390px]:justify-start min-[390px]:px-3.5"}`}
             style={{ color: game.getTitleColor(game.equippedTitle) }}
           >
             <span>✨</span>
-            <span className="sr-only min-[390px]:not-sr-only min-[390px]:max-w-[100px] min-[390px]:truncate">{game.equippedTitle}</span>
+            <span className={isIosApp ? "min-w-0 truncate" : "sr-only min-[390px]:not-sr-only min-[390px]:max-w-[100px] min-[390px]:truncate"}>{game.equippedTitle}</span>
           </button>
         </div>
-        <div className="grid min-w-0 grid-cols-3 gap-1 min-[390px]:flex min-[390px]:shrink-0 min-[390px]:gap-2">
-          <button
+        <div className={isIosApp ? "flex shrink-0 gap-1.5" : "grid min-w-0 grid-cols-3 gap-1 min-[390px]:flex min-[390px]:shrink-0 min-[390px]:gap-2"}>
+          {!isIosApp && <button
             onClick={toggleSound}
             aria-label={soundEnabled ? "사운드 끄기" : "사운드 켜기"}
             className="clay-card-dark flex min-h-11 w-full min-w-0 items-center justify-center rounded-full border border-white/8 text-sm shadow-sm transition-all hover:bg-white/5 active:scale-95 min-[390px]:w-11 cursor-pointer"
           >
             <span>{soundEnabled ? "🔊" : "🔇"}</span>
-          </button>
+          </button>}
           <div className="relative">
             <button
               onClick={() => {
@@ -743,128 +779,21 @@ export function TimingGame() {
               exit={{ x: 50, opacity: 0 }}
               className="flex min-h-0 flex-1 flex-col py-4"
             >
-              <RankingHeader
-                leaderboardLoading={game.leaderboardLoading}
-                serverReady={isServerReady}
-                pointPolicyAvailable={Boolean(dailyRankingPointPolicy)}
-                pointPolicyOpen={showRankingPoints}
-                onRefresh={() => {
-                  playSound("tap");
-                  game.loadLeaderboard(activeRankTab);
+              <RankingBoard ios={isIosApp} tab={activeRankTab} stageEnabled={stageLeaderboardEnabled}
+                loading={game.leaderboardLoading} serverReady={isServerReady}
+                loadingMore={game.leaderboardLoadingMore} loadMoreError={game.leaderboardPageError}
+                onLoadMore={game.loadMoreLeaderboard}
+                policyAvailable={Boolean(dailyRankingPointPolicy)} policyOpen={showRankingPoints}
+                board={game.bootstrap?.leaderboard} summary={rankingSummary}
+                previousPeriod={game.previousRankingPeriod} liveAvailable={game.liveRankingsAvailable}
+                onTab={tab => { playSound("tap"); setActiveRankTab(tab); game.loadLeaderboard(tab); }}
+                onPreviousPeriod={previous => { playSound("tap"); game.setPreviousRankingPeriod(previous); }}
+                onRefresh={() => { playSound("tap"); game.loadLeaderboard(activeRankTab); }}
+                onOpenPolicy={() => {
+                  if (!dailyRankingPointPolicy || activeRankTab === "stage") return;
+                  playSound("tap"); setShowRankingPoints(true);
                 }}
-                onOpenPointPolicy={() => {
-                  if (!dailyRankingPointPolicy) return;
-                  playSound("tap");
-                  setShowRankingPoints(true);
-                }}
-                onClose={() => {
-                  playSound("tap");
-                  game.closeRanking();
-                }}
-              />
-
-              {/* Leaderboard sub-tabs */}
-              <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl border border-white/5 bg-black/45 p-1" role="tablist" aria-label="랭킹 기간">
-                {(["daily", "weekly", "monthly", "alltime"] as const).map((tab) => {
-                  const labels = { daily: "일일", weekly: "주간", monthly: "월간", alltime: "통산" };
-                  return (
-                    <button
-                      key={tab}
-                      role="tab"
-                      aria-selected={activeRankTab === tab}
-                      onClick={() => {
-                        playSound("tap");
-                        setActiveRankTab(tab);
-                        game.loadLeaderboard(tab);
-                      }}
-                      className={`min-h-11 py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                        activeRankTab === tab
-                          ? "bg-white/10 text-white shadow border border-white/5"
-                          : "text-[#858594] hover:text-white"
-                      }`}
-                    >
-                      {labels[tab]}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mb-3">
-                <div className="flex items-center justify-between rounded-2xl border border-white/8 bg-white/[0.025] px-4 py-3">
-                  <div>
-                    <p className="text-xs font-bold text-[#a4a4af]">내 {activeRankTab === "daily" ? "최고 오차" : "누적 점수"}</p>
-                    <p className="mt-0.5 font-mono text-lg font-black tabular-nums text-white">{rankingSummary.value}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs font-bold text-[#a4a4af]">현재 순위</p>
-                    <p className="mt-0.5 text-lg font-black text-cyan-300">
-                      {typeof rankingSummary.rank === "number" ? `#${rankingSummary.rank}` : "—"}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Leaderboard Entries List */}
-              <ol className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 pb-4" aria-busy={game.leaderboardLoading}>
-                {game.leaderboardLoading && (
-                  <li className="flex min-h-48 flex-col items-center justify-center gap-3 text-center" role="status">
-                    <span className="h-9 w-9 animate-spin rounded-full border-2 border-white/10 border-t-cyan-300" aria-hidden="true" />
-                    <p className="text-sm font-bold text-slate-300">랭킹을 불러오는 중이에요</p>
-                  </li>
-                )}
-                {!game.leaderboardLoading && game.bootstrap?.leaderboard.entries.length === 0 && (
-                  <li className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.015] px-6 text-center" role="status">
-                    <span className="text-3xl" aria-hidden="true">🏁</span>
-                    <p className="mt-3 text-base font-extrabold text-white">아직 등록된 기록이 없어요</p>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-400">첫 기록을 남기면 이곳에 바로 표시돼요.</p>
-                  </li>
-                )}
-                {!game.leaderboardLoading && game.bootstrap?.leaderboard.entries.map((entry) => {
-                  const isTopRank = entry.rank <= 3;
-                  const rankColors = entry.rank === 1 ? "text-amber-300" : entry.rank === 2 ? "text-slate-300" : entry.rank === 3 ? "text-orange-300" : "text-[#858594]";
-                  const boxStyle = entry.isCurrentUser
-                    ? "border-cyan-300/35 bg-cyan-300/[0.08] shadow-[0_0_16px_rgba(94,231,255,0.08)]"
-                    : isTopRank
-                    ? "border-white/10 bg-gradient-to-r from-white/[0.04] to-transparent"
-                    : "border-white/5 bg-white/[0.01]";
-
-                  return (
-                    <li
-                      key={entry.userId}
-                      aria-current={entry.isCurrentUser ? "true" : undefined}
-                      className={`flex items-center gap-3 rounded-2xl border px-4 py-3.5 ${boxStyle}`}
-                    >
-                      <span className={`w-6 text-center text-lg font-black ${rankColors}`}>{entry.rank}</span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-white">
-                          {entry.displayName || "익명 플레이어"}{entry.isCurrentUser ? " (나)" : ""}
-                        </p>
-                        {entry.equippedTitle && (
-                          <p
-                            className="mt-0.5 truncate text-[11px] font-bold"
-                            style={{ color: game.getTitleColor(entry.equippedTitle) }}
-                          >
-                            {entry.equippedTitle}
-                          </p>
-                        )}
-                      </div>
-                      <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-white">
-                        {activeRankTab === "daily" ? (
-                          <>
-                            {Math.round(entry.scoreMs)}
-                            <small className="ml-1 text-xs text-[#a4a4af]">ms</small>
-                          </>
-                        ) : (
-                          <>
-                            {Math.round(entry.scoreMs)}
-                            <small className="ml-1 text-xs text-[#a4a4af]">점</small>
-                          </>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
+                onClose={() => { playSound("tap"); game.closeRanking(); }} titleColor={game.getTitleColor} />
             </motion.div>
           )}
 
@@ -898,10 +827,20 @@ export function TimingGame() {
         {showRankingPoints && dailyRankingPointPolicy && (
           <Suspense fallback={<DeferredOverlayFallback label="포인트 안내를 준비하고 있어요" />}>
             <RankingPointsSheet
+              livePeriodicRankings={isIosApp && game.liveRankingsAvailable}
               policy={dailyRankingPointPolicy}
               onClose={closeRankingPoints}
             />
           </Suspense>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {isIosApp && showAccount && (
+          <IosAccountSheet authenticated={game.authenticated}
+            equippedTitle={game.equippedTitle} titleColor={game.getTitleColor(game.equippedTitle)}
+            soundEnabled={soundEnabled} onToggleSound={toggleSound}
+            onClose={closeAccount} onAction={accountAction} />
         )}
       </AnimatePresence>
 

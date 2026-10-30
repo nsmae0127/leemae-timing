@@ -9,6 +9,13 @@ import {
 } from "../../src/client/src/game/fallbackData";
 
 describe("server message runtime validation", () => {
+  it.each(["bootstrap", "playerState"])("accepts the real iOS rewarded unit in %s", type => {
+    const payload = createFallbackBootstrap({ tickets: 3, leaderboard: createFallbackLeaderboard("daily", "첫 발걸음", 0), equippedTitle: "첫 발걸음", points: 0 });
+    Object.assign(payload.playerState, { adRewardEnabled: true, adRewardAdGroupId: "ca-app-pub-9406708857321655/4269475464" });
+    expect(parseServerMessageEnvelope({ type, sentAtUnixMs: 1_710_000_000_000,
+      payload: type === "bootstrap" ? payload : payload.playerState })?.type).toBe(type);
+  });
+
   it("accepts a complete hello envelope", () => {
     expect(parseServerMessageEnvelope({
       type: "hello",
@@ -161,6 +168,8 @@ describe("server message runtime validation", () => {
     { adRewardEnabled: "true" },
     { adRewardAdGroupId: "" },
     { adRewardAdGroupId: "invalid ad group" },
+    { adRewardAdGroupId: "ca-app-pub-9406708857321655/4269475464/extra" },
+    { adRewardAdGroupId: "ca-app-pub-9406708857321655~5024776059" },
   ])("rejects malformed additive ad reward state: %o", invalidState => {
     const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
     const payload = createFallbackBootstrap({
@@ -185,7 +194,10 @@ describe("server message runtime validation", () => {
     })).toBeUndefined();
   });
 
-  it("accepts server-owned story interstitial policy and remains compatible with old servers", () => {
+  it.each([
+    "ait-ad-test-interstitial-id",
+    "ca-app-pub-9406708857321655/7250862024",
+  ])("accepts story interstitial policy for %s and remains compatible with old servers", adGroupId => {
     const leaderboard = createFallbackLeaderboard("daily", "첫 발걸음", 0);
     const payload = createFallbackBootstrap({
       tickets: 5,
@@ -195,7 +207,7 @@ describe("server message runtime validation", () => {
     });
     payload.playerState.storyInterstitialAd = {
       enabled: true,
-      adGroupId: "ait-ad-test-interstitial-id",
+      adGroupId,
       firstEligibleTransition: 4,
       transitionInterval: 4,
       maximumImpressionsPerDay: 2,

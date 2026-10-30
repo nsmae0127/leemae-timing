@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import type { RewardedAdStatus } from "../bridge/rewardedAd";
 import { resolveRankingTicketRewardActions } from "../game/rankingTicketRewardActions";
 import { SHARE_TICKET_DAILY_LIMIT } from "../game/ticketRules";
+import { isIosApp } from "../platform/runtime";
 
 interface RankingTicketRewardActionsProps {
   remainingTickets: number;
@@ -201,7 +202,7 @@ export function RankingTicketRewardSheet({
                 : "친구에게 공유하기"}
             </span>
             <span className="mt-0.5 block text-xs font-semibold text-slate-400">
-              친구 1명당 1장 · 오늘 {shareRewardsClaimed}/{SHARE_TICKET_DAILY_LIMIT}장 받음
+              {isIosApp ? "공유 완료 1회당 1장" : "친구 1명당 1장"} · 오늘 {shareRewardsClaimed}/{SHARE_TICKET_DAILY_LIMIT}장 받음
             </span>
           </span>
           <span

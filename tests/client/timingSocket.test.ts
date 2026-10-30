@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   computeReconnectDelayMs,
   resolveServerWebSocketUrlFrom,
@@ -82,8 +82,84 @@ describe("request lifecycle", () => {
   const originalWebSocket = globalThis.WebSocket;
 
   afterEach(() => {
+    vi.restoreAllMocks();
     globalThis.WebSocket = originalWebSocket;
     MockWebSocket.reset();
+  });
+
+  it("synchronizes using elapsed time even when the device wall clock changes during every probe", async () => {
+    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
+    const realNow = Date.now.bind(Date);
+    const wallClock = vi.spyOn(Date, "now");
+    MockWebSocket.pingHandler = (transport, request) => {
+      const serverNow = realNow();
+      wallClock.mockReturnValue(Number(request.payload.clientTimeUnixMs) - 60_000);
+      transport.respondToPing(request, serverNow);
+    };
+    const socket = new TimingSocket("ws://127.0.0.1:5087/ws", reconnectTestOptions());
+    try {
+      await socket.connect("dev:clock-player");
+      expect(socket.clockSynchronized).toBe(true);
+      expect(Math.abs(socket.estimatedServerUnixMs - realNow())).toBeLessThan(50);
+    } finally { socket.disconnect(); }
+  });
+
+  it("shares initial synchronization with a concurrent refresh", async () => {
+    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
+    const socket = new TimingSocket("ws://127.0.0.1:5087/ws", reconnectTestOptions());
+    try {
+      const connecting = socket.connect("dev:clock-player");
+      await vi.waitFor(() => expect(MockWebSocket.pingRequests.length).toBeGreaterThan(0));
+      await expect(socket.refreshClockSync()).resolves.toBe(true);
+      await connecting;
+      expect(MockWebSocket.pingRequests).toHaveLength(3);
+    } finally { socket.disconnect(); }
+  });
+
+  it("automatically replaces an OPEN socket that stopped replying to clock probes", async () => {
+    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
+    const socket = new TimingSocket("ws://127.0.0.1:5087/ws", { ...reconnectTestOptions(), clockPingTimeoutMs: 20 });
+    const onError = vi.fn();
+    socket.on("error", onError);
+    try {
+      await socket.connect("dev:clock-player");
+      const stale = MockWebSocket.instances[0];
+      MockWebSocket.pingHandler = (transport, request) => {
+        if (transport !== stale) transport.respondToPing(request);
+      };
+      await expect(socket.ensureClockSynchronized()).resolves.toBe(true);
+      expect(stale.readyState).toBe(MockWebSocket.CLOSED);
+      expect(MockWebSocket.instances).toHaveLength(2);
+      expect(socket.connectionState).toBe("connected");
+      expect(onError).not.toHaveBeenCalled();
+    } finally { socket.disconnect(); }
+  });
+
+  it("does not let an abandoned background refresh mark the resumed connection unsynchronized", async () => {
+    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
+    const socket = new TimingSocket("ws://127.0.0.1:5087/ws", reconnectTestOptions());
+    try {
+      await socket.connect("dev:clock-player");
+      MockWebSocket.pingHandler = () => undefined;
+      const backgroundRefresh = socket.ensureClockSynchronized();
+      socket.disconnect();
+      MockWebSocket.pingHandler = undefined;
+      await socket.retryNow();
+      await expect(backgroundRefresh).resolves.toBe(false);
+      expect(socket.clockSynchronized).toBe(true);
+      expect(MockWebSocket.instances).toHaveLength(2);
+    } finally { socket.disconnect(); }
+  });
+
+  it("does not permit gameplay when the replacement connection also cannot synchronize", async () => {
+    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
+    const socket = new TimingSocket("ws://127.0.0.1:5087/ws", { ...reconnectTestOptions(), clockPingTimeoutMs: 20 });
+    try {
+      await socket.connect("dev:clock-player");
+      MockWebSocket.pingHandler = () => undefined;
+      await expect(socket.ensureClockSynchronized()).rejects.toMatchObject({ code: "clockSyncTimeout", retryable: true });
+      expect(socket.clockSynchronized).toBe(false);
+    } finally { socket.disconnect(); }
   });
 
   it("times out a start request that receives no correlated response", async () => {
@@ -322,6 +398,8 @@ class MockWebSocket {
   static instances: MockWebSocket[] = [];
   static claimRequests: MockRequest[] = [];
   static adClaimRequests: MockRequest[] = [];
+  static pingRequests: MockRequest[] = [];
+  static pingHandler?: (transport: MockWebSocket, request: MockRequest) => void;
   static claimHandler?: (
     transport: MockWebSocket,
     request: MockRequest,
@@ -362,17 +440,9 @@ class MockWebSocket {
         payload: { userId: "dev-test", sessionId: "session-test" },
       }), 0);
     } else if (request.type === "ping") {
-      const now = Date.now();
-      setTimeout(() => this.emitMessage({
-        type: "pong",
-        requestId: request.requestId,
-        sentAtUnixMs: now,
-        payload: {
-          clientTimeUnixMs: request.payload.clientTimeUnixMs,
-          serverReceivedAtUnixMs: now,
-          serverSentAtUnixMs: now,
-        },
-      }), 0);
+      MockWebSocket.pingRequests.push(request);
+      if (MockWebSocket.pingHandler) MockWebSocket.pingHandler(this, request);
+      else this.respondToPing(request);
     } else if (request.type === "claimShareReward") {
       MockWebSocket.claimRequests.push(request);
       if (MockWebSocket.claimHandler) {
@@ -399,6 +469,16 @@ class MockWebSocket {
     if (this.readyState === MockWebSocket.CLOSED) return;
     this.readyState = MockWebSocket.CLOSED;
     for (const listener of this.listeners.get("close") ?? []) listener({ code, reason });
+  }
+
+  respondToPing(request: MockRequest, serverNow = Date.now()) {
+    setTimeout(() => this.emitMessage({
+      type: "pong", requestId: request.requestId, sentAtUnixMs: serverNow,
+      payload: {
+        clientTimeUnixMs: request.payload.clientTimeUnixMs,
+        serverReceivedAtUnixMs: serverNow, serverSentAtUnixMs: serverNow,
+      },
+    }), 0);
   }
 
   respondToClaim(request: MockRequest) {
@@ -432,6 +512,8 @@ class MockWebSocket {
     MockWebSocket.instances = [];
     MockWebSocket.claimRequests = [];
     MockWebSocket.adClaimRequests = [];
+    MockWebSocket.pingRequests = [];
+    MockWebSocket.pingHandler = undefined;
     MockWebSocket.claimHandler = undefined;
     MockWebSocket.adClaimHandler = undefined;
   }

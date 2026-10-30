@@ -3,6 +3,8 @@ import {
   showFullScreenAd,
 } from "@apps-in-toss/web-framework";
 import type { ClaimAdRewardPayload } from "../protocol";
+import { isIosApp } from "../platform/runtime";
+import { consumeIosAdClaimId } from "../platform/ios/rewardReceipt";
 import type { FullScreenAdLoadBridge } from "./fullScreenAdLoadCoordinator";
 
 export const AIT_TEST_REWARDED_AD_GROUP_ID = "ait-ad-test-rewarded-id";
@@ -117,11 +119,12 @@ export function createPendingRankingTicketAdRewardClaim(
     throw new Error("광고 리워드 설정이 일치하지 않아요.");
   }
 
-  const claimId = createClaimId();
+  const claimId = isIosApp ? consumeIosAdClaimId() : createClaimId();
+  if (!claimId) throw new Error("광고 보상 확인 정보를 찾을 수 없어요.");
   const claim: ClaimAdRewardPayload = {
     dayId: context.dayId,
     claimId,
-    receiptToken: `ait-rewarded-ad:${claimId}`,
+    receiptToken: `${isIosApp ? "admob-rewarded-ad" : "ait-rewarded-ad"}:${claimId}`,
     adGroupId: context.adGroupId,
     rewardAmount: RANKING_TICKET_AD_REWARD_AMOUNT,
     rewardUnit: RANKING_TICKET_AD_REWARD_UNIT,
@@ -599,7 +602,7 @@ function parseStoredClaim(
     claim.dayId !== context.dayId ||
     typeof claim.claimId !== "string" ||
     !claimIdPattern.test(claim.claimId) ||
-    claim.receiptToken !== `ait-rewarded-ad:${claim.claimId}` ||
+    claim.receiptToken !== `${isIosApp ? "admob-rewarded-ad" : "ait-rewarded-ad"}:${claim.claimId}` ||
     claim.adGroupId !== context.adGroupId ||
     claim.rewardAmount !== RANKING_TICKET_AD_REWARD_AMOUNT ||
     claim.rewardUnit !== RANKING_TICKET_AD_REWARD_UNIT

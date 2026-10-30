@@ -7,6 +7,7 @@ import type {
 } from "../protocol";
 
 interface RankingPointsSheetProps {
+  livePeriodicRankings?: boolean;
   policy: DailyRankingPointPolicyPayload;
   onClose: () => void;
 }
@@ -27,7 +28,7 @@ export function formatRankingPointBandLabel(
     : `${band.rankFrom}~${rankTo}위`;
 }
 
-export function RankingPointsSheet({ policy, onClose }: RankingPointsSheetProps) {
+export function RankingPointsSheet({ policy, onClose, livePeriodicRankings = false }: RankingPointsSheetProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const prefersReducedMotion = useReducedMotion();
@@ -139,7 +140,9 @@ export function RankingPointsSheet({ policy, onClose }: RankingPointsSheetProps)
 
         <div className="mt-2.5 space-y-2 text-sm leading-relaxed text-slate-200">
           <p id="ranking-points-description">
-            전날 일일 순위 보상은 매일 자정 이후 순차 반영되며, 받은 랭킹 점수는 {targetLabels} 랭킹에 모두 누적돼요.
+            {livePeriodicRankings
+              ? "주간·월간에는 오늘의 일일 순위 점수가 실시간으로 합산돼요. 오늘 점수는 하루가 끝나면 확정되고, 통산에는 자정 이후 순차 반영돼요."
+              : <>전날 일일 순위 보상은 매일 자정 이후 순차 반영되며, 받은 랭킹 점수는 {targetLabels} 랭킹에 모두 누적돼요.</>}
           </p>
           <p className="text-slate-400">
             {targetLabels} 랭킹에서는 별도의 기간 종료 보너스 점수를 지급하지 않아요.

@@ -21,7 +21,9 @@ export type DevelopmentShareRewardClaim = {
   rewardUnit: string;
 };
 
-export type ShareRewardClaim = ContactsViralRewardClaim | DevelopmentShareRewardClaim;
+export type IosShareRewardClaim = Omit<ContactsViralRewardClaim, "source"> & { source: "iosShare" };
+
+export type ShareRewardClaim = ContactsViralRewardClaim | DevelopmentShareRewardClaim | IosShareRewardClaim;
 
 type ContactsViralEvent =
   | {

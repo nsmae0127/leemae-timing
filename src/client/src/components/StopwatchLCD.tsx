@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, type TargetAndTransition, type Transition } from "framer-motion";
+import { formatTimerDigits } from "../game/timerDigits";
 
 export interface StopwatchLCDProps {
   targetText?: string;
@@ -26,19 +27,25 @@ const LiveTimerDigits = memo(function LiveTimerDigits({
   timerAnimation,
   timerTransition,
 }: LiveTimerDigitsProps) {
-  const elementRef = useRef<HTMLElement | null>(null);
-  const setElementRef = useCallback((element: HTMLElement | null) => {
-    elementRef.current = element;
-  }, []);
+  const digitRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const [secondsDigits, setSecondsDigits] = useState(2);
 
   useEffect(() => {
     let animationFrameId = 0;
     let previousText = "";
 
     const update = () => {
-      const nextText = (readElapsedMs() / 1000).toFixed(3);
-      if (nextText !== previousText && elementRef.current) {
-        elementRef.current.textContent = nextText;
+      const nextText = formatTimerDigits(readElapsedMs()).padStart(secondsDigits + 4, " ");
+      if (nextText.length > secondsDigits + 4) {
+        // Normal rounds end within a minute. Still allow a longer value without
+        // truncating time or adding React work to ordinary animation frames.
+        setSecondsDigits(nextText.length - 4);
+      } else if (nextText !== previousText) {
+        for (let index = 0; index < nextText.length; index += 1) {
+          if (nextText[index] !== previousText[index] && digitRefs.current[index]) {
+            digitRefs.current[index]!.textContent = nextText[index];
+          }
+        }
         previousText = nextText;
       }
       animationFrameId = window.requestAnimationFrame(update);
@@ -46,24 +53,22 @@ const LiveTimerDigits = memo(function LiveTimerDigits({
 
     update();
     return () => window.cancelAnimationFrame(animationFrameId);
-  }, [readElapsedMs]);
+  }, [readElapsedMs, secondsDigits]);
 
-  const sharedProps = {
-    className,
-    style: { fontVariantNumeric: "tabular-nums" },
-  };
-
-  return timerAnimation ? (
-    <motion.div
-      {...sharedProps}
-      ref={setElementRef}
+  return (
+    <motion.h1
+      className={`${className} lcd-timer`}
+      role="timer"
+      aria-live="off"
+      style={{ "--timer-seconds-digits": secondsDigits } as CSSProperties}
       animate={timerAnimation}
       transition={timerTransition}
     >
-      0.000
-    </motion.div>
-  ) : (
-    <h1 {...sharedProps} ref={setElementRef}>0.000</h1>
+      {`${" ".repeat(secondsDigits - 1)}0.000`.split("").map((digit, index) => (
+        <span key={index} className={digit === "." ? "lcd-timer-point" : "lcd-timer-digit"}
+          ref={element => { digitRefs.current[index] = element; }}>{digit}</span>
+      ))}
+    </motion.h1>
   );
 });
 
@@ -107,6 +112,13 @@ export function StopwatchLCD({
               timerAnimation={timerAnimation}
               timerTransition={timerTransition}
             />
+          ) : timerText === "?.???" ? (
+            <motion.h1 className={`${digitClassName} lcd-timer`} role="timer" aria-live="off"
+              animate={timerAnimation} transition={timerTransition}>
+              {" ?.???".split("").map((digit, index) => (
+                <span key={index} className={digit === "." ? "lcd-timer-point" : "lcd-timer-digit"}>{digit}</span>
+              ))}
+            </motion.h1>
           ) : timerAnimation ? (
             <motion.div
               className={digitClassName}

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "leaderboardId": "com.leemae.timing.daily.precision",
+  "leaderboardName": "오늘의 타이밍 · 최소 오차",
+  "timeZoneId": "Asia/Seoul",
+  "achievements": [
+    {
+      "sourceId": "firstRound",
+      "id": "com.leemae.timing.firstRound",
+      "name": "첫 발걸음",
+      "before": "첫 번째 타이밍 도전을 완료하세요.",
+      "after": "첫 번째 타이밍 도전을 완료했어요.",
+      "points": 10
+    },
+    {
+      "sourceId": "tenRounds",
+      "id": "com.leemae.timing.tenRounds",
+      "name": "시간 여행자",
+      "before": "타이밍 도전을 누적 10번 완료하세요.",
+      "after": "누적 10번의 도전을 완료했어요.",
+      "points": 10
+    },
+    {
+      "sourceId": "perfectZero",
+      "id": "com.leemae.timing.perfectZero",
+      "name": "무오차의 순간",
+      "before": "목표와의 오차를 0.5ms 이내로 기록하세요.",
+      "after": "목표와의 오차를 0.5ms 이내로 기록했어요.",
+      "points": 30
+    },
+    {
+      "sourceId": "metronome100",
+      "id": "com.leemae.timing.firstBoss",
+      "name": "인간 메트로놈",
+      "before": "스테이지 모드의 첫 보스 관문을 클리어하세요.",
+      "after": "첫 보스 관문을 클리어했어요.",
+      "points": 20
+    },
+    {
+      "sourceId": "starCollector",
+      "id": "com.leemae.timing.starCollector",
+      "name": "별 수집가",
+      "before": "서로 다른 스테이지 10개를 별 3개로 클리어하세요.",
+      "after": "서로 다른 스테이지 10개를 별 3개로 클리어했어요.",
+      "points": 30
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import type { StoryInterstitialAdPolicyPayload } from "../protocol";
+import { isCanonicalAdGroupId, type StoryInterstitialAdPolicyPayload } from "../protocol";
 
 const storageKeyPrefix = "timing.storyInterstitial.v1";
 const storageRecordVersion = 1;
@@ -216,8 +216,7 @@ function isValidPolicy(
 ): policy is StoryInterstitialAdPolicyPayload {
   return Boolean(
     policy?.enabled === true &&
-      typeof policy.adGroupId === "string" &&
-      /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(policy.adGroupId) &&
+      isCanonicalAdGroupId(policy.adGroupId) &&
       Number.isSafeInteger(policy.firstEligibleTransition) &&
       policy.firstEligibleTransition > 0 &&
       Number.isSafeInteger(policy.transitionInterval) &&
@@ -232,6 +231,25 @@ function isValidPolicy(
 }
 
 function readState(
+  storage: StorageLike,
+  context: StoryInterstitialContext,
+): StoryInterstitialState {
+  const state = readStoredState(storage, context);
+  const previousDay = new Date(Date.UTC(
+    Number(context.dayId.slice(0, 4)),
+    Number(context.dayId.slice(4, 6)) - 1,
+    Number(context.dayId.slice(6, 8)) - 1,
+  )).toISOString().slice(0, 10).replaceAll("-", "");
+  const previous = readStoredState(storage, { ...context, dayId: previousDay });
+  // A new server day resets counts, not the quiet period after a recent ad.
+  return {
+    ...state,
+    lastImpressionAtUnixMs: state.lastImpressionAtUnixMs ?? previous.lastImpressionAtUnixMs,
+    lastRewardedImpressionAtUnixMs: state.lastRewardedImpressionAtUnixMs ?? previous.lastRewardedImpressionAtUnixMs,
+  };
+}
+
+function readStoredState(
   storage: StorageLike,
   context: StoryInterstitialContext,
 ): StoryInterstitialState {

@@ -60,10 +60,11 @@ function opportunity(
     nowUnixMs?: number;
     contentEligible?: boolean;
   } = {},
+  activePolicy = policy,
 ) {
   return resolveStoryInterstitialOpportunity(
     options.context ?? context,
-    policy,
+    activePolicy,
     {
       storage,
       nowUnixMs: options.nowUnixMs ?? baseTimeUnixMs,
@@ -83,7 +84,15 @@ function recordUniqueClears(
   }
 }
 
-describe("story interstitial cadence policy", () => {
+describe.each([
+  ["Apps in Toss", policy],
+  ["iOS AdMob", { ...policy, adGroupId: "ca-app-pub-9406708857321655/7250862024" }],
+])("%s story interstitial cadence policy", (_platform, activePolicy) => {
+  const platformOpportunity = opportunity;
+  const opportunityForPlatform = (
+    storage: Storage,
+    options: Parameters<typeof platformOpportunity>[1] = {},
+  ) => platformOpportunity(storage, options, activePolicy);
   it("keeps tutorials, bosses, and celebration results ad-free", () => {
     expect(isStoryInterstitialContentEligible({ stageId: 101 })).toBe(false);
     expect(isStoryInterstitialContentEligible({ stageId: 103 })).toBe(false);
@@ -104,7 +113,7 @@ describe("story interstitial cadence policy", () => {
 
     for (let index = 1; index <= 3; index += 1) {
       recordStorySuccessfulClear(context, `round-${index}`, { storage });
-      expect(opportunity(storage)).toMatchObject({
+      expect(opportunityForPlatform(storage)).toMatchObject({
         eligible: false,
         reason: "below_threshold",
         successfulClearCount: index,
@@ -112,7 +121,7 @@ describe("story interstitial cadence policy", () => {
     }
 
     recordStorySuccessfulClear(context, "round-4", { storage });
-    expect(opportunity(storage)).toEqual({
+    expect(opportunityForPlatform(storage)).toEqual({
       eligible: true,
       reason: "eligible",
       successfulClearCount: 4,
@@ -142,7 +151,7 @@ describe("story interstitial cadence policy", () => {
     });
     recordUniqueClears(storage, 5, 8);
 
-    expect(opportunity(storage, {
+    expect(opportunityForPlatform(storage, {
       nowUnixMs: baseTimeUnixMs + 300_000,
     })).toMatchObject({ eligible: true, impressionsToday: 1 });
 
@@ -152,7 +161,7 @@ describe("story interstitial cadence policy", () => {
     });
     recordUniqueClears(storage, 9, 12);
 
-    expect(opportunity(storage, {
+    expect(opportunityForPlatform(storage, {
       nowUnixMs: baseTimeUnixMs + 600_000,
     })).toMatchObject({
       eligible: false,
@@ -172,10 +181,10 @@ describe("story interstitial cadence policy", () => {
     });
     recordUniqueClears(storage, 5, 8);
 
-    expect(opportunity(storage, {
+    expect(opportunityForPlatform(storage, {
       nowUnixMs: baseTimeUnixMs + 299_999,
     })).toMatchObject({ eligible: false, reason: "cooldown" });
-    expect(opportunity(storage, {
+    expect(opportunityForPlatform(storage, {
       nowUnixMs: baseTimeUnixMs + 300_000,
     })).toMatchObject({ eligible: true, reason: "eligible" });
   });
@@ -188,13 +197,13 @@ describe("story interstitial cadence policy", () => {
       nowUnixMs: baseTimeUnixMs,
     });
 
-    expect(opportunity(storage, {
+    expect(opportunityForPlatform(storage, {
       nowUnixMs: baseTimeUnixMs + 599_999,
     })).toMatchObject({
       eligible: false,
       reason: "rewarded_quiet_period",
     });
-    expect(opportunity(storage, {
+    expect(opportunityForPlatform(storage, {
       nowUnixMs: baseTimeUnixMs + 600_000,
     })).toMatchObject({ eligible: true, reason: "eligible" });
   });
@@ -203,14 +212,14 @@ describe("story interstitial cadence policy", () => {
     const storage = new MemoryStorage();
     recordUniqueClears(storage, 1, 4);
 
-    expect(opportunity(storage, {
+    expect(opportunityForPlatform(storage, {
       contentEligible: false,
     })).toMatchObject({
       eligible: false,
       reason: "content_excluded",
       clearsSinceImpression: 4,
     });
-    expect(opportunity(storage, {
+    expect(opportunityForPlatform(storage, {
       contentEligible: true,
     })).toMatchObject({
       eligible: true,
@@ -225,20 +234,36 @@ describe("story interstitial cadence policy", () => {
     const nextDay = { ...context, dayId: "20260801" };
     recordUniqueClears(storage, 1, 4);
 
-    expect(opportunity(storage)).toMatchObject({
+    expect(opportunityForPlatform(storage)).toMatchObject({
       eligible: true,
       successfulClearCount: 4,
     });
-    expect(opportunity(storage, { context: anotherUser })).toMatchObject({
+    expect(opportunityForPlatform(storage, { context: anotherUser })).toMatchObject({
       eligible: false,
       reason: "below_threshold",
       successfulClearCount: 0,
     });
-    expect(opportunity(storage, { context: nextDay })).toMatchObject({
+    expect(opportunityForPlatform(storage, { context: nextDay })).toMatchObject({
       eligible: false,
       reason: "below_threshold",
       successfulClearCount: 0,
     });
+  });
+
+  it("preserves cooldowns across midnight while resetting daily counts", () => {
+    const storage = new MemoryStorage();
+    const nextDay = { ...context, dayId: "20260801" };
+    recordUniqueClears(storage, 1, 4);
+    recordStoryInterstitialImpression(context, { storage, nowUnixMs: baseTimeUnixMs });
+    recordRewardedAdImpression(context, { storage, nowUnixMs: baseTimeUnixMs });
+    recordUniqueClears(storage, 5, 8, nextDay);
+
+    expect(opportunityForPlatform(storage, { context: nextDay, nowUnixMs: baseTimeUnixMs + 299_999 }))
+      .toMatchObject({ eligible: false, reason: "cooldown", impressionsToday: 0, successfulClearCount: 4 });
+    expect(opportunityForPlatform(storage, { context: nextDay, nowUnixMs: baseTimeUnixMs + 300_000 }))
+      .toMatchObject({ eligible: false, reason: "rewarded_quiet_period" });
+    expect(opportunityForPlatform(storage, { context: nextDay, nowUnixMs: baseTimeUnixMs + 600_000 }))
+      .toMatchObject({ eligible: true, impressionsToday: 0 });
   });
 
   it("removes corrupt persisted state and resumes from an empty cadence", () => {
@@ -252,7 +277,7 @@ describe("story interstitial cadence policy", () => {
       lastImpressionClearCount: 3,
     }));
 
-    expect(opportunity(storage)).toEqual({
+    expect(opportunityForPlatform(storage)).toEqual({
       eligible: false,
       reason: "below_threshold",
       successfulClearCount: 0,

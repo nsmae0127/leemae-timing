@@ -1,3 +1,7 @@
+import { isPagedLeaderboard, leaderboardPageSize, LeaderboardChangedError, loadNextLeaderboardPage,
+  matchesLeaderboard, type LeaderboardPageError } from "./leaderboardPagination";
+import { isLiveLeaderboardTab, isNewDailyLeaderboardEntry, mergeLeaderboardRefresh, shouldRefreshLiveLeaderboard } from "./liveLeaderboard";
+import { isIosApp } from "../platform/runtime";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   clearPendingContactsViralRewardClaim,
@@ -117,11 +121,18 @@ const SHARE_POST_CLOSE_CLICK_GUARD_MS = 750;
 
 export interface TimingGameModel {
   gameState: GameState;
+  authenticated: boolean;
   connected: boolean;
   connectionState: TimingSocketConnectionState;
   retryConnection: () => void;
   clockSynchronized: boolean;
   leaderboardLoading: boolean;
+  leaderboardLoadingMore: boolean;
+  leaderboardPageError?: LeaderboardPageError;
+  loadMoreLeaderboard: () => void;
+  previousRankingPeriod: boolean;
+  liveRankingsAvailable: boolean;
+  setPreviousRankingPeriod: (previous: boolean) => void;
   bootstrap?: BootstrapPayload;
   dailyRankingPointPolicy?: DailyRankingPointPolicyPayload;
   activeRound?: RoundStartedPayload;
@@ -189,6 +200,7 @@ export function useTimingGame(): TimingGameModel {
   const [serverBootstrap, setServerBootstrap] = useState<BootstrapPayload>();
   const [activeRound, setActiveRound] = useState<RoundStartedPayload>();
   const activeRoundRef = useRef<RoundStartedPayload | undefined>(undefined);
+  const activeRoundDayIdRef = useRef<string | undefined>(undefined);
   const [result, setResult] = useState<RoundResultPayload>();
   const [error, setError] = useState<string>();
   const socketRef = useRef<TimingSocket | undefined>(undefined);
@@ -210,6 +222,12 @@ export function useTimingGame(): TimingGameModel {
   const starsRef = useRef<Record<number, number>>({});
   const pointsRef = useRef(0);
   const activeLeaderboardIdRef = useRef("daily");
+  const leaderboardRequestRef = useRef(0);
+  const leaderboardRequestPendingRef = useRef(false);
+  const leaderboardRef = useRef<LeaderboardPayload | undefined>(undefined);
+  const newDailyEntrySeasonIdRef = useRef<string | undefined>(undefined);
+  const previousRankingPeriodRef = useRef(false);
+  const liveRankingCapabilityRef = useRef<boolean | undefined>(undefined);
   const dayIdRef = useRef<string | undefined>(undefined);
   const authenticatedUserIdRef = useRef<string | undefined>(undefined);
   const rankingReturnStateRef = useRef<RankingReturnState>("HOME");
@@ -259,6 +277,10 @@ export function useTimingGame(): TimingGameModel {
 
   const [activeLeaderboardId, setActiveLeaderboardId] = useState<string>("daily");
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardLoadingMore, setLeaderboardLoadingMore] = useState(false);
+  const [leaderboardPageError, setLeaderboardPageError] = useState<LeaderboardPageError>();
+  const [previousRankingPeriod, setPreviousRankingPeriodState] = useState(false);
+  const [liveRankingsAvailable, setLiveRankingsAvailable] = useState(false);
 
   const [equippedTitle, setEquippedTitle] = useState<string>(() => readEquippedTitle());
   const { titles, titleCatalogState, getTitleColor } = useTitleCatalog();
@@ -416,7 +438,7 @@ export function useTimingGame(): TimingGameModel {
   const shareRewardAvailable =
     isShareTicketRewardEnabled() &&
     (
-      import.meta.env.VITE_AUTH_MODE !== "toss" ||
+      (!isIosApp && import.meta.env.VITE_AUTH_MODE !== "toss") ||
       bootstrap.playerState.shareRewardEnabled === true
     );
   const shareRewardContext = useMemo(() => {
@@ -612,11 +634,93 @@ export function useTimingGame(): TimingGameModel {
     };
   }, [commitRankingPromotionOutcome]);
 
+  const requestLeaderboard = useCallback((
+    socket: TimingSocket,
+    id: string,
+    silent = false,
+  ) => {
+    if (silent && leaderboardRequestPendingRef.current) return;
+    const request = ++leaderboardRequestRef.current;
+    leaderboardRequestPendingRef.current = true;
+    setLeaderboardLoadingMore(false);
+    setLeaderboardPageError(undefined);
+    if (!silent) setLeaderboardLoading(true);
+    const previous = leaderboardRef.current;
+    const live = isIosApp && isLiveLeaderboardTab(id);
+    const previousPeriod = previousRankingPeriodRef.current && id === "weekly";
+    const isCurrent = () => request === leaderboardRequestRef.current && socketRef.current === socket;
+    void (async () => {
+      const loaded = await socket.getLeaderboard(leaderboardPageSize(id), id, 0,
+        live ? { live: true, previousPeriod,
+          knownRevision: silent && previous?.live && matchesLeaderboard(previous.seasonId, id) &&
+            Boolean(previous.previousPeriod) === previousPeriod ? previous.revision ?? undefined : undefined } : undefined);
+      if (!loaded || !isCurrent()) return;
+      const complete = live ? mergeLeaderboardRefresh(previous, loaded, newDailyEntrySeasonIdRef.current) : loaded;
+      if (gameStateRef.current === "RANKING" && complete.currentPlayerIsNew &&
+        complete.seasonId === newDailyEntrySeasonIdRef.current) {
+        newDailyEntrySeasonIdRef.current = undefined;
+      }
+      if (live) {
+        liveRankingCapabilityRef.current = complete.live === true;
+        setLiveRankingsAvailable(complete.live === true);
+        if (previousPeriod && !complete.live) {
+          previousRankingPeriodRef.current = false;
+          setPreviousRankingPeriodState(false);
+        }
+      }
+      leaderboardRef.current = complete;
+      setLeaderboard(complete);
+      setServerBootstrap(current => current ? { ...current, leaderboard: complete } : current);
+    })().catch(loadError => {
+      if (!isCurrent()) return;
+      if (!silent) setError(loadError instanceof Error ? loadError.message : "랭킹을 불러오지 못했습니다.");
+    }).finally(() => {
+      if (!isCurrent()) return;
+      leaderboardRequestPendingRef.current = false;
+      setLeaderboardLoading(false);
+    });
+  }, []);
+
+  const loadMoreLeaderboard = useCallback(() => {
+    const socket = socketRef.current;
+    const id = activeLeaderboardIdRef.current;
+    const current = leaderboardRef.current;
+    if (gameStateRef.current !== "RANKING" || !socket || socket.connectionState !== "connected" ||
+      leaderboardRequestPendingRef.current || !isPagedLeaderboard(id) || !current ||
+      !matchesLeaderboard(current.seasonId, id) || current.nextOffset == null) return;
+
+    const request = ++leaderboardRequestRef.current;
+    const isCurrent = () => request === leaderboardRequestRef.current && socketRef.current === socket;
+    leaderboardRequestPendingRef.current = true;
+    setLeaderboardLoadingMore(true);
+    setLeaderboardPageError(undefined);
+    void loadNextLeaderboardPage(current,
+      offset => socket.getLeaderboard(leaderboardPageSize(id), id, offset), isCurrent)
+      .then(complete => {
+        if (!complete || !isCurrent()) return;
+        leaderboardRef.current = complete;
+        setLeaderboard(complete);
+        setServerBootstrap(value => value ? { ...value, leaderboard: complete } : value);
+      }).catch(loadError => {
+        if (!isCurrent()) return;
+        setLeaderboardPageError({
+          message: loadError instanceof LeaderboardChangedError
+            ? loadError.message : "다음 기록을 불러오지 못했어요. 다시 시도해 주세요.",
+          refreshRequired: loadError instanceof LeaderboardChangedError,
+        });
+      }).finally(() => {
+        if (!isCurrent()) return;
+        leaderboardRequestPendingRef.current = false;
+        setLeaderboardLoadingMore(false);
+      });
+  }, []);
+
   useEffect(() => {
     let disposed = false;
     let readyForGameplay = false;
     let refreshInFlight = false;
-    const socket = new TimingSocket(resolveServerWebSocketUrl());
+    let nativeAppInactive = false;
+    const socket = new TimingSocket(resolveServerWebSocketUrl(), isIosApp ? { authenticationTimeoutMs: 180_000 } : {});
     socketRef.current = socket;
 
     const updateServerBootstrap = (update: (current: BootstrapPayload) => BootstrapPayload) => {
@@ -661,16 +765,14 @@ export function useTimingGame(): TimingGameModel {
     };
 
     const refreshSession = async (refreshClock: boolean) => {
-      if (disposed || refreshInFlight || socket.connectionState !== "connected") return;
+      if (disposed || nativeAppInactive || refreshInFlight || socket.connectionState !== "connected") return;
       refreshInFlight = true;
       try {
-        if (refreshClock && !await socket.refreshClockSync()) {
-          setError("서버 시간 동기화가 필요합니다. 잠시 후 다시 시도해 주세요.");
-          return;
-        }
-        await socket.getBootstrap(100, activeLeaderboardIdRef.current);
+        if (refreshClock && !await socket.ensureClockSynchronized()) return;
+        if (disposed || nativeAppInactive || socket.connectionState !== "connected") return;
+        await socket.getBootstrap(leaderboardPageSize(activeLeaderboardIdRef.current), activeLeaderboardIdRef.current);
       } catch (refreshError) {
-        if (!disposed) {
+        if (!disposed && !nativeAppInactive) {
           setError(refreshError instanceof Error ? refreshError.message : "게임 정보를 새로고침하지 못했습니다.");
         }
       } finally {
@@ -710,14 +812,25 @@ export function useTimingGame(): TimingGameModel {
     const unsubscribers = [
       socket.on(messageTypes.authenticated, payload => {
         if (disposed) return;
+        if (authenticatedUserIdRef.current !== payload.userId) newDailyEntrySeasonIdRef.current = undefined;
         authenticatedUserIdRef.current = payload.userId;
         setAuthenticatedUserId(payload.userId);
       }),
       socket.on(messageTypes.bootstrap, payload => {
         if (disposed) return;
-        setServerBootstrap(payload);
+        if (newDailyEntrySeasonIdRef.current !== `daily:${payload.playerState.dayId}`) {
+          newDailyEntrySeasonIdRef.current = undefined;
+        }
+        const acceptLeaderboard = !leaderboardRequestPendingRef.current &&
+          !(gameStateRef.current === "RANKING" && leaderboardRef.current &&
+            ((isIosApp && leaderboardRef.current.live) || isPagedLeaderboard(activeLeaderboardIdRef.current))) &&
+          matchesLeaderboard(payload.leaderboard.seasonId, activeLeaderboardIdRef.current);
+        if (acceptLeaderboard) {
+          leaderboardRef.current = payload.leaderboard;
+          setLeaderboard(payload.leaderboard);
+        }
+        setServerBootstrap({ ...payload, leaderboard: leaderboardRef.current ?? payload.leaderboard });
         dayIdRef.current = payload.playerState.dayId;
-        setLeaderboard(payload.leaderboard);
         setTickets(payload.playerState.remainingTickets);
         const alltimePoints = Math.round(payload.playerState.alltimePoints ?? pointsRef.current);
         pointsRef.current = alltimePoints;
@@ -740,12 +853,6 @@ export function useTimingGame(): TimingGameModel {
           observeRankingPromotion(operation, false);
         }
       }),
-      socket.on(messageTypes.leaderboard, payload => {
-        if (disposed) return;
-        setLeaderboardLoading(false);
-        setLeaderboard(payload);
-        updateServerBootstrap(current => ({ ...current, leaderboard: payload }));
-      }),
       socket.on(messageTypes.roundStarted, payload => {
         if (disposed) return;
 
@@ -754,6 +861,9 @@ export function useTimingGame(): TimingGameModel {
         startRequestInFlightRef.current = false;
         serverStartedAtUnixMs.current = payload.startedAtUnixMs;
         activeRoundRef.current = payload;
+        // RoundResult.seasonId is the weekly season, not the daily board ID.
+        // Keep the bootstrap day used to start this round across midnight refreshes.
+        activeRoundDayIdRef.current = dayIdRef.current ?? getKoreanDayId(payload.startedAtUnixMs);
         setActiveRound(payload);
         resetRoundTimer();
         setError(undefined);
@@ -807,6 +917,11 @@ export function useTimingGame(): TimingGameModel {
       socket.on(messageTypes.roundResult, payload => {
         if (disposed) return;
 
+        if (isIosApp && isNewDailyLeaderboardEntry(payload) && activeRoundDayIdRef.current &&
+          activeRoundRef.current?.roundId === payload.roundId) {
+          newDailyEntrySeasonIdRef.current = `daily:${activeRoundDayIdRef.current}`;
+        }
+
         window.clearTimeout(scheduledStartTimeout.current);
         scheduledStartTimeout.current = undefined;
         serverStartedAtUnixMs.current = undefined;
@@ -821,6 +936,7 @@ export function useTimingGame(): TimingGameModel {
         }
         setResult(payload);
         activeRoundRef.current = undefined;
+        activeRoundDayIdRef.current = undefined;
         setActiveRound(undefined);
         setError(undefined);
         gameStateRef.current = "RESULT";
@@ -863,7 +979,7 @@ export function useTimingGame(): TimingGameModel {
           });
           observeRankingPromotion(operation);
         }
-        void socket.getBootstrap(100, activeLeaderboardIdRef.current).catch(() => undefined);
+        void socket.getBootstrap(leaderboardPageSize(activeLeaderboardIdRef.current), activeLeaderboardIdRef.current).catch(() => undefined);
       }),
       socket.on(messageTypes.shareRewardGranted, payload => {
         if (disposed) return;
@@ -927,7 +1043,6 @@ export function useTimingGame(): TimingGameModel {
       }),
       socket.on(messageTypes.error, payload => {
         if (disposed) return;
-        setLeaderboardLoading(false);
         setError(payload.message);
         recordClientTelemetry("client_error", { code: payload.code, state: gameStateRef.current });
         if (["STARTING", "PLAYING", "CALCULATING"].includes(gameStateRef.current)) {
@@ -940,6 +1055,17 @@ export function useTimingGame(): TimingGameModel {
         setClockSynchronized(snapshot.clockSynchronized);
         const transportConnected = snapshot.state === "connected";
         setConnected(transportConnected);
+        if (!transportConnected && leaderboardRequestPendingRef.current) {
+          leaderboardRequestRef.current += 1;
+          leaderboardRequestPendingRef.current = false;
+          setLeaderboardLoading(false);
+          setLeaderboardLoadingMore(false);
+        }
+        if (!transportConnected && isIosApp && leaderboardRef.current?.live) {
+          // The next connection starts a fresh daily movement comparison.
+          leaderboardRef.current = { ...leaderboardRef.current, revision: null, rankChangeBasis: "none" };
+        }
+        if (!transportConnected) liveRankingCapabilityRef.current = undefined;
 
         const nextReady = transportConnected && snapshot.clockSynchronized;
         if (nextReady && !readyForGameplay) {
@@ -954,7 +1080,7 @@ export function useTimingGame(): TimingGameModel {
     ];
 
     const handleVisibilityChange = () => {
-      if (disposed || document.visibilityState !== "visible") return;
+      if (disposed || nativeAppInactive || document.visibilityState !== "visible") return;
       if (socket.connectionState === "offline") {
         void socket.retryNow().catch(retryError => {
           if (!disposed) setError(retryError instanceof Error ? retryError.message : "서버 재연결에 실패했습니다.");
@@ -964,6 +1090,25 @@ export function useTimingGame(): TimingGameModel {
       void refreshSession(true);
     };
 
+    const handleNativeBackground = () => {
+      if (disposed) return;
+      nativeAppInactive = true;
+      if (["STARTING", "PLAYING", "CALCULATING"].includes(gameStateRef.current)) {
+        recoverGameplayFailure();
+        setError("앱을 나가면 진행 중인 도전이 종료돼요. 다시 시작해 주세요.");
+      }
+      // Stop pending clock probes before iOS freezes the WebView. Resume
+      // with a new connection rather than reusing a stale OPEN socket.
+      // Keep an initial Apple sign-in alive when its system sheet makes the
+      // app briefly inactive; there is no established transport to retire.
+      if (socket.connectionState === "connected") socket.disconnect();
+    };
+
+    const handleNativeActive = () => {
+      nativeAppInactive = false;
+      handleVisibilityChange();
+    };
+
     const dayBoundaryTimer = window.setInterval(() => {
       if (disposed || document.visibilityState !== "visible" || socket.connectionState !== "connected") return;
       if (dayIdRef.current && getKoreanDayId(socket.estimatedServerUnixMs) !== dayIdRef.current) {
@@ -971,7 +1116,21 @@ export function useTimingGame(): TimingGameModel {
       }
     }, 30_000);
 
+    const rankingRefreshTimer = isIosApp ? window.setInterval(() => {
+      if (disposed || liveRankingCapabilityRef.current === false || !shouldRefreshLiveLeaderboard({
+        ios: isIosApp, rankingOpen: gameStateRef.current === "RANKING",
+        visible: document.visibilityState === "visible", nativeActive: !nativeAppInactive,
+        connected: socket.connectionState === "connected", pending: leaderboardRequestPendingRef.current,
+        tab: activeLeaderboardIdRef.current, previousPeriod: previousRankingPeriodRef.current,
+      })) return;
+      requestLeaderboard(socket, activeLeaderboardIdRef.current, true);
+    }, 5_000) : undefined;
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    if (isIosApp) {
+      window.addEventListener("timing-app-active", handleNativeActive);
+      window.addEventListener("timing-app-background", handleNativeBackground);
+    }
     void socket.connect(createAuthenticationToken).catch(connectError => {
       if (disposed) return;
       setError(connectError instanceof Error ? connectError.message : "서버 연결에 실패했습니다.");
@@ -990,7 +1149,10 @@ export function useTimingGame(): TimingGameModel {
       startRequestInFlightRef.current = false;
       startOriginRef.current = "READY";
       window.clearInterval(dayBoundaryTimer);
+      window.clearInterval(rankingRefreshTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("timing-app-active", handleNativeActive);
+      window.removeEventListener("timing-app-background", handleNativeBackground);
       unsubscribers.forEach(unsubscribe => unsubscribe());
       shareRewardAbortControllerRef.current?.abort();
       shareRewardAbortControllerRef.current = undefined;
@@ -1005,6 +1167,8 @@ export function useTimingGame(): TimingGameModel {
       if (refreshSessionRef.current === refreshSession) {
         refreshSessionRef.current = undefined;
       }
+      leaderboardRequestRef.current += 1;
+      leaderboardRequestPendingRef.current = false;
       socket.disconnect();
       if (socketRef.current === socket) socketRef.current = undefined;
       authenticatedUserIdRef.current = undefined;
@@ -1017,6 +1181,7 @@ export function useTimingGame(): TimingGameModel {
     commitRankingPromotionOutcome,
     isGameplayInteractionBlocked,
     recoverGameplayFailure,
+    requestLeaderboard,
     resetRoundTimer,
     startRoundTimer,
   ]);
@@ -1094,7 +1259,7 @@ export function useTimingGame(): TimingGameModel {
         });
       },
       onLifecycleEvent: lifecycle => {
-        if (lifecycle === "impression") {
+        if (lifecycle === "impression" || (isIosApp && lifecycle === "dismissed")) {
           recordRewardedAdImpression(adRewardContext);
         }
         const adBonusTicketsGrantedToday =
@@ -1145,6 +1310,9 @@ export function useTimingGame(): TimingGameModel {
     const controller = new StoryInterstitialAdController({
       adGroupId,
       loadAd: serializedFullScreenAdLoadBridge,
+      // AdMob reports dismissal itself. Returning from an advertiser's app
+      // must not trigger the Toss-specific missing-dismiss fallback.
+      ...(isIosApp ? { visibilityTarget: null } : {}),
       onDiagnostic: (phase, diagnosticError) => {
         recordClientTelemetry("client_error", {
           code: `storyInterstitialAd.${phase}`,
@@ -1198,24 +1366,36 @@ export function useTimingGame(): TimingGameModel {
   ]);
 
   const loadLeaderboard = useCallback((leaderboardId?: string, overrideTitle?: string) => {
-    const id = leaderboardId ?? activeLeaderboardId;
-    if (leaderboardId && leaderboardId !== activeLeaderboardId) {
-      setActiveLeaderboardId(leaderboardId);
+    const id = leaderboardId ?? activeLeaderboardIdRef.current;
+    if (id !== activeLeaderboardIdRef.current) {
+      previousRankingPeriodRef.current = false;
+      setPreviousRankingPeriodState(false);
     }
-
+    activeLeaderboardIdRef.current = id;
+    setActiveLeaderboardId(id);
     const socket = socketRef.current;
     if (connected && socket) {
-      setLeaderboardLoading(true);
-      void socket.getLeaderboard(100, id).catch(loadError => {
-        setLeaderboardLoading(false);
-        setError(loadError instanceof Error ? loadError.message : "랭킹을 불러오지 못했습니다.");
-      });
+      requestLeaderboard(socket, id);
       return;
     }
 
+    leaderboardRequestRef.current += 1;
+    leaderboardRequestPendingRef.current = false;
+    setLeaderboardLoading(false);
+    setLeaderboardLoadingMore(false);
+    setLeaderboardPageError(undefined);
     const titleToUse = overrideTitle !== undefined ? overrideTitle : readEquippedTitle();
-    setLeaderboard(createFallbackLeaderboard(id, titleToUse, pointsRef.current));
-  }, [connected, activeLeaderboardId]);
+    const fallback = createFallbackLeaderboard(id, titleToUse, pointsRef.current);
+    leaderboardRef.current = fallback;
+    setLeaderboard(fallback);
+  }, [connected, requestLeaderboard]);
+
+  const setPreviousRankingPeriod = useCallback((previous: boolean) => {
+    if (!isIosApp || activeLeaderboardIdRef.current !== "weekly" || !liveRankingsAvailable) return;
+    previousRankingPeriodRef.current = previous;
+    setPreviousRankingPeriodState(previous);
+    loadLeaderboard("weekly");
+  }, [liveRankingsAvailable, loadLeaderboard]);
 
   const equipTitle = useCallback((title: string, titleId?: string) => {
     const socket = socketRef.current;
@@ -1313,7 +1493,7 @@ export function useTimingGame(): TimingGameModel {
     }
 
     setError("서버 시간을 맞추고 있어요. 잠시만 기다려 주세요.");
-    void socket.refreshClockSync().then(synchronized => {
+    void socket.ensureClockSynchronized().then(synchronized => {
       if (synchronized && document.visibilityState === "visible") {
         setError(undefined);
         sendStart();
@@ -1321,6 +1501,9 @@ export function useTimingGame(): TimingGameModel {
         setError("서버 시간 동기화에 실패했습니다. 다시 시도해 주세요.");
         recoverGameplayFailure();
       }
+    }).catch(syncError => {
+      setError(syncError instanceof Error ? syncError.message : "서버에 다시 연결하지 못했습니다.");
+      recoverGameplayFailure();
     });
   }, [
     bootstrap.playerState.remainingTickets,
@@ -1483,7 +1666,8 @@ export function useTimingGame(): TimingGameModel {
         claimError instanceof TimingSocketError &&
         (
           claimError.code === "shareAlreadyClaimed" ||
-          claimError.code === "shareBonusLimitReached"
+          claimError.code === "shareBonusLimitReached" ||
+          (isIosApp && claimError.code === "invalidShareRewardClaim")
         )
       ) {
         clearPendingContactsViralRewardClaim(shareRewardContext);
@@ -2106,11 +2290,18 @@ export function useTimingGame(): TimingGameModel {
 
   return {
     gameState,
+    authenticated: Boolean(authenticatedUserId),
     connected,
     connectionState,
     retryConnection,
     clockSynchronized,
     leaderboardLoading,
+    leaderboardLoadingMore,
+    leaderboardPageError,
+    loadMoreLeaderboard,
+    previousRankingPeriod,
+    liveRankingsAvailable,
+    setPreviousRankingPeriod,
     bootstrap,
     dailyRankingPointPolicy,
     activeRound,

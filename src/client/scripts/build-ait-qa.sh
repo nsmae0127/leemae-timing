@@ -21,7 +21,7 @@ fi
 
 node ./scripts/validate-version.mjs
 
-qa_ws_url="${VITE_SERVER_WS_URL:-wss://13.124.169.109.sslip.io/ws}"
+qa_ws_url="${VITE_SERVER_WS_URL:-wss://3.39.21.210.sslip.io/ws}"
 production_artifact="$client_root/leemae-timing.ait"
 qa_artifact="$client_root/leemae-timing.qa.ait"
 saved_production_artifact="$(mktemp "${TMPDIR:-/tmp}/leemae-timing-prod.XXXXXX")"
@@ -48,7 +48,8 @@ export VITE_ENABLE_CLIENT_FALLBACK=false
 unset VITE_DEV_AUTH_TOKEN
 
 node ./scripts/validate-ait-env.mjs
-ait build
+npm run build
+node ./scripts/validate-ait-artifact.mjs ./leemae-timing.ait qa
 mv -f "$production_artifact" "$qa_artifact"
 
 restore_production_artifact

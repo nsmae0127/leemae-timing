@@ -1,4 +1,5 @@
 interface RankingHeaderProps {
+  title?: string;
   leaderboardLoading: boolean;
   serverReady: boolean;
   pointPolicyAvailable: boolean;
@@ -9,6 +10,7 @@ interface RankingHeaderProps {
 }
 
 export function RankingHeader({
+  title = "실시간 랭킹",
   leaderboardLoading,
   serverReady,
   pointPolicyAvailable,
@@ -23,7 +25,7 @@ export function RankingHeader({
         <p className="text-[11px] font-bold tracking-widest text-[#858594] uppercase">
           Leaderboard
         </p>
-        <h2 className="text-2xl font-black">실시간 랭킹</h2>
+        <h2 className="text-2xl font-black">{title}</h2>
       </div>
       <div className="flex gap-2">
         <button

@@ -1,5 +1,10 @@
 export const protocolVersion = 2;
 
+export interface AuthenticatePayload {
+  token: string;
+  iosRewardTickets?: boolean;
+}
+
 export const messageTypes = {
   hello: "hello",
   authenticate: "authenticate",
@@ -119,6 +124,10 @@ export type TimingTier =
   | "unranked";
 
 export interface LeaderboardEntryPayload {
+  previousRank?: number | null;
+  rankDelta?: number | null;
+  isNew?: boolean | null;
+  stageNumber?: number | null;
   rank: number;
   userId: string;
   scoreMs: number;
@@ -130,6 +139,24 @@ export interface LeaderboardEntryPayload {
 }
 
 export interface LeaderboardPayload {
+  live?: boolean | null;
+  previousPeriod?: boolean | null;
+  unchanged?: boolean | null;
+  revision?: string | null;
+  refreshAfterMs?: number | null;
+  periodStartsAtUnixMs?: number | null;
+  dayId?: string | null;
+  comparisonDayId?: string | null;
+  rankChangeBasis?: "previousRefresh" | "previousDay" | "none" | null;
+  currentPlayerRank?: number | null;
+  currentPlayerScore?: number | null;
+  currentPlayerPreviousRank?: number | null;
+  currentPlayerRankDelta?: number | null;
+  currentPlayerIsNew?: boolean | null;
+  currentPlayerStageRank?: number | null;
+  currentPlayerStageNumber?: number | null;
+  offset?: number;
+  nextOffset?: number | null;
   entries: LeaderboardEntryPayload[];
   generatedAtUnixMs: number;
   seasonId: string;
@@ -158,6 +185,7 @@ export interface DailyRankingPointPolicyPayload {
 }
 
 export interface PlayerStatePayload {
+  stageLeaderboardEnabled?: boolean;
   dayId: string;
   remainingTickets: number;
   dailyBaseTickets: number;
@@ -256,7 +284,7 @@ export type ClaimShareRewardPayload =
     rewardUnit: string;
   }
   | {
-    source: "contactsViral";
+    source: "contactsViral" | "iosShare";
     dayId: string;
     claimId: string;
     receiptToken: string;
@@ -451,6 +479,25 @@ function isRoundResultPayload(payload: unknown): payload is RoundResultPayload {
 
 function isLeaderboardPayload(payload: unknown): payload is LeaderboardPayload {
   return isObject(payload) &&
+    isOptionalNullable(payload.live, isBoolean) &&
+    isOptionalNullable(payload.previousPeriod, isBoolean) &&
+    isOptionalNullable(payload.unchanged, isBoolean) &&
+    isOptionalNullable(payload.revision, isNonEmptyString) &&
+    isOptionalNullable(payload.refreshAfterMs, isPositiveInteger) &&
+    isOptionalNullable(payload.periodStartsAtUnixMs, isFiniteInteger) &&
+    isOptionalNullable(payload.dayId, isNonEmptyString) &&
+    isOptionalNullable(payload.comparisonDayId, isNonEmptyString) &&
+    isOptionalNullable(payload.rankChangeBasis, (value): value is "previousRefresh" | "previousDay" | "none" =>
+      value === "previousRefresh" || value === "previousDay" || value === "none") &&
+    isOptionalNullable(payload.currentPlayerRank, isPositiveInteger) &&
+    isOptionalNullable(payload.currentPlayerScore, isFiniteNumber) &&
+    isOptionalNullable(payload.currentPlayerPreviousRank, isPositiveInteger) &&
+    isOptionalNullable(payload.currentPlayerRankDelta, isFiniteInteger) &&
+    isOptionalNullable(payload.currentPlayerIsNew, isBoolean) &&
+    isOptionalNullable(payload.currentPlayerStageRank, isPositiveInteger) &&
+    isOptionalNullable(payload.currentPlayerStageNumber, isPositiveInteger) &&
+    isOptionalNullable(payload.nextOffset, (value): value is number => isFiniteInteger(value) && value >= 0) &&
+    (payload.offset === undefined || (isFiniteInteger(payload.offset) && payload.offset >= 0)) &&
     Array.isArray(payload.entries) && payload.entries.every(isLeaderboardEntryPayload) &&
     isFiniteInteger(payload.generatedAtUnixMs) &&
     isNonEmptyString(payload.seasonId) &&
@@ -459,6 +506,10 @@ function isLeaderboardPayload(payload: unknown): payload is LeaderboardPayload {
 
 function isLeaderboardEntryPayload(payload: unknown): payload is LeaderboardEntryPayload {
   return isObject(payload) &&
+    isOptionalNullable(payload.previousRank, isPositiveInteger) &&
+    isOptionalNullable(payload.rankDelta, isFiniteInteger) &&
+    isOptionalNullable(payload.isNew, isBoolean) &&
+    isOptionalNullable(payload.stageNumber, isPositiveInteger) &&
     isFiniteInteger(payload.rank) &&
     isNonEmptyString(payload.userId) &&
     isFiniteNumber(payload.scoreMs) &&
@@ -526,6 +577,7 @@ function isRankingPointSettlementPayload(
 
 function isPlayerStatePayload(payload: unknown): payload is PlayerStatePayload {
   return isObject(payload) &&
+    isOptional(payload.stageLeaderboardEnabled, isBoolean) &&
     isNonEmptyString(payload.dayId) &&
     isFiniteInteger(payload.remainingTickets) &&
     isFiniteInteger(payload.dailyBaseTickets) &&
@@ -652,8 +704,9 @@ function isPositiveInteger(value: unknown): value is number {
   return isFiniteInteger(value) && value > 0;
 }
 
-function isCanonicalAdGroupId(value: unknown): value is string {
-  return isString(value) && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value);
+export function isCanonicalAdGroupId(value: unknown): value is string {
+  return isString(value) && (/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value) ||
+    /^ca-app-pub-\d{16}\/\d{10}$/.test(value));
 }
 
 function isTimingTier(value: unknown): value is TimingTier {

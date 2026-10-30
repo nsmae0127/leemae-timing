@@ -1,4 +1,5 @@
 import { grantPromotionReward } from "@apps-in-toss/web-framework";
+import { isIosApp } from "../platform/runtime";
 import type { RoundResultPayload } from "../protocol";
 
 export const RANKING_PROMOTION_AMOUNT = 10;
@@ -76,6 +77,7 @@ const transientErrorCodes = new Set(["4104", "4110"]);
 const inFlightClaims = new Map<string, Promise<RankingPromotionClaimOutcome>>();
 
 export function resolveRankingPromotionCode(): string | undefined {
+  if (isIosApp) return undefined;
   if (import.meta.env.VITE_RANKING_PROMOTION_ENABLED !== "true") {
     return undefined;
   }

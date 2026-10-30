@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { formatTimerDigits } from "../../src/client/src/game/timerDigits";
 import {
   anchorRoundStartPerformanceMs,
   readAnchoredRoundElapsedMs,
 } from "../../src/client/src/game/useRoundTimer";
 
 describe("anchored round timer", () => {
+  it("reserves the tens place and keeps millisecond rounding across a seconds boundary", () => {
+    expect(formatTimerDigits(0)).toBe(" 0.000");
+    expect(formatTimerDigits(1111)).toBe(" 1.111");
+    expect(formatTimerDigits(9999)).toBe(" 9.999");
+    expect(formatTimerDigits(9999.6)).toBe("10.000");
+    expect(formatTimerDigits(10000)).toBe("10.000");
+    expect(formatTimerDigits(60000)).toBe("60.000");
+    expect(formatTimerDigits(100000)).toBe("100.000");
+    expect(formatTimerDigits(-1)).toBe(" 0.000");
+  });
   it("keeps elapsed time on one local performance clock after the initial sync", () => {
     const startedAtPerformanceMs = anchorRoundStartPerformanceMs(125, 1_000);
 
